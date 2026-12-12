@@ -9,24 +9,35 @@ extends Node3D
 ## quit).
 
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
+const FLOATING_BODY_SCRIPT: GDScript = preload("res://src/debug/floating_test_body.gd")
 
 @export var move_speed: float = 20.0
 @export var mouse_sensitivity: float = 0.0025
 
 var _camera: Camera3D
+var _water: MeshInstance3D
+var _floating_body: RigidBody3D
+var _simulation_time: float = 0.0
 var _yaw: float = 0.0
-var _pitch: float = deg_to_rad(-16.0)
+var _pitch: float = deg_to_rad(-12.0)
 
 
 func _ready() -> void:
 	_create_environment()
 	_create_sun()
 	_create_water()
+	_create_floating_body()
 	_create_camera()
 	print("Water sandbox: WASD/arrows move, Q/E down/up, click for mouse look, Shift faster, Esc releases mouse (again to quit).")
 
 
 func _process(delta: float) -> void:
+	_simulation_time += delta
+	if _water != null:
+		_water.call("set_simulation_time", _simulation_time)
+	if _floating_body != null:
+		_floating_body.call("set_simulation_time", _simulation_time)
+
 	if _camera == null:
 		return
 
@@ -112,16 +123,25 @@ func _create_sun() -> void:
 
 
 func _create_water() -> void:
-	var water: MeshInstance3D = MeshInstance3D.new()
-	water.name = "Water"
-	water.set_script(WATER_MESH_SCRIPT)
-	add_child(water)
+	_water = MeshInstance3D.new()
+	_water.name = "Water"
+	_water.set_script(WATER_MESH_SCRIPT)
+	_water.set("animate", false)
+	add_child(_water)
+
+
+func _create_floating_body() -> void:
+	_floating_body = RigidBody3D.new()
+	_floating_body.name = "FloatingTestBody"
+	_floating_body.set_script(FLOATING_BODY_SCRIPT)
+	_floating_body.position = Vector3(0.0, 1.2, 4.0)
+	add_child(_floating_body)
 
 
 func _create_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.name = "SandboxCamera"
-	_camera.position = Vector3(0.0, 28.0, 30.0)
+	_camera.position = Vector3(0.0, 7.0, 16.0)
 	_camera.fov = 65.0
 	_camera.near = 0.1
 	_camera.far = 400.0
