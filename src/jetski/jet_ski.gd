@@ -7,29 +7,41 @@ extends RigidBody3D
 ## attitude control, boost flight, landing submerge/rebound and self-righting
 ## when capsized in the water. No ball, arena or gimmick systems yet.
 ##
-## Controls: W/Up throttle (pitch down in air), S/Down brake/reverse (pitch up
-## in air), A/D or arrows steer (yaw in air), Space jump / air jump, Shift boost,
-## Q/E roll left/right while airborne.
+## Controls: W/Up or RT throttle, S/Down or LT brake/reverse, A/D, arrows or
+## left stick steer (yaw in air), Space or A jump / air jump, Shift or the boost
+## button for boost, Ctrl or X powerslide. In the air the left stick pitches the
+## nose forward/back and yaws left/right; powerslide + left stick rolls, Rocket
+## League style.
 
 const BUOYANCY_PROBE_SCRIPT: GDScript = preload("res://src/water/buoyancy_probe.gd")
 const HULL_SIZE: Vector3 = Vector3(0.95, 0.5, 2.5)
 const HULL_HALF_HEIGHT: float = 0.25
 const AIR_ROLL_LEFT_ACTION: StringName = &"air_roll_left"
 const AIR_ROLL_RIGHT_ACTION: StringName = &"air_roll_right"
+const AIR_PITCH_DOWN_ACTION: StringName = &"air_pitch_down"
+const AIR_PITCH_UP_ACTION: StringName = &"air_pitch_up"
+const POWERSLIDE_ACTION: StringName = &"powerslide"
+const GAMEPAD_AXIS_DEADZONE: float = 0.15
 
 @export var hull_mass: float = 180.0
-@export var thrust_force: float = 3000.0
+@export var thrust_force: float = 3600.0
 @export var reverse_thrust_force: float = 1500.0
-@export var boost_force: float = 3200.0
-@export var water_drag: float = 140.0
-@export var lateral_grip: float = 900.0
-@export var max_yaw_rate: float = 1.4
+@export var boost_force: float = 3400.0
+@export var water_drag: float = 120.0
+@export var lateral_grip: float = 1100.0
+@export var max_yaw_rate: float = 1.7
 @export var yaw_stiffness: float = 260.0
 @export var max_yaw_torque: float = 1100.0
-@export var max_roll_angle: float = 0.35
-@export var roll_stiffness: float = 200.0
-@export var roll_damping: float = 60.0
-@export var max_roll_torque: float = 300.0
+@export var max_roll_angle: float = 0.4
+@export var roll_stiffness: float = 480.0
+@export var roll_damping: float = 120.0
+@export var max_roll_torque: float = 900.0
+@export var powerslide_grip_scale: float = 0.35
+@export var powerslide_yaw_boost: float = 1.35
+## Wave Race style weight shift: leaning forward/back pitches the hull.
+@export var water_pitch_rate: float = 1.1
+@export var water_pitch_stiffness: float = 220.0
+@export var max_water_pitch_torque: float = 420.0
 @export var jump_speed: float = 6.5
 @export var jump_cooldown_sec: float = 0.6
 @export var boost_capacity_sec: float = 3.0
@@ -48,6 +60,21 @@ const AIR_ROLL_RIGHT_ACTION: StringName = &"air_roll_right"
 @export var air_angular_damping: float = 150.0
 @export var boost_air_lift_factor: float = 0.8
 
+@export_group("Flip")
+@export var flip_window: float = 1.3
+@export var flip_duration: float = 0.72
+@export var flip_input_threshold: float = 0.25
+@export var flip_impulse: float = 3.5
+@export var flip_up_fraction: float = 0.35
+@export var flip_stiffness: float = 1200.0
+@export var flip_max_torque: float = 5000.0
+@export var flip_angle_gain: float = 6.0
+@export var flip_completion_ratio: float = 1.0
+@export var flip_level_stiffness: float = 2500.0
+@export var flip_level_damping: float = 500.0
+@export var flip_level_threshold: float = 0.05
+@export var flip_level_rate_threshold: float = 0.6
+
 @export_group("Landing")
 @export var hard_landing_speed: float = 5.0
 @export var landing_min_airborne_sec: float = 0.15
@@ -64,6 +91,8 @@ const AIR_ROLL_RIGHT_ACTION: StringName = &"air_roll_right"
 @export var self_right_damping: float = 160.0
 @export var self_right_max_torque: float = 700.0
 @export var self_right_min_water_contact: float = 0.08
+@export var capsized_up_threshold: float = -0.2
+@export var self_right_kick_impulse: float = 40.0
 
 ## Simulation time used for water sampling. Sandbox/game code can drive it via
 ## [method set_simulation_time]; otherwise the ski advances its own clock.
@@ -73,6 +102,13 @@ var _boost_charge: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
 var _air_jump_cooldown: float = 0.0
+var _flip_window_timer: float = 0.0
+var _flip_active: bool = false
+var _flip_timer: float = 0.0
+var _flip_axis: Vector3 = Vector3.ZERO
+var _flip_accumulated_angle: float = 0.0
+var _flip_leveling: bool = false
+var _flip_target_basis: Basis = Basis.IDENTITY
 var _airborne_time: float = 0.0
 var _water_recharge_timer: float = 0.0
 var _takeoff_crest_bonus: bool = false
@@ -89,7 +125,7 @@ var _probes: Array[Node3D] = []
 func _ready() -> void:
 	mass = hull_mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.12, 0.0)
+	center_of_mass = Vector3(0.0, -0.3, 0.0)
 	linear_damp = 0.05
 	angular_damp = 0.1
 	can_sleep = false
@@ -122,6 +158,7 @@ func _physics_process(delta: float) -> void:
 	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
 	_air_jump_cooldown = maxf(_air_jump_cooldown - delta, 0.0)
 	_takeoff_crest_window = maxf(_takeoff_crest_window - delta, 0.0)
+	_flip_window_timer = maxf(_flip_window_timer - delta, 0.0)
 
 	var local_up: Vector3 = global_transform.basis.y.normalized()
 	var local_forward: Vector3 = -global_transform.basis.z.normalized()
@@ -140,18 +177,23 @@ func _physics_process(delta: float) -> void:
 	if in_water:
 		var throttle_input: float = Input.get_action_strength("throttle")
 		var reverse_input: float = Input.get_action_strength("brake_reverse")
+		var powerslide_input: float = Input.get_action_strength(POWERSLIDE_ACTION)
 		if throttle_input > 0.0:
 			apply_central_force(local_forward * thrust_force * throttle_input * water_contact)
 		if reverse_input > 0.0:
 			apply_central_force(-local_forward * reverse_thrust_force * reverse_input * water_contact)
 
-		_apply_lateral_grip(local_right, water_contact)
+		_apply_lateral_grip(local_right, water_contact, powerslide_input)
 		apply_central_force(-linear_velocity * water_drag * water_contact)
-		_apply_steering(local_up, local_forward, forward_speed, water_contact)
+		_apply_steering(local_up, local_forward, forward_speed, water_contact, powerslide_input)
+		_apply_water_pitch_lean(local_right, forward_speed, water_contact)
 		_apply_self_righting(delta, local_up, local_forward, local_right, water_contact)
 	else:
 		_self_right_timer = 0.0
-		_apply_air_control(local_up, local_forward, local_right)
+		if _flip_active:
+			_update_flip(delta)
+		else:
+			_apply_air_control(local_up, local_forward, local_right)
 
 	if boost_active:
 		_apply_boost_force(local_forward, water_contact, in_water)
@@ -164,6 +206,7 @@ func _physics_process(delta: float) -> void:
 func _update_water_state(delta: float, in_water: bool) -> void:
 	if _was_in_water and not in_water:
 		_airborne_time = 0.0
+		_flip_window_timer = flip_window
 		var crest: bool = (
 			_takeoff_crest_bonus and _takeoff_crest_window > 0.0
 		) or _is_on_wave_crest()
@@ -173,6 +216,12 @@ func _update_water_state(delta: float, in_water: bool) -> void:
 	elif not _was_in_water and in_water:
 		_handle_hard_landing()
 		_airborne_time = 0.0
+		_flip_active = false
+		_flip_timer = 0.0
+		_flip_axis = Vector3.ZERO
+		_flip_accumulated_angle = 0.0
+		_flip_leveling = false
+		_flip_window_timer = 0.0
 		_takeoff_crest_bonus = false
 		_takeoff_crest_window = 0.0
 	elif not in_water:
@@ -189,6 +238,15 @@ func _update_water_state(delta: float, in_water: bool) -> void:
 func _handle_jump_input(in_water: bool, water_contact: float) -> void:
 	if not Input.is_action_just_pressed("jump"):
 		return
+	if _flip_active:
+		return
+
+	# Gamepad A is bound to the jump action. Keyboard A stays on steer_left and
+	# must never be treated as jump input. When capsized in the water, jump
+	# starts the self-righting instead of launching the hull.
+	if _is_capsized_in_water(water_contact):
+		_trigger_self_righting()
+		return
 
 	if in_water:
 		if _jump_cooldown > 0.0 or water_contact <= 0.15:
@@ -198,6 +256,14 @@ func _handle_jump_input(in_water: bool, water_contact: float) -> void:
 		_takeoff_crest_bonus = _is_on_wave_crest()
 		_takeoff_crest_window = 0.4
 		return
+
+	# Rocket-League style flip: a second jump within the window plus a directional
+	# stick/steer input flips the hull. Neutral input falls through to the air jump.
+	if _flip_window_timer > 0.0:
+		var flip_direction: Vector2 = _get_flip_direction()
+		if flip_direction.length() >= flip_input_threshold:
+			_start_flip(flip_direction)
+			return
 
 	if _air_jump_charges <= 0 or _air_jump_cooldown > 0.0:
 		return
@@ -209,13 +275,173 @@ func _handle_jump_input(in_water: bool, water_contact: float) -> void:
 	_air_jump_cooldown = air_jump_cooldown_sec
 
 
+func _get_flip_direction() -> Vector2:
+	var forward_input: float = (
+		-_get_gamepad_axis(JOY_AXIS_LEFT_Y)
+		+ Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
+		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
+	)
+	var lateral_input: float = clampf(
+		Input.get_action_strength("steer_right")
+		- Input.get_action_strength("steer_left"),
+		-1.0,
+		1.0
+	)
+	return Vector2(lateral_input, clampf(forward_input, -1.0, 1.0))
+
+
+func _start_flip(direction: Vector2) -> void:
+	var local_forward: Vector3 = -global_transform.basis.z.normalized()
+	var local_right: Vector3 = global_transform.basis.x.normalized()
+	var forward: float = direction.y
+	var lateral: float = direction.x
+
+	# Forward flips rotate around -right, back flips around +right, side flips
+	# around the hull's longitudinal axis. Diagonals combine both axes.
+	_flip_axis = (-local_right * forward + local_forward * lateral).normalized()
+	var impulse_direction: Vector3 = (
+		local_forward * forward
+		+ local_right * lateral
+		+ Vector3.UP * flip_up_fraction
+	).normalized()
+	apply_central_impulse(impulse_direction * flip_impulse * mass)
+
+	# Landing attitude: same heading as at takeoff, but level (up = world up and
+	# the nose horizontal), so the hull does not end the flip nose-down.
+	var level_forward: Vector3 = -global_transform.basis.z
+	level_forward.y = 0.0
+	if level_forward.length_squared() < 0.0001:
+		level_forward = Vector3.FORWARD
+	level_forward = level_forward.normalized()
+	var level_right: Vector3 = level_forward.cross(Vector3.UP).normalized()
+	_flip_target_basis = Basis(level_right, Vector3.UP, -level_forward)
+
+	_flip_active = true
+	_flip_timer = 0.0
+	_flip_accumulated_angle = 0.0
+	_flip_leveling = false
+	_flip_window_timer = 0.0
+	_air_jump_charges = maxi(_air_jump_charges - 1, 0)
+	_air_jump_cooldown = air_jump_cooldown_sec
+
+
+func _update_flip(delta: float) -> void:
+	_flip_timer += delta
+	if _flip_timer > flip_duration + 1.0:
+		_flip_active = false
+		_flip_axis = Vector3.ZERO
+		return
+
+	if _flip_leveling:
+		var target_quat: Quaternion = Quaternion(_flip_target_basis)
+		var current_quat: Quaternion = Quaternion(global_transform.basis)
+		var error_quat: Quaternion = target_quat * current_quat.inverse()
+		var angle: float = error_quat.get_angle()
+		var error_axis: Vector3 = error_quat.get_axis()
+		if angle > PI:
+			angle = TAU - angle
+			error_axis = -error_axis
+		if angle < flip_level_threshold and angular_velocity.length() < flip_level_rate_threshold:
+			_flip_active = false
+			_flip_axis = Vector3.ZERO
+			angular_velocity = Vector3.ZERO
+			return
+
+		var level_torque: Vector3 = (
+			error_axis * (angle * flip_level_stiffness)
+			- angular_velocity * flip_level_damping
+		)
+		apply_torque(level_torque)
+		return
+
+	var current_rate: float = angular_velocity.dot(_flip_axis)
+	var angle_error: float = TAU - _flip_accumulated_angle
+	var max_rate: float = TAU / maxf(flip_duration, 0.05)
+	var desired_rate: float = clampf(angle_error * flip_angle_gain, -max_rate, max_rate)
+	var torque: float = clampf(
+		(desired_rate - current_rate) * flip_stiffness,
+		-flip_max_torque,
+		flip_max_torque
+	)
+	apply_torque(_flip_axis * torque)
+	var off_axis_rate: Vector3 = angular_velocity - _flip_axis * current_rate
+	apply_torque(-off_axis_rate * flip_level_damping)
+	_flip_accumulated_angle += current_rate * delta
+
+	if _flip_accumulated_angle >= TAU * flip_completion_ratio:
+		_flip_leveling = true
+
+
+func _is_capsized_in_water(water_contact: float) -> bool:
+	if water_contact < self_right_min_water_contact:
+		return false
+	return global_transform.basis.y.y < capsized_up_threshold
+
+
+func _trigger_self_righting() -> void:
+	_self_right_timer = maxf(_self_right_timer, self_right_delay)
+	var local_up: Vector3 = global_transform.basis.y.normalized()
+	var local_forward: Vector3 = -global_transform.basis.z.normalized()
+	var local_right: Vector3 = global_transform.basis.x.normalized()
+	var rotation_axis: Vector3 = _get_self_right_axis(local_up, local_forward, local_right)
+	if rotation_axis != Vector3.ZERO:
+		apply_torque_impulse(rotation_axis * self_right_kick_impulse)
+
+
+func _get_lean_input() -> float:
+	return clampf(
+		Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
+		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
+		- _get_gamepad_axis(JOY_AXIS_LEFT_Y),
+		-1.0,
+		1.0
+	)
+
+
+## Wave Race style weight shift on water only: a soft pitch target that keeps
+## the hull free to slide and follow the waves.
+func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_contact: float) -> void:
+	var lean_input: float = _get_lean_input()
+	if is_zero_approx(lean_input) or water_contact <= 0.0:
+		return
+
+	var speed_authority: float = 0.35 + 0.65 * clampf(absf(forward_speed) / 5.0, 0.0, 1.0)
+	var target_rate: float = -lean_input * water_pitch_rate * speed_authority
+	var current_rate: float = angular_velocity.dot(local_right)
+	var error: float = target_rate - current_rate
+	var torque: float = clampf(
+		error * water_pitch_stiffness,
+		-max_water_pitch_torque,
+		max_water_pitch_torque
+	)
+	apply_torque(local_right * torque * water_contact)
+
+
 func _apply_air_control(local_up: Vector3, local_forward: Vector3, local_right: Vector3) -> void:
-	var pitch_input: float = Input.get_action_strength("throttle") - Input.get_action_strength("brake_reverse")
-	var yaw_input: float = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var keyboard_pitch: float = (
+		Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
+		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
+	)
+	var stick_pitch: float = -_get_gamepad_axis(JOY_AXIS_LEFT_Y)
+	var pitch_input: float = clampf(keyboard_pitch + stick_pitch, -1.0, 1.0)
+
+	var steer_input: float = clampf(
+		Input.get_action_strength("steer_right")
+		- Input.get_action_strength("steer_left"),
+		-1.0,
+		1.0
+	)
+	var powerslide_input: float = Input.get_action_strength(POWERSLIDE_ACTION)
+
+	# Rocket League style: while the powerslide/air-roll button is held, the
+	# left stick rolls the hull instead of yawing it.
+	var yaw_input: float = steer_input * (1.0 - powerslide_input)
 	var roll_input: float = (
 		Input.get_action_strength(AIR_ROLL_RIGHT_ACTION)
 		- Input.get_action_strength(AIR_ROLL_LEFT_ACTION)
+		+ steer_input * powerslide_input
 	)
+	roll_input = clampf(roll_input, -1.0, 1.0)
 
 	apply_torque(local_right * -pitch_input * air_pitch_torque)
 	apply_torque(local_up * -yaw_input * air_yaw_torque)
@@ -278,27 +504,30 @@ func _apply_self_righting(
 	if _self_right_timer < self_right_delay:
 		return
 
-	var rotation_axis: Vector3 = local_up.cross(Vector3.UP)
-	var axis_length: float = rotation_axis.length()
+	var rotation_axis: Vector3 = _get_self_right_axis(local_up, local_forward, local_right)
+	if rotation_axis == Vector3.ZERO:
+		return
+
 	var angle: float = acos(clampf(up_dot, -1.0, 1.0))
-
-	if axis_length > 0.05:
-		rotation_axis /= axis_length
-	else:
-		# Almost exactly upside down: any horizontal axis works. Prefer rolling
-		# around the hull's longitudinal axis, then fall back to its lateral axis.
-		rotation_axis = local_forward - Vector3.UP * local_forward.dot(Vector3.UP)
-		if rotation_axis.length_squared() < 0.01:
-			rotation_axis = local_right - Vector3.UP * local_right.dot(Vector3.UP)
-		if rotation_axis.length_squared() < 0.01:
-			return
-		rotation_axis = rotation_axis.normalized()
-		angle = PI
-
 	var current_rate: float = angular_velocity.dot(rotation_axis)
 	var torque: float = angle * self_right_stiffness - current_rate * self_right_damping
 	torque = clampf(torque, -self_right_max_torque, self_right_max_torque)
 	apply_torque(rotation_axis * torque)
+
+
+func _get_self_right_axis(local_up: Vector3, local_forward: Vector3, local_right: Vector3) -> Vector3:
+	var rotation_axis: Vector3 = local_up.cross(Vector3.UP)
+	if rotation_axis.length() > 0.05:
+		return rotation_axis.normalized()
+
+	# Almost exactly upside down: any horizontal axis works. Prefer rolling
+	# around the hull's longitudinal axis, then fall back to its lateral axis.
+	rotation_axis = local_forward - Vector3.UP * local_forward.dot(Vector3.UP)
+	if rotation_axis.length_squared() < 0.01:
+		rotation_axis = local_right - Vector3.UP * local_right.dot(Vector3.UP)
+	if rotation_axis.length_squared() < 0.01:
+		return Vector3.ZERO
+	return rotation_axis.normalized()
 
 
 func _is_on_wave_crest() -> bool:
@@ -318,9 +547,73 @@ func _is_on_wave_crest() -> bool:
 	return center_height - surrounding_height > crest_height_threshold
 
 
+func _ensure_gamepad_button_fallback(action: StringName, fallback_button: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventJoypadButton:
+			return
+
+	var new_event: InputEventJoypadButton = InputEventJoypadButton.new()
+	new_event.button_index = fallback_button
+	InputMap.action_add_event(action, new_event)
+
+
+func _get_gamepad_axis(axis: JoyAxis) -> float:
+	var joypads: Array[int] = Input.get_connected_joypads()
+	if joypads.is_empty():
+		return 0.0
+
+	var raw: float = Input.get_joy_axis(joypads[0], axis)
+	if absf(raw) < GAMEPAD_AXIS_DEADZONE:
+		return 0.0
+
+	var scaled: float = (absf(raw) - GAMEPAD_AXIS_DEADZONE) / (1.0 - GAMEPAD_AXIS_DEADZONE)
+	return signf(raw) * scaled
+
+
 func _ensure_input_actions() -> void:
 	_ensure_key_action(AIR_ROLL_LEFT_ACTION, KEY_Q)
 	_ensure_key_action(AIR_ROLL_RIGHT_ACTION, KEY_E)
+	_ensure_key_action(AIR_PITCH_DOWN_ACTION, KEY_W)
+	_ensure_key_action(AIR_PITCH_UP_ACTION, KEY_S)
+	_ensure_key_action(POWERSLIDE_ACTION, KEY_CTRL)
+	_ensure_gamepad_button_fallback("jump", JOY_BUTTON_A)
+	_ensure_gamepad_button_fallback("boost", JOY_BUTTON_B)
+	_ensure_joypad_button(POWERSLIDE_ACTION, JOY_BUTTON_X)
+	_ensure_joypad_axis("throttle", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_ensure_joypad_axis("brake_reverse", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_ensure_joypad_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
+	_ensure_joypad_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
+
+
+func _ensure_joypad_button(action: StringName, button: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventJoypadButton:
+			var joy_button: InputEventJoypadButton = event as InputEventJoypadButton
+			if joy_button.button_index == button:
+				return
+
+	var new_event: InputEventJoypadButton = InputEventJoypadButton.new()
+	new_event.button_index = button
+	InputMap.action_add_event(action, new_event)
+
+
+func _ensure_joypad_axis(action: StringName, axis: JoyAxis, axis_value: float) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventJoypadMotion:
+			var joy_motion: InputEventJoypadMotion = event as InputEventJoypadMotion
+			if joy_motion.axis == axis and is_equal_approx(joy_motion.axis_value, axis_value):
+				return
+
+	var new_event: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	new_event.axis = axis
+	new_event.axis_value = axis_value
+	InputMap.action_add_event(action, new_event)
 
 
 func _ensure_key_action(action: StringName, keycode: Key) -> void:
@@ -332,27 +625,35 @@ func _ensure_key_action(action: StringName, keycode: Key) -> void:
 	InputMap.action_add_event(action, event)
 
 
-func _apply_lateral_grip(local_right: Vector3, water_contact: float) -> void:
+func _apply_lateral_grip(local_right: Vector3, water_contact: float, powerslide_input: float) -> void:
 	var lateral_speed: float = linear_velocity.dot(local_right)
-	apply_central_force(-local_right * lateral_speed * lateral_grip * water_contact)
+	var grip: float = lateral_grip * lerpf(1.0, powerslide_grip_scale, powerslide_input)
+	apply_central_force(-local_right * lateral_speed * grip * water_contact)
 
 
 func _apply_steering(
 	local_up: Vector3,
 	local_forward: Vector3,
 	forward_speed: float,
-	water_contact: float
+	water_contact: float,
+	powerslide_input: float
 ) -> void:
-	var steer_input: float = Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left")
+	var steer_input: float = clampf(
+		Input.get_action_strength("steer_right")
+		- Input.get_action_strength("steer_left"),
+		-1.0,
+		1.0
+	)
 	var speed_steer_factor: float = clampf(absf(forward_speed) / 5.0, 0.0, 1.0)
-	var steer_authority: float = 0.3 + 0.7 * speed_steer_factor
+	var steer_authority: float = (0.45 + 0.55 * speed_steer_factor) * lerpf(1.0, powerslide_yaw_boost, powerslide_input)
+	var lean_authority: float = minf(steer_authority, 1.0)
 	var target_yaw_rate: float = -steer_input * max_yaw_rate * steer_authority
 	var current_yaw_rate: float = angular_velocity.dot(local_up)
 	var yaw_error: float = target_yaw_rate - current_yaw_rate
 	var yaw_torque: float = clampf(yaw_error * yaw_stiffness, -max_yaw_torque, max_yaw_torque)
 
 	apply_torque(local_up * yaw_torque * water_contact)
-	_apply_roll_lean(local_up, local_forward, steer_input, steer_authority, water_contact)
+	_apply_roll_lean(local_up, local_forward, steer_input, lean_authority, water_contact)
 
 
 func _apply_roll_lean(
@@ -455,10 +756,10 @@ func _build_visuals() -> void:
 
 func _build_probes() -> void:
 	var probe_positions: Array[Vector3] = [
-		Vector3(-0.32, -0.26, -0.95),
-		Vector3(0.32, -0.26, -0.95),
-		Vector3(-0.32, -0.26, 0.95),
-		Vector3(0.32, -0.26, 0.95),
+		Vector3(-0.45, -0.26, -1.0),
+		Vector3(0.45, -0.26, -1.0),
+		Vector3(-0.45, -0.26, 1.0),
+		Vector3(0.45, -0.26, 1.0),
 	]
 
 	for probe_position: Vector3 in probe_positions:
