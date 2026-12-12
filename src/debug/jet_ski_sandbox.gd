@@ -1,18 +1,17 @@
 extends Node3D
 ## Minimal playable jet-ski sandbox.
 ##
-## Builds the water field, jet-ski prototype, environment and a chase camera at
-## runtime. No arena walls, ball logic, gimmicks or UI.
+## Builds the water field, playable ball, jet-ski prototype, environment and a
+## reusable chase/ball camera at runtime. No arena walls, goals, gimmicks or UI.
 
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
+const GAME_BALL_SCRIPT: GDScript = preload("res://src/ball/game_ball.gd")
 const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
-
-@export var camera_distance: float = 5.5
-@export var camera_height: float = 3.0
-@export var camera_smoothing: float = 4.0
+const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 
 var _camera: Camera3D
 var _water: MeshInstance3D
+var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
 var _simulation_time: float = 0.0
 
@@ -21,18 +20,22 @@ func _ready() -> void:
 	_create_environment()
 	_create_sun()
 	_create_water()
+	_create_ball()
 	_create_jet_ski()
 	_create_camera()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Esc quit.")
+	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. Ball ahead - drive into it.")
 
 
 func _process(delta: float) -> void:
 	_simulation_time += delta
 	if _water != null:
 		_water.call("set_simulation_time", _simulation_time)
+	if _ball != null:
+		_ball.call("set_simulation_time", _simulation_time)
 	if _jet_ski != null:
 		_jet_ski.call("set_simulation_time", _simulation_time)
-	_update_camera(delta, false)
+	if _camera != null:
+		_camera.call("set_simulation_time", _simulation_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -85,6 +88,14 @@ func _create_water() -> void:
 	add_child(_water)
 
 
+func _create_ball() -> void:
+	_ball = RigidBody3D.new()
+	_ball.name = "GameBall"
+	_ball.set_script(GAME_BALL_SCRIPT)
+	_ball.position = Vector3(0.0, 0.8, -8.0)
+	add_child(_ball)
+
+
 func _create_jet_ski() -> void:
 	_jet_ski = RigidBody3D.new()
 	_jet_ski.name = "JetSki"
@@ -95,33 +106,9 @@ func _create_jet_ski() -> void:
 
 func _create_camera() -> void:
 	_camera = Camera3D.new()
-	_camera.name = "ChaseCamera"
-	_camera.fov = 70.0
-	_camera.near = 0.1
-	_camera.far = 400.0
+	_camera.name = "MatchCamera"
+	_camera.set_script(MATCH_CAMERA_SCRIPT)
 	add_child(_camera)
 	_camera.make_current()
-	_update_camera(0.0, true)
-
-
-func _update_camera(delta: float, instant: bool) -> void:
-	if _camera == null or _jet_ski == null:
-		return
-
-	var forward: Vector3 = -_jet_ski.global_transform.basis.z
-	forward.y = 0.0
-	if forward.length_squared() < 0.0001:
-		forward = Vector3.FORWARD
-	forward = forward.normalized()
-
-	var target_position: Vector3 = _jet_ski.global_position - forward * camera_distance + Vector3.UP * camera_height
-	var look_target: Vector3 = _jet_ski.global_position + forward * 1.5 + Vector3.UP * 0.5
-
-	if instant:
-		_camera.global_position = target_position
-	else:
-		_camera.global_position = _camera.global_position.lerp(
-			target_position,
-			clampf(delta * camera_smoothing, 0.0, 1.0)
-		)
-	_camera.look_at(look_target, Vector3.UP)
+	_camera.call("set_targets", _jet_ski, _ball)
+	_camera.call("snap_to_target")

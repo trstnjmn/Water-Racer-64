@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://c531b8dlhin0r"]
 
-[ext_resource type="Script" path="res://src/debug/jet_ski_sandbox.gd" id="1_jet_ski_sandbox"]
+[ext_resource type="Script" uid="uid://cdg2y7ed4ece4" path="res://src/debug/jet_ski_sandbox.gd" id="1_jet_ski_sandbox"]
 
-[node name="JetSkiSandbox" type="Node3D"]
+[node name="JetSkiSandbox" type="Node3D" unique_id=1350140021]
 script = ExtResource("1_jet_ski_sandbox")
