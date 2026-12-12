@@ -8,10 +8,11 @@ extends RigidBody3D
 ## when capsized in the water. No ball, arena or gimmick systems yet.
 ##
 ## Controls: W/Up or RT throttle, S/Down or LT brake/reverse, A/D, arrows or
-## left stick steer (yaw in air), Space or A jump / air jump, Shift or the boost
-## button for boost, Ctrl or X powerslide. In the air the left stick pitches the
-## nose forward/back and yaws left/right; powerslide + left stick rolls, Rocket
-## League style.
+## left stick steer, Space or A jump / air jump / flip, Shift or RB boost, Y
+## camera. LB (or Ctrl) is the free-roll / handbrake action: in the air it rolls
+## with the left stick, on water it reduces grip and tightens the turn. X/B (or
+## Q/E) roll left/right, Z/V (or D-pad left/right) yaw left/right. Left stick Y
+## leans the hull forward/back. Bindings live in project.godot.
 
 const BUOYANCY_PROBE_SCRIPT: GDScript = preload("res://src/water/buoyancy_probe.gd")
 const HULL_SIZE: Vector3 = Vector3(0.95, 0.5, 2.5)
@@ -20,7 +21,9 @@ const AIR_ROLL_LEFT_ACTION: StringName = &"air_roll_left"
 const AIR_ROLL_RIGHT_ACTION: StringName = &"air_roll_right"
 const AIR_PITCH_DOWN_ACTION: StringName = &"air_pitch_down"
 const AIR_PITCH_UP_ACTION: StringName = &"air_pitch_up"
-const POWERSLIDE_ACTION: StringName = &"powerslide"
+const POWERSLIDE_ACTION: StringName = &"roll_air"
+const YAW_LEFT_ACTION: StringName = &"yaw_left"
+const YAW_RIGHT_ACTION: StringName = &"yaw_right"
 const GAMEPAD_AXIS_DEADZONE: float = 0.15
 
 @export var hull_mass: float = 180.0
@@ -56,7 +59,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var crest_height_threshold: float = 0.12
 @export var air_pitch_torque: float = 380.0
 @export var air_yaw_torque: float = 320.0
-@export var air_roll_torque: float = 280.0
+## Roll is much faster than pitch/yaw, like Rocket League (≈5.5 rad/s cap).
+@export var air_roll_torque: float = 825.0
 @export var air_angular_damping: float = 150.0
 @export var boost_air_lift_factor: float = 0.8
 
@@ -427,7 +431,9 @@ func _apply_air_control(local_up: Vector3, local_forward: Vector3, local_right: 
 
 	var steer_input: float = clampf(
 		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left"),
+		- Input.get_action_strength("steer_left")
+		+ Input.get_action_strength(YAW_RIGHT_ACTION)
+		- Input.get_action_strength(YAW_LEFT_ACTION),
 		-1.0,
 		1.0
 	)
@@ -578,9 +584,15 @@ func _ensure_input_actions() -> void:
 	_ensure_key_action(AIR_PITCH_DOWN_ACTION, KEY_W)
 	_ensure_key_action(AIR_PITCH_UP_ACTION, KEY_S)
 	_ensure_key_action(POWERSLIDE_ACTION, KEY_CTRL)
+	_ensure_key_action(YAW_LEFT_ACTION, KEY_Z)
+	_ensure_key_action(YAW_RIGHT_ACTION, KEY_V)
 	_ensure_gamepad_button_fallback("jump", JOY_BUTTON_A)
 	_ensure_gamepad_button_fallback("boost", JOY_BUTTON_B)
-	_ensure_joypad_button(POWERSLIDE_ACTION, JOY_BUTTON_X)
+	_ensure_joypad_button(AIR_ROLL_LEFT_ACTION, JOY_BUTTON_X)
+	_ensure_joypad_button(AIR_ROLL_RIGHT_ACTION, JOY_BUTTON_B)
+	_ensure_joypad_button(POWERSLIDE_ACTION, JOY_BUTTON_LEFT_SHOULDER)
+	_ensure_joypad_button(YAW_LEFT_ACTION, JOY_BUTTON_DPAD_LEFT)
+	_ensure_joypad_button(YAW_RIGHT_ACTION, JOY_BUTTON_DPAD_RIGHT)
 	_ensure_joypad_axis("throttle", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_ensure_joypad_axis("brake_reverse", JOY_AXIS_TRIGGER_LEFT, 1.0)
 	_ensure_joypad_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
@@ -640,7 +652,9 @@ func _apply_steering(
 ) -> void:
 	var steer_input: float = clampf(
 		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left"),
+		- Input.get_action_strength("steer_left")
+		+ Input.get_action_strength(YAW_RIGHT_ACTION)
+		- Input.get_action_strength(YAW_LEFT_ACTION),
 		-1.0,
 		1.0
 	)
