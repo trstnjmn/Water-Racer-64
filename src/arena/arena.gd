@@ -148,6 +148,11 @@ func get_boost_pad_count() -> int:
 	return _boost_pads.size()
 
 
+## Live pad nodes for AI routing: position, large_pad and is_on_cooldown().
+func get_boost_pads() -> Array[Node3D]:
+	return _boost_pads
+
+
 func _build_boost_pads() -> void:
 	var large_positions: Array[Vector2] = [
 		Vector2(-24.0, -38.0),

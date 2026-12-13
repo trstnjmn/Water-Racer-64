@@ -50,12 +50,12 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var is_player_controlled: bool = true
 @export var thrust_force: float = 3600.0
 @export var reverse_thrust_force: float = 1500.0
-@export var boost_force: float = 3400.0
+@export var boost_force: float = 6200.0
 @export var water_drag: float = 120.0
 @export var lateral_grip: float = 1100.0
-@export var max_yaw_rate: float = 1.7
-@export var yaw_stiffness: float = 260.0
-@export var max_yaw_torque: float = 1100.0
+@export var max_yaw_rate: float = 2.4
+@export var yaw_stiffness: float = 520.0
+@export var max_yaw_torque: float = 2200.0
 ## While the hull actually moves astern, left/right steering is inverted so it
 ## behaves like a vehicle in reverse. Speeds below this threshold keep normal
 ## steering to avoid a sudden flip around zero.
@@ -64,14 +64,23 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var roll_stiffness: float = 575.0
 @export var roll_damping: float = 145.0
 @export var max_roll_torque: float = 900.0
-@export var powerslide_grip_scale: float = 0.35
-@export var powerslide_yaw_boost: float = 1.35
+@export var powerslide_grip_scale: float = 0.10
+## Slide cap in rad/s. The handbrake bypasses the normal speed-scaled cap so a
+## tight 180 is possible from a standstill.
+@export var powerslide_yaw_rate: float = 5.2
+@export var powerslide_speed_bleed: float = 0.35
+## Minimum turn authority at low speed; at high speed the radius widens.
+@export var steer_low_speed_authority: float = 1.0
+@export var steer_high_speed_authority: float = 0.55
 ## Wave Race style weight shift: leaning forward/back pitches the hull.
 @export var water_pitch_rate: float = 1.1
 @export var water_pitch_stiffness: float = 220.0
 @export var max_water_pitch_torque: float = 420.0
 @export var jump_speed: float = 6.5
-@export var jump_cooldown_sec: float = 0.6
+## Holding jump after takeoff keeps adding lift for this long.
+@export var jump_hold_sec: float = 0.20
+@export var jump_hold_force: float = 22.0
+@export var jump_cooldown_sec: float = 0.25
 @export var boost_capacity_sec: float = 3.0
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
@@ -119,12 +128,13 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var air_jump_recharge_sec: float = 0.5
 @export var air_jump_cooldown_sec: float = 0.15
 @export var crest_height_threshold: float = 0.12
-@export var air_pitch_torque: float = 380.0
-@export var air_yaw_torque: float = 320.0
-## Roll is much faster than pitch/yaw, like Rocket League (≈5.5 rad/s cap).
-@export var air_roll_torque: float = 825.0
-@export var air_angular_damping: float = 150.0
-@export var boost_air_lift_factor: float = 0.8
+## Rate-based air control: stick = target angular velocity, neutral = stop.
+@export var air_max_pitch_rate: float = 3.0
+@export var air_max_yaw_rate: float = 3.0
+@export var air_max_roll_rate: float = 5.5
+@export var air_rate_stiffness: float = 20.0
+## Approximate hull inertia used by the rate controller.
+@export var air_inertia_scale: float = 12.0
 
 @export_group("Flip")
 @export var flip_window: float = 1.3
@@ -136,18 +146,36 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var flip_max_torque: float = 5000.0
 @export var flip_angle_gain: float = 6.0
 @export var flip_completion_ratio: float = 1.0
+## Counter-stick cancels the flip rotation but keeps the linear impulse.
+@export var flip_cancel_threshold: float = 0.55
 @export var flip_level_stiffness: float = 2500.0
 @export var flip_level_damping: float = 500.0
 @export var flip_level_threshold: float = 0.05
 @export var flip_level_rate_threshold: float = 0.6
 
+@export_group("Surface Adhesion")
+## Wave Race 64's "Dampen The Waves": pull vertical velocity onto the moving
+## water surface instead of letting the hull oscillate behind the wave.
+@export var adhesion_damping: float = 5.0
+@export var adhesion_max_accel: float = 30.0
+@export var adhesion_min_water_contact: float = 0.05
+@export var wave_velocity_step: float = 0.02
+
+@export_group("Surface Contact")
+## A contact counts as "belly planted" when its normal aligns with hull-up.
+@export var surface_contact_threshold: float = 0.65
+@export var surface_jump_speed: float = 6.5
+## Grace period so a jump still works for a frame or two after leaving a wall.
+@export var surface_contact_grace_sec: float = 0.12
+
 @export_group("Landing")
 @export var hard_landing_speed: float = 5.0
 @export var landing_min_airborne_sec: float = 0.15
-@export var landing_submerge_factor: float = 0.25
-@export var landing_rebound_factor: float = 0.35
-@export var landing_rebound_delay: float = 0.18
-@export var landing_vertical_damping: float = 400.0
+## Wave Race landings settle into the surface instead of springing back up.
+@export var landing_submerge_factor: float = 0.08
+@export var landing_rebound_factor: float = 0.0
+@export var landing_rebound_delay: float = 0.10
+@export var landing_vertical_damping: float = 700.0
 @export var landing_spin_damp: float = 0.65
 
 @export_group("Self-Righting")
@@ -173,12 +201,17 @@ var _wake_timer: float = 0.0
 var _bow_wave_timer: float = 0.0
 var _boost_visual_time: float = 0.0
 var _jump_cooldown: float = 0.0
+var _jump_hold_timer: float = 0.0
+var _jump_hold_direction: Vector3 = Vector3.UP
+var _surface_normal: Vector3 = Vector3.ZERO
+var _surface_timer: float = 0.0
 var _air_jump_charges: int = 0
 var _air_jump_cooldown: float = 0.0
 var _flip_window_timer: float = 0.0
 var _flip_active: bool = false
 var _flip_timer: float = 0.0
 var _flip_axis: Vector3 = Vector3.ZERO
+var _flip_direction: Vector2 = Vector2.ZERO
 var _flip_accumulated_angle: float = 0.0
 var _flip_leveling: bool = false
 var _flip_target_basis: Basis = Basis.IDENTITY
@@ -214,6 +247,8 @@ func _ready() -> void:
 	angular_damp = 0.14
 	can_sleep = false
 	continuous_cd = true
+	contact_monitor = true
+	max_contacts_reported = 8
 	collision_layer = 1
 	collision_mask = 1
 	_boost_charge = _get_kickoff_boost_charge()
@@ -262,6 +297,12 @@ func is_capsized() -> bool:
 	return _is_capsized_in_water(_get_water_contact())
 
 
+## True when the belly is planted on an arena surface and a surface jump is
+## available. Used by AI to decide whether to jump off a wall or ceiling.
+func is_belly_on_surface() -> bool:
+	return _surface_timer > 0.0 and _surface_normal != Vector3.ZERO
+
+
 ## Returns the hull to a clean kickoff pose and clears every transient state.
 func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	global_position = target_position
@@ -274,12 +315,17 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 
 	_boost_charge = _get_kickoff_boost_charge()
 	_jump_cooldown = 0.0
+	_jump_hold_timer = 0.0
+	_jump_hold_direction = Vector3.UP
+	_surface_normal = Vector3.ZERO
+	_surface_timer = 0.0
 	_air_jump_charges = 0
 	_air_jump_cooldown = 0.0
 	_flip_window_timer = 0.0
 	_flip_active = false
 	_flip_timer = 0.0
 	_flip_axis = Vector3.ZERO
+	_flip_direction = Vector2.ZERO
 	_flip_accumulated_angle = 0.0
 	_flip_leveling = false
 	_flip_target_basis = Basis.IDENTITY
@@ -337,9 +383,12 @@ func _physics_process(delta: float) -> void:
 	_jump_was_pressed = controls.jump
 
 	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
+	_jump_hold_timer = maxf(_jump_hold_timer - delta, 0.0)
+	_surface_timer = maxf(_surface_timer - delta, 0.0)
 	_air_jump_cooldown = maxf(_air_jump_cooldown - delta, 0.0)
 	_takeoff_crest_window = maxf(_takeoff_crest_window - delta, 0.0)
 	_flip_window_timer = maxf(_flip_window_timer - delta, 0.0)
+	_sync_probe_damping()
 
 	var local_up: Vector3 = global_transform.basis.y.normalized()
 	var local_forward: Vector3 = -global_transform.basis.z.normalized()
@@ -347,6 +396,7 @@ func _physics_process(delta: float) -> void:
 	var forward_speed: float = linear_velocity.dot(local_forward)
 	var water_contact: float = _get_water_contact()
 	var in_water: bool = water_contact > 0.02
+	_update_surface_contact()
 	_update_water_state(delta, in_water)
 
 	var boost_active: bool = _controls_enabled and controls.boost and _boost_charge > 0.0
@@ -361,6 +411,7 @@ func _physics_process(delta: float) -> void:
 
 		_apply_lateral_grip(local_right, water_contact, controls.handbrake)
 		apply_central_force(-linear_velocity * water_drag * water_contact)
+		_apply_surface_adhesion(water_contact)
 		if _controls_enabled:
 			_apply_steering(local_up, local_forward, forward_speed, water_contact, controls.handbrake)
 			_apply_water_pitch_lean(local_right, forward_speed, water_contact)
@@ -377,6 +428,7 @@ func _physics_process(delta: float) -> void:
 
 	if _controls_enabled:
 		_handle_jump_input(in_water, water_contact, jump_pressed)
+		_apply_jump_hold()
 	_update_landing_rebound(delta, in_water)
 
 	# Keep the hull in its kickoff spot while controls are locked: no forward,
@@ -468,6 +520,56 @@ func _update_water_state(delta: float, in_water: bool) -> void:
 		_water_recharge_timer = 0.0
 
 
+## Tracks arena contacts whose normal matches hull-up, i.e. the belly is
+## planted on a wall, ceiling or goal box. get_contact_local_normal is in global
+## space; the sign is normalised so the result always points away from the
+## surface regardless of the physics backend's convention.
+func _update_surface_contact() -> void:
+	var state: PhysicsDirectBodyState3D = PhysicsServer3D.body_get_direct_state(get_rid())
+	var hull_up: Vector3 = global_transform.basis.y.normalized()
+	var best_alignment: float = surface_contact_threshold
+	var best_normal: Vector3 = Vector3.ZERO
+	if state != null:
+		for index: int in range(state.get_contact_count()):
+			var normal: Vector3 = state.get_contact_local_normal(index)
+			if normal.length_squared() < 0.0001:
+				continue
+			normal = normal.normalized()
+			var alignment: float = normal.dot(hull_up)
+			if alignment < 0.0:
+				normal = -normal
+				alignment = -alignment
+			if alignment > best_alignment:
+				best_alignment = alignment
+				best_normal = normal
+	if best_normal != Vector3.ZERO:
+		_surface_normal = best_normal
+		_surface_timer = surface_contact_grace_sec
+	elif _surface_timer <= 0.0:
+		_surface_normal = Vector3.ZERO
+
+
+## Holding jump after takeoff keeps adding lift along the takeoff normal.
+func _apply_jump_hold() -> void:
+	if _jump_hold_timer <= 0.0 or not controls.jump:
+		_jump_hold_timer = 0.0
+		return
+	apply_central_force(_jump_hold_direction * jump_hold_force * mass)
+
+
+func _start_jump(direction: Vector3, speed: float) -> void:
+	apply_central_impulse(direction * speed * mass)
+	_jump_cooldown = jump_cooldown_sec
+	_jump_hold_timer = jump_hold_sec
+	_jump_hold_direction = direction
+	_flip_window_timer = flip_window
+	_air_jump_charges = maxi(_air_jump_charges, 1)
+	_takeoff_crest_bonus = _is_on_wave_crest()
+	_takeoff_crest_window = 0.4
+	_surface_normal = Vector3.ZERO
+	_surface_timer = 0.0
+
+
 func _handle_jump_input(in_water: bool, water_contact: float, jump_pressed: bool) -> void:
 	if not jump_pressed:
 		return
@@ -480,14 +582,20 @@ func _handle_jump_input(in_water: bool, water_contact: float, jump_pressed: bool
 	if _is_capsized_in_water(water_contact):
 		_trigger_self_righting()
 		return
+	if _jump_cooldown > 0.0:
+		return
+
+	# Belly planted on the glass: jump away from the surface, never world-up.
+	# This wins over water contact when the hull is pressed against a wall.
+	if _surface_timer > 0.0 and _surface_normal != Vector3.ZERO:
+		_start_jump(_surface_normal, surface_jump_speed)
+		return
 
 	if in_water:
-		if _jump_cooldown > 0.0 or water_contact <= 0.15:
+		if water_contact <= 0.15:
 			return
-		apply_central_impulse(Vector3.UP * jump_speed * mass)
-		_jump_cooldown = jump_cooldown_sec
-		_takeoff_crest_bonus = _is_on_wave_crest()
-		_takeoff_crest_window = 0.4
+		var local_up: Vector3 = global_transform.basis.y.normalized()
+		_start_jump(local_up, jump_speed)
 		return
 
 	# Rocket-League style flip: a second jump within the window plus a directional
@@ -502,7 +610,8 @@ func _handle_jump_input(in_water: bool, water_contact: float, jump_pressed: bool
 		return
 
 	var local_forward: Vector3 = -global_transform.basis.z.normalized()
-	apply_central_impulse(Vector3.UP * air_jump_impulse * mass)
+	var local_up: Vector3 = global_transform.basis.y.normalized()
+	apply_central_impulse(local_up * air_jump_impulse * mass)
 	apply_central_impulse(local_forward * air_jump_forward_impulse * mass)
 	_air_jump_charges -= 1
 	_air_jump_cooldown = air_jump_cooldown_sec
@@ -517,6 +626,7 @@ func _get_flip_direction() -> Vector2:
 func _start_flip(direction: Vector2) -> void:
 	var local_forward: Vector3 = -global_transform.basis.z.normalized()
 	var local_right: Vector3 = global_transform.basis.x.normalized()
+	var local_up: Vector3 = global_transform.basis.y.normalized()
 	var forward: float = direction.y
 	var lateral: float = direction.x
 
@@ -526,7 +636,7 @@ func _start_flip(direction: Vector2) -> void:
 	var impulse_direction: Vector3 = (
 		local_forward * forward
 		+ local_right * lateral
-		+ Vector3.UP * flip_up_fraction
+		+ local_up * flip_up_fraction
 	).normalized()
 	apply_central_impulse(impulse_direction * flip_impulse * mass)
 
@@ -541,6 +651,7 @@ func _start_flip(direction: Vector2) -> void:
 	_flip_target_basis = Basis(level_right, Vector3.UP, -level_forward)
 
 	_flip_active = true
+	_flip_direction = direction.normalized()
 	_flip_timer = 0.0
 	_flip_accumulated_angle = 0.0
 	_flip_leveling = false
@@ -555,6 +666,19 @@ func _update_flip(delta: float) -> void:
 		_flip_active = false
 		_flip_axis = Vector3.ZERO
 		return
+
+	# Rocket League dodge cancel: counter-stick kills the rotation, the impulse
+	# already applied is kept.
+	if _flip_timer > 0.08:
+		var counter: Vector2 = _get_flip_direction()
+		if (
+			counter.length() >= flip_cancel_threshold
+			and counter.normalized().dot(_flip_direction) < -0.6
+		):
+			_flip_active = false
+			_flip_axis = Vector3.ZERO
+			angular_velocity = Vector3.ZERO
+			return
 
 	if _flip_leveling:
 		var target_quat: Quaternion = Quaternion(_flip_target_basis)
@@ -631,27 +755,55 @@ func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_c
 	apply_torque(local_right * torque * water_contact)
 
 
+## Rate-based air control like Rocket League: stick position maps to a target
+## angular velocity, neutral stick damps back to a clean stop.
 func _apply_air_control(local_up: Vector3, local_forward: Vector3, local_right: Vector3) -> void:
 	var pitch_input: float = clampf(controls.lean, -1.0, 1.0)
 	var yaw_input: float = clampf(controls.air_yaw, -1.0, 1.0)
 	var roll_input: float = clampf(controls.air_roll, -1.0, 1.0)
 
-	apply_torque(local_right * -pitch_input * air_pitch_torque)
-	apply_torque(local_up * -yaw_input * air_yaw_torque)
-	apply_torque(local_forward * roll_input * air_roll_torque)
-	apply_torque(-angular_velocity * air_angular_damping)
+	var desired: Vector3 = (
+		local_right * -pitch_input * air_max_pitch_rate
+		+ local_up * -yaw_input * air_max_yaw_rate
+		+ local_forward * roll_input * air_max_roll_rate
+	)
+	apply_torque((desired - angular_velocity) * air_rate_stiffness * air_inertia_scale)
+
+
+## Wave Race style "dampen the waves": while the hull is on the water (and only
+## then), its vertical velocity is pulled onto the vertical velocity of the wave
+## beneath it. A crest therefore carries the hull up and a trough lets it down
+## without the underdamped buoyancy spring overshooting. Jumps, flips, wall
+## contact and landing recovery are explicitly excluded so air play is untouched.
+func _apply_surface_adhesion(water_contact: float) -> void:
+	if not _controls_enabled or water_contact < adhesion_min_water_contact:
+		return
+	if _jump_hold_timer > 0.0 or _flip_active or _landing_rebound_timer > 0.0:
+		return
+	if _surface_timer > 0.0:
+		return
+
+	var wave_vy: float = _sample_water_velocity_y(global_position, simulation_time)
+	var velocity_error: float = wave_vy - linear_velocity.y
+	var accel: float = clampf(
+		velocity_error * adhesion_damping, -adhesion_max_accel, adhesion_max_accel
+	)
+	apply_central_force(Vector3.UP * accel * mass * water_contact)
+
+
+func _sample_water_velocity_y(world_pos: Vector3, time_sec: float) -> float:
+	var now: float = _sample_water_height(world_pos, time_sec)
+	var before: float = _sample_water_height(world_pos, time_sec - wave_velocity_step)
+	return clampf((now - before) / maxf(wave_velocity_step, 0.001), -12.0, 12.0)
 
 
 func _apply_boost_force(local_forward: Vector3, water_contact: float, in_water: bool) -> void:
+	# Boost always pushes along the nose, never along world-up. That is what
+	# makes a pitched-up hull fly in Rocket League.
 	var thrust_scale: float = 1.0
 	if in_water:
-		thrust_scale = clampf(0.4 + 0.6 * water_contact, 0.0, 1.0)
-
+		thrust_scale = clampf(0.85 + 0.15 * water_contact, 0.0, 1.0)
 	apply_central_force(local_forward * boost_force * thrust_scale)
-
-	var upward: float = maxf(local_forward.y, 0.0)
-	if upward > 0.0:
-		apply_central_force(Vector3.UP * boost_force * boost_air_lift_factor * upward * thrust_scale)
 
 
 func _handle_hard_landing() -> void:
@@ -664,8 +816,9 @@ func _handle_hard_landing() -> void:
 
 	apply_central_impulse(Vector3.DOWN * impact * landing_submerge_factor * mass)
 	angular_velocity *= landing_spin_damp
-	_landing_rebound_timer = landing_rebound_delay
-	_landing_rebound_strength = impact * landing_rebound_factor
+	if landing_rebound_factor > 0.0:
+		_landing_rebound_timer = landing_rebound_delay
+		_landing_rebound_strength = impact * landing_rebound_factor
 
 
 func _update_landing_rebound(delta: float, in_water: bool) -> void:
@@ -840,15 +993,26 @@ func _apply_steering(
 	var steer_input: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
 	if forward_speed < -reverse_steer_speed_threshold:
 		steer_input = -steer_input
-	var speed_steer_factor: float = clampf(absf(forward_speed) / 5.0, 0.0, 1.0)
-	var steer_authority: float = (0.45 + 0.55 * speed_steer_factor) * lerpf(1.0, powerslide_yaw_boost, powerslide_input)
-	var lean_authority: float = minf(steer_authority, 1.0)
-	var target_yaw_rate: float = -steer_input * max_yaw_rate * steer_authority
+	var slide_input: float = clampf(powerslide_input, 0.0, 1.0)
+
+	# Rocket League feel: tight at low speed, wider radius at high speed.
+	# The handbrake bypasses that curve completely and gets its own high cap.
+	var speed_factor: float = clampf(absf(forward_speed) / 18.0, 0.0, 1.0)
+	var normal_authority: float = lerpf(
+		steer_low_speed_authority, steer_high_speed_authority, speed_factor
+	)
+	var target_yaw_rate: float = -steer_input * lerpf(
+		max_yaw_rate * normal_authority, powerslide_yaw_rate, slide_input
+	)
 	var current_yaw_rate: float = angular_velocity.dot(local_up)
 	var yaw_error: float = target_yaw_rate - current_yaw_rate
 	var yaw_torque: float = clampf(yaw_error * yaw_stiffness, -max_yaw_torque, max_yaw_torque)
-
 	apply_torque(local_up * yaw_torque * water_contact)
+
+	if slide_input > 0.0:
+		apply_central_force(-linear_velocity * powerslide_speed_bleed * mass * slide_input)
+
+	var lean_authority: float = clampf(normal_authority, 0.0, 1.0)
 	_apply_roll_lean(local_up, local_forward, steer_input, lean_authority, water_contact)
 
 
@@ -888,6 +1052,13 @@ func _sample_water_height(world_pos: Vector3, time_sec: float) -> float:
 		if type_id == TYPE_INT:
 			return float(result)
 	return 0.0
+
+
+## Keeps the jump impulse intact for the first frames after takeoff.
+func _sync_probe_damping() -> void:
+	var scale: float = 0.15 if _jump_hold_timer > 0.0 else 1.0
+	for probe: Node3D in _probes:
+		probe.set("damping_scale", scale)
 
 
 func _sync_probe_time() -> void:
@@ -1261,9 +1432,12 @@ func _build_probes() -> void:
 		probe.position = probe_position
 		probe.buoyancy_force = 1500.0
 		probe.max_submersion_depth = 0.8
+		# ~critical damping for a 180 kg hull on a 7500 N/m spring.
+		probe.vertical_damping = 560.0
 		probe.linear_drag = 25.0
 		probe.angular_drag = 52.0
-		probe.normal_influence = 0.2
+		probe.normal_influence = 0.35
+		probe.wave_follow = 1.0
 		add_child(probe)
 		_probes.append(probe)
 

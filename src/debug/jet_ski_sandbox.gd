@@ -172,7 +172,7 @@ func _create_bot() -> void:
 	_bot.name = "BotController"
 	_bot.set_script(BOT_CONTROLLER_SCRIPT)
 	add_child(_bot)
-	_bot.call("setup", _opponent_ski, _ball, _match_manager)
+	_bot.call("setup", _opponent_ski, _ball, _match_manager, _arena)
 
 
 func _create_hud() -> void:

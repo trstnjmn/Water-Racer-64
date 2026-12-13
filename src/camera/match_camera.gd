@@ -1,17 +1,23 @@
 class_name MatchCamera
 extends Camera3D
-## Reusable Wave League match camera.
+## Rocket League style match camera.
 ##
-## Follows the jet-ski by default, toggles to a ball-cam that keeps both the ball
-## and the jet-ski in frame, supports free look with the right stick and glides
-## back to the chase pose when the stick is released. The camera is kept above
-## the wave surface so free look cannot dive underwater.
+## One orbit rig: a yaw angle behind the hull determines the camera position.
+## The "stiff" car cam locks that yaw to the hull heading, ball cam swivels the
+## same rig toward the ball. Switching modes blends the yaw targets, distance,
+## height and look target instead of snapping the camera. A stable heading is
+## cached so wall rides, flips and ceiling contact cannot whip the view around.
+## The camera stays above the wave surface and inside the glass enclosure.
 
 @export var chase_distance: float = 5.5
-@export var chase_height: float = 3.0
-@export var ball_cam_distance: float = 7.5
-@export var ball_cam_height: float = 4.5
-@export var camera_smoothing: float = 4.0
+@export var chase_height: float = 2.4
+@export var ball_cam_distance: float = 6.0
+@export var ball_cam_height: float = 2.8
+## High stiffness = the stiff / rigid car cam of Rocket League.
+@export var camera_stiffness: float = 18.0
+## Separate swivel rate for ball cam.
+@export var ball_cam_swivel_speed: float = 6.0
+@export var transition_speed: float = 3.0
 @export var look_deadzone: float = 0.18
 @export var look_follow_speed: float = 8.0
 @export var look_return_speed: float = 2.5
@@ -19,9 +25,11 @@ extends Camera3D
 @export var max_look_pitch_up: float = 0.96
 @export var max_look_pitch_down: float = 0.44
 @export var min_height_above_water: float = 0.8
-@export var base_fov: float = 70.0
-@export var fov_speed_boost: float = 10.0
+@export var base_fov: float = 105.0
+@export var fov_speed_boost: float = 8.0
 @export var ball_cam_look_delay: float = 1.5
+@export var car_cam_look_ahead: float = 8.0
+@export var car_cam_look_drop: float = 1.0
 
 var simulation_time: float = 0.0
 
@@ -33,6 +41,9 @@ var _ball_cam_enabled: bool = false
 var _ball_cam_suspended: bool = false
 var _right_stick_idle_time: float = 0.0
 var _snap_next_frame: bool = true
+var _cam_yaw: float = 0.0
+var _mode_blend: float = 0.0
+var _stable_forward: Vector3 = Vector3.FORWARD
 
 
 func _ready() -> void:
@@ -76,7 +87,6 @@ func _toggle_ball_cam() -> void:
 	_ball_cam_enabled = not _ball_cam_enabled
 	_ball_cam_suspended = false
 	_right_stick_idle_time = 0.0
-	_snap_next_frame = true
 
 
 func is_ball_cam_enabled() -> bool:
@@ -95,21 +105,93 @@ func _process(delta: float) -> void:
 		_toggle_ball_cam()
 
 	_update_look_offset(delta)
+	_update_mode_blend(delta)
+	_update_yaw(delta)
 
-	var target_position: Vector3 = _get_target_position()
+	var blend: float = _mode_blend
+	var distance: float = lerpf(chase_distance, ball_cam_distance, blend)
+	var height: float = lerpf(chase_height, ball_cam_height, blend)
+	var forward: Vector3 = _forward_from_yaw(_cam_yaw)
+	var target_position: Vector3 = (
+		_jet_ski.global_position - forward * distance + Vector3.UP * height
+	)
 	if _snap_next_frame:
 		global_position = target_position
 		_snap_next_frame = false
 	else:
 		global_position = global_position.lerp(
-			target_position,
-			clampf(delta * camera_smoothing, 0.0, 1.0)
+			target_position, clampf(delta * camera_stiffness, 0.0, 1.0)
 		)
 	_clamp_above_water()
+	_clamp_inside_arena()
 
-	look_at(_get_look_target(), Vector3.UP)
+	look_at(_get_look_target(blend), Vector3.UP)
 	_apply_look_offset()
 	_update_fov(delta)
+
+
+func _update_mode_blend(delta: float) -> void:
+	var target: float = 1.0 if is_ball_cam_active() else 0.0
+	_mode_blend = move_toward(_mode_blend, target, delta * transition_speed)
+
+
+func _update_yaw(delta: float) -> void:
+	var car_yaw: float = _get_heading_yaw()
+	var ball_yaw: float = _get_ball_yaw()
+	var blend: float = _mode_blend
+	var desired_yaw: float = _lerp_angle(car_yaw, ball_yaw, blend)
+	var stiffness: float = lerpf(camera_stiffness, ball_cam_swivel_speed, blend)
+	if _snap_next_frame:
+		_cam_yaw = desired_yaw
+	else:
+		_cam_yaw = _lerp_angle(_cam_yaw, desired_yaw, clampf(delta * stiffness, 0.0, 1.0))
+
+
+func _get_heading_yaw() -> float:
+	var heading: Vector3 = -_jet_ski.global_transform.basis.z
+	heading.y = 0.0
+	if heading.length_squared() < 0.04:
+		heading = _stable_forward
+	else:
+		heading = heading.normalized()
+		_stable_forward = heading
+	return _yaw_from_forward(heading)
+
+
+func _get_ball_yaw() -> float:
+	if _ball == null:
+		return _get_heading_yaw()
+	var to_ball: Vector3 = _ball.global_position - _jet_ski.global_position
+	to_ball.y = 0.0
+	if to_ball.length_squared() < 0.04:
+		return _cam_yaw
+	return _yaw_from_forward(to_ball.normalized())
+
+
+func _yaw_from_forward(forward: Vector3) -> float:
+	return atan2(-forward.x, -forward.z)
+
+
+func _forward_from_yaw(yaw: float) -> Vector3:
+	return Vector3(-sin(yaw), 0.0, -cos(yaw))
+
+
+func _lerp_angle(from: float, to: float, weight: float) -> float:
+	var difference: float = wrapf(to - from, -PI, PI)
+	return from + difference * weight
+
+
+func _get_look_target(blend: float) -> Vector3:
+	var forward: Vector3 = _forward_from_yaw(_cam_yaw)
+	var car_look: Vector3 = (
+		_jet_ski.global_position
+		+ forward * car_cam_look_ahead
+		- Vector3.UP * car_cam_look_drop
+	)
+	if _ball == null or blend <= 0.0:
+		return car_look
+	var ball_look: Vector3 = _ball.global_position + Vector3.UP * 0.3
+	return car_look.lerp(ball_look, blend)
 
 
 func _update_fov(delta: float) -> void:
@@ -117,34 +199,7 @@ func _update_fov(delta: float) -> void:
 	if _jet_ski is RigidBody3D:
 		speed = (_jet_ski as RigidBody3D).linear_velocity.length()
 	var target_fov: float = base_fov + clampf(speed / 30.0, 0.0, 1.0) * fov_speed_boost
-	fov = lerpf(fov, target_fov, clampf(delta * camera_smoothing, 0.0, 1.0))
-
-
-func _get_horizontal_forward() -> Vector3:
-	var forward: Vector3 = -_jet_ski.global_transform.basis.z
-	forward.y = 0.0
-	if forward.length_squared() < 0.0001:
-		return Vector3.FORWARD
-	return forward.normalized()
-
-
-func _get_target_position() -> Vector3:
-	var forward: Vector3 = _get_horizontal_forward()
-	var distance: float = chase_distance
-	var height: float = chase_height
-	if is_ball_cam_active():
-		distance = ball_cam_distance
-		height = ball_cam_height
-	return _jet_ski.global_position - forward * distance + Vector3.UP * height
-
-
-func _get_look_target() -> Vector3:
-	# Rocket League style: ball cam keeps the ball centered while the camera
-	# stays behind the jet-ski; normal cam looks ahead of the hull.
-	if is_ball_cam_active() and _ball != null:
-		return _ball.global_position + Vector3.UP * 0.3
-	var forward: Vector3 = _get_horizontal_forward()
-	return _jet_ski.global_position + forward * 1.5 + Vector3.UP * 0.5
+	fov = lerpf(fov, target_fov, clampf(delta * camera_stiffness, 0.0, 1.0))
 
 
 func _update_look_offset(delta: float) -> void:
@@ -161,7 +216,6 @@ func _update_look_offset(delta: float) -> void:
 		_right_stick_idle_time += delta
 		if _ball_cam_suspended and _right_stick_idle_time >= ball_cam_look_delay:
 			_ball_cam_suspended = false
-			_snap_next_frame = true
 
 	var pitch_scale: float = max_look_pitch_up if stick.y < 0.0 else max_look_pitch_down
 	var target: Vector2 = Vector2(stick.x * max_look_yaw, -stick.y * pitch_scale)
@@ -208,3 +262,16 @@ func _clamp_above_water() -> void:
 	elif type_id == TYPE_INT:
 		water_height = float(result)
 	global_position.y = maxf(global_position.y, water_height + min_height_above_water)
+
+
+## Keeps the chase rig inside the glass box instead of letting it clip through
+## a wall or the ceiling on a wall ride.
+func _clamp_inside_arena() -> void:
+	var margin: float = 1.2
+	global_position.x = clampf(
+		global_position.x, -WaveArena.HALF_WIDTH + margin, WaveArena.HALF_WIDTH - margin
+	)
+	global_position.z = clampf(
+		global_position.z, -WaveArena.HALF_LENGTH + margin, WaveArena.HALF_LENGTH - margin
+	)
+	global_position.y = minf(global_position.y, WaveArena.WALL_TOP - margin)
