@@ -1,0 +1,94 @@
+class_name MatchSettings
+extends Resource
+## Shared match options for the main menu, pause menu and match startup.
+##
+## One resource instance is owned by the sandbox and handed to both menus, so a
+## change in the pause menu is immediately visible in the main menu and vice
+## versa. Audio and camera values are applied through the owning systems, never
+## stored in a second place.
+
+signal settings_changed
+
+## Duration 0 means an unlimited match (training). Mode values mirror
+## [enum MatchManager.Mode]; kept as int to avoid a cyclic class dependency.
+const DEFAULT_MODE: int = 1
+const DURATION_LABELS: Array[String] = ["2 Min.", "3 Min.", "5 Min.", "Unbegrenzt"]
+const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
+
+@export var mode: int = DEFAULT_MODE
+@export var duration_sec: float = 180.0
+@export var ball_cam_default: bool = true
+@export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
+@export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
+@export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
+
+
+func set_mode(value: int) -> void:
+	if mode == value:
+		return
+	mode = value
+	settings_changed.emit()
+
+
+func set_duration(value: float) -> void:
+	if is_equal_approx(duration_sec, value):
+		return
+	duration_sec = value
+	settings_changed.emit()
+
+
+func set_ball_cam_default(value: bool) -> void:
+	if ball_cam_default == value:
+		return
+	ball_cam_default = value
+	settings_changed.emit()
+
+
+func set_volume(bus: StringName, value: float) -> void:
+	var clamped: float = clampf(value, 0.0, 1.0)
+	match bus:
+		&"Master":
+			master_volume = clamped
+		&"SFX":
+			sfx_volume = clamped
+		&"Music":
+			music_volume = clamped
+		_:
+			return
+	settings_changed.emit()
+	apply_audio()
+
+
+func get_volume(bus: StringName) -> float:
+	match bus:
+		&"Master":
+			return master_volume
+		&"SFX":
+			return sfx_volume
+		&"Music":
+			return music_volume
+	return 1.0
+
+
+func duration_index() -> int:
+	for index: int in range(DURATION_VALUES.size()):
+		if is_equal_approx(DURATION_VALUES[index], duration_sec):
+			return index
+	return 1
+
+
+## Pushes volume and camera defaults into the live systems. Safe to call while
+## the game is paused or before the match scene is fully wired.
+func apply_all(camera: MatchCamera = null) -> void:
+	apply_audio()
+	if camera != null:
+		camera.set_ball_cam_enabled(ball_cam_default)
+
+
+func apply_audio() -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null:
+		return
+	audio.set_bus_volume(&"Master", master_volume)
+	audio.set_bus_volume(&"SFX", sfx_volume)
+	audio.set_bus_volume(&"Music", music_volume)

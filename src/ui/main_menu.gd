@@ -1,0 +1,175 @@
+class_name MainMenu
+extends CanvasLayer
+## Procedural, directly operable main menu.
+##
+## The scene starts here because project.godot cannot be changed for this task:
+## the sandbox owns one instance of this CanvasLayer and shows it before the
+## first kickoff. Everything is built in code, focused buttons work with both
+## keyboard (arrows/Enter/Esc) and gamepad (D-pad/A/Start) without extra wiring.
+
+signal start_requested
+signal resume_requested
+signal quit_requested
+
+const TITLE_TEXT: String = "WAVE LEAGUE"
+const SUBTITLE_TEXT: String = "Rocket League trifft Wave Race"
+const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot"]
+const PANEL_WIDTH: float = 460.0
+
+var _settings: MatchSettings
+var _panel: PanelContainer
+var _content: VBoxContainer
+var _mode_option: OptionButton
+var _start_button: Button
+var _resume_button: Button
+var _options_button: Button
+var _options: OptionsPanel
+var _options_open: bool = false
+
+
+func _ready() -> void:
+	layer = 20
+	_build_ui()
+	visible = false
+
+
+func setup(settings: MatchSettings) -> void:
+	_settings = settings
+	if not is_node_ready():
+		await ready
+	_options.setup(settings)
+	_mode_option.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
+
+
+func show_menu(can_resume: bool) -> void:
+	visible = true
+	_resume_button.disabled = not can_resume
+	_set_options_open(false)
+	_options.refresh()
+	_start_button.grab_focus()
+
+
+func hide_menu() -> void:
+	visible = false
+	_release_focus()
+
+
+## A hidden CanvasLayer can keep a focused Button, which would swallow
+## ui_accept / jump input during the match.
+func _release_focus() -> void:
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	if owner != null and is_ancestor_of(owner):
+		owner.release_focus()
+
+
+func _build_ui() -> void:
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.name = "Backdrop"
+	backdrop.color = Color(0.02, 0.04, 0.09, 0.92)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.name = "Center"
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_panel = PanelContainer.new()
+	_panel.name = "MenuPanel"
+	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 26.0
+	style.content_margin_right = 26.0
+	style.content_margin_top = 22.0
+	style.content_margin_bottom = 22.0
+	_panel.add_theme_stylebox_override("panel", style)
+	center.add_child(_panel)
+
+	_content = VBoxContainer.new()
+	_content.name = "MenuContent"
+	_content.add_theme_constant_override("separation", 12)
+	_panel.add_child(_content)
+
+	var title: Label = _make_label(TITLE_TEXT, 32)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_content.add_child(title)
+	var subtitle: Label = _make_label(SUBTITLE_TEXT, 14)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_content.add_child(subtitle)
+
+	_mode_option = OptionButton.new()
+	_mode_option.name = "ModeOption"
+	for label: String in MODE_LABELS:
+		_mode_option.add_item(label)
+	_mode_option.item_selected.connect(_on_mode_selected)
+	_content.add_child(_mode_option)
+
+	_start_button = _make_button("Match starten", &"StartButton")
+	_start_button.pressed.connect(_on_start_pressed)
+	_content.add_child(_start_button)
+
+	_resume_button = _make_button("Fortsetzen", &"ResumeButton")
+	_resume_button.pressed.connect(_on_resume_pressed)
+	_content.add_child(_resume_button)
+
+	_options_button = _make_button("Optionen", &"OptionsButton")
+	_options_button.pressed.connect(_on_options_pressed)
+	_content.add_child(_options_button)
+
+	var quit_button: Button = _make_button("Beenden", &"QuitButton")
+	quit_button.pressed.connect(_on_quit_pressed)
+	_content.add_child(quit_button)
+
+	_options = OptionsPanel.new()
+	_options.name = "OptionsPanel"
+	_content.add_child(_options)
+	_options.visible = false
+
+
+func _make_button(text: String, button_name: StringName) -> Button:
+	var button: Button = Button.new()
+	button.name = String(button_name)
+	button.text = text
+	button.custom_minimum_size = Vector2(0.0, 40.0)
+	button.focus_mode = Control.FOCUS_ALL
+	return button
+
+
+func _make_label(text: String, font_size: int) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+func _set_options_open(open: bool) -> void:
+	_options_open = open
+	_options.visible = open
+	_options_button.text = "Optionen schließen" if open else "Optionen"
+	if open:
+		_options_button.grab_focus()
+
+
+func _on_mode_selected(index: int) -> void:
+	if _settings != null:
+		_settings.set_mode(index)
+
+
+func _on_start_pressed() -> void:
+	start_requested.emit()
+
+
+func _on_resume_pressed() -> void:
+	resume_requested.emit()
+
+
+func _on_options_pressed() -> void:
+	_set_options_open(not _options_open)
+
+
+func _on_quit_pressed() -> void:
+	quit_requested.emit()

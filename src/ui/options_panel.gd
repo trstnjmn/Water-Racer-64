@@ -1,0 +1,120 @@
+class_name OptionsPanel
+extends PanelContainer
+## Procedural options panel shared by the main menu and the pause menu.
+##
+## Only options that actually drive existing systems are exposed. Weather,
+## time-of-day and gimmick toggles are explicitly "later phases" in the spec and
+## are therefore not offered as dead buttons.
+
+const TITLE_TEXT: String = "OPTIONEN"
+const PANEL_WIDTH: float = 430.0
+
+var _settings: MatchSettings
+var _duration: OptionButton
+var _ball_cam: CheckButton
+var _sliders: Dictionary = {}
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.045, 0.075, 0.135, 0.96)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 18.0
+	style.content_margin_right = 18.0
+	style.content_margin_top = 14.0
+	style.content_margin_bottom = 14.0
+	add_theme_stylebox_override("panel", style)
+
+	var root: VBoxContainer = VBoxContainer.new()
+	root.name = "OptionsContent"
+	root.add_theme_constant_override("separation", 10)
+	add_child(root)
+
+	var title: Label = _make_label(TITLE_TEXT, 18)
+	root.add_child(title)
+
+	_duration = OptionButton.new()
+	_duration.name = "DurationOption"
+	_duration.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in MatchSettings.DURATION_LABELS:
+		_duration.add_item(label)
+	_duration.item_selected.connect(_on_duration_selected)
+	root.add_child(_make_row("Match-Dauer", _duration))
+
+	_ball_cam = CheckButton.new()
+	_ball_cam.name = "BallCamDefault"
+	_ball_cam.text = "Ball-Cam als Standard"
+	_ball_cam.toggled.connect(_on_ball_cam_toggled)
+	root.add_child(_ball_cam)
+
+	var volumes: Array[StringName] = [&"Master", &"SFX", &"Musik"]
+	var buses: Array[StringName] = [&"Master", &"SFX", &"Music"]
+	for index: int in range(volumes.size()):
+		var slider: HSlider = HSlider.new()
+		slider.name = "Volume%s" % buses[index]
+		slider.min_value = 0.0
+		slider.max_value = 1.0
+		slider.step = 0.01
+		slider.custom_minimum_size = Vector2(190.0, 0.0)
+		slider.value_changed.connect(_on_volume_changed.bind(buses[index]))
+		_sliders[buses[index]] = slider
+		root.add_child(_make_row(String(volumes[index]) + "-Lautstärke", slider))
+
+
+func setup(settings: MatchSettings) -> void:
+	_settings = settings
+	if not is_node_ready():
+		await ready
+	_refresh()
+
+
+## Re-reads shared settings, e.g. after the pause menu changed them.
+func refresh() -> void:
+	_refresh()
+
+
+func _refresh() -> void:
+	if _settings == null:
+		return
+	_duration.select(_settings.duration_index())
+	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
+	for bus: StringName in _sliders:
+		var slider: HSlider = _sliders[bus] as HSlider
+		slider.set_value_no_signal(_settings.get_volume(bus))
+
+
+func _make_row(text: String, control: Control) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var label: Label = _make_label(text, 14)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	row.add_child(control)
+	return row
+
+
+func _make_label(text: String, font_size: int) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+func _on_duration_selected(index: int) -> void:
+	if _settings == null or index < 0 or index >= MatchSettings.DURATION_VALUES.size():
+		return
+	_settings.set_duration(MatchSettings.DURATION_VALUES[index])
+
+
+func _on_ball_cam_toggled(enabled: bool) -> void:
+	if _settings == null:
+		return
+	_settings.set_ball_cam_default(enabled)
+	_settings.apply_all(get_viewport().get_camera_3d() as MatchCamera)
+
+
+func _on_volume_changed(value: float, bus: StringName) -> void:
+	if _settings == null:
+		return
+	_settings.set_volume(bus, value)

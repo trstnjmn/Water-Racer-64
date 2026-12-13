@@ -113,6 +113,8 @@ func _get_phase_text() -> String:
 			var seconds: int = maxi(ceili(_match.get_phase_time_left()), 0)
 			return "KICKOFF  %d" % seconds
 		MatchManager.Phase.PLAYING:
+			if _match.is_unlimited():
+				return "UNBEGRENZT"
 			return _format_time(_match.get_time_remaining(), true)
 		MatchManager.Phase.GOAL_SCORED:
 			return "GOAL!"

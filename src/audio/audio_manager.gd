@@ -30,6 +30,8 @@ const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
 const MIX_RATE: int = 22050
 const POOL_SIZE: int = 12
 const MUFFLED_BUS_NAME: StringName = &"WaterMuffled"
+const SFX_BUS_NAME: StringName = &"SFX"
+const MUSIC_BUS_NAME: StringName = &"Music"
 
 ## Global access point; null until the sandbox creates the manager.
 static var instance: AudioManager = null
@@ -81,7 +83,7 @@ func play_loop(
 	player.name = "AudioLoop"
 	player.stream = _streams.get(event) as AudioStream
 	player.volume_db = volume_db
-	player.bus = &"Master"
+	player.bus = SFX_BUS_NAME
 	player.unit_size = 7.0
 	player.max_distance = 120.0
 	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -117,7 +119,7 @@ func play_ui(
 	if _ui_player == null:
 		_ui_player = AudioStreamPlayer.new()
 		_ui_player.name = "UI"
-		_ui_player.bus = &"Master"
+		_ui_player.bus = SFX_BUS_NAME
 		add_child(_ui_player)
 	_ui_player.stream = _streams.get(event) as AudioStream
 	_ui_player.volume_db = volume_db
@@ -130,7 +132,7 @@ func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
 	if _music_player == null:
 		_music_player = AudioStreamPlayer.new()
 		_music_player.name = "Music"
-		_music_player.bus = &"Master"
+		_music_player.bus = MUSIC_BUS_NAME
 		add_child(_music_player)
 	_music_player.stream = _streams.get(event) as AudioStream
 	_music_player.volume_db = volume_db
@@ -150,7 +152,7 @@ func _build_pool() -> void:
 	for index: int in range(POOL_SIZE):
 		var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 		player.name = "OneShot%d" % index
-		player.bus = &"Master"
+		player.bus = SFX_BUS_NAME
 		player.unit_size = 8.0
 		player.max_distance = 110.0
 		player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -159,17 +161,36 @@ func _build_pool() -> void:
 
 
 func _setup_buses() -> void:
-	var index: int = AudioServer.get_bus_index(String(MUFFLED_BUS_NAME))
-	if index >= 0:
+	# Each bus is created independently so a partially set up AudioServer still
+	# ends up with all three volume channels.
+	for bus_name: StringName in [SFX_BUS_NAME, MUSIC_BUS_NAME, MUFFLED_BUS_NAME]:
+		if AudioServer.get_bus_index(String(bus_name)) >= 0:
+			continue
+		var index: int = AudioServer.bus_count
+		AudioServer.add_bus(index)
+		AudioServer.set_bus_name(index, String(bus_name))
+		AudioServer.set_bus_send(index, &"Master")
+
+	var muffled_index: int = AudioServer.get_bus_index(String(MUFFLED_BUS_NAME))
+	if AudioServer.get_bus_effect_count(muffled_index) == 0:
+		var filter: AudioEffectLowPassFilter = AudioEffectLowPassFilter.new()
+		filter.cutoff_hz = 620.0
+		filter.resonance = 0.6
+		AudioServer.add_bus_effect(muffled_index, filter)
+
+
+## Linear 0-1 volume for one of the Master / SFX / Music buses. A zero value
+## mutes instead of producing -inf dB.
+func set_bus_volume(bus_name: StringName, linear: float) -> void:
+	var index: int = AudioServer.get_bus_index(String(bus_name))
+	if index < 0:
 		return
-	index = AudioServer.bus_count
-	AudioServer.add_bus(index)
-	AudioServer.set_bus_name(index, String(MUFFLED_BUS_NAME))
-	AudioServer.set_bus_send(index, &"Master")
-	var filter: AudioEffectLowPassFilter = AudioEffectLowPassFilter.new()
-	filter.cutoff_hz = 620.0
-	filter.resonance = 0.6
-	AudioServer.add_bus_effect(index, filter)
+	var clamped: float = clampf(linear, 0.0, 1.0)
+	if clamped <= 0.001:
+		AudioServer.set_bus_mute(index, true)
+		return
+	AudioServer.set_bus_mute(index, false)
+	AudioServer.set_bus_volume_db(index, linear_to_db(clamped))
 
 
 func _build_streams() -> void:

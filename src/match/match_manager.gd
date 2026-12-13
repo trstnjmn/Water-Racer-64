@@ -12,6 +12,7 @@ signal phase_changed(phase: int)
 signal score_changed(team_a: int, team_b: int)
 signal goal_scored(scoring_team: int)
 signal match_ended(winner_team: int)
+signal mode_changed(mode: int)
 
 enum Phase {
 	COUNTDOWN,
@@ -19,6 +20,12 @@ enum Phase {
 	GOAL_SCORED,
 	OVERTIME,
 	ENDED,
+}
+
+## Only the two modes the spec lists as first-phase are exposed.
+enum Mode {
+	TRAINING,
+	ONE_V_ONE,
 }
 
 const TEAM_A: int = 0
@@ -43,6 +50,10 @@ var _last_scoring_team: int = TEAM_A
 var _winner: int = -1
 var _sudden_death_goal: bool = false
 var _last_countdown_second: int = -1
+var _mode: int = Mode.ONE_V_ONE
+## The menu owns this: the clock must not run before a match was started and
+## must stop again while the main menu is shown.
+var _running: bool = false
 
 
 ## Wires the match to the arena and its participants, then starts the kickoff.
@@ -72,12 +83,57 @@ func setup(
 
 	_phase_timer = maxf(initial_countdown_sec, 0.0)
 	_last_countdown_second = -1
+	_running = true
 	_set_phase(Phase.COUNTDOWN)
 	_set_controls(false)
 	score_changed.emit(_score_a, _score_b)
 
 
+func get_mode() -> int:
+	return _mode
+
+
+func set_mode(mode: int) -> void:
+	if _mode == mode:
+		return
+	_mode = mode
+	mode_changed.emit(mode)
+
+
+func set_opponent(ski: JetSki) -> void:
+	_opponent_ski = ski
+
+
+## Duration <= 0 means unlimited (training): the clock never expires.
+func set_match_duration(sec: float) -> void:
+	match_duration_sec = maxf(sec, 0.0)
+	if not is_unlimited() and _phase == Phase.PLAYING:
+		_time_remaining = minf(_time_remaining, match_duration_sec)
+
+
+func is_unlimited() -> bool:
+	return match_duration_sec <= 0.0
+
+
+func can_pause() -> bool:
+	return _running and _phase != Phase.ENDED
+
+
+func set_match_running(running: bool) -> void:
+	_running = running
+
+
+## Full restart with the currently configured mode, opponent and duration.
+func restart() -> void:
+	if _arena == null or _ball == null or _jet_ski == null:
+		push_warning("MatchManager.restart() called before setup().")
+		return
+	setup(_arena, _ball, _jet_ski, _opponent_ski)
+
+
 func _process(delta: float) -> void:
+	if not _running:
+		return
 	match _phase:
 		Phase.COUNTDOWN:
 			_phase_timer = maxf(_phase_timer - delta, 0.0)
@@ -92,9 +148,10 @@ func _process(delta: float) -> void:
 				_set_controls(true)
 				_play_cue(AudioManager.Event.COUNTDOWN_GO, -6.0)
 		Phase.PLAYING:
-			_time_remaining = maxf(_time_remaining - delta, 0.0)
-			if _time_remaining <= 0.0:
-				_handle_time_expired()
+			if not is_unlimited():
+				_time_remaining = maxf(_time_remaining - delta, 0.0)
+				if _time_remaining <= 0.0:
+					_handle_time_expired()
 		Phase.GOAL_SCORED:
 			_phase_timer = maxf(_phase_timer - delta, 0.0)
 			if _phase_timer <= 0.0:

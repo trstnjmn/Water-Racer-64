@@ -2,8 +2,13 @@ extends Node3D
 ## Minimal playable jet-ski sandbox.
 ##
 ## Builds the water field, closed arena, playable ball, jet-ski prototype,
-## environment, match camera, boost pads, match loop and HUD at runtime.
-## No gimmicks or main menus.
+## environment, match camera, boost pads, match loop, HUD, main menu and pause
+## menu at runtime. No gimmicks or main menus in the scene file.
+##
+## Since project.godot cannot be changed for this task, the sandbox owns the
+## main menu and shows it before the first kickoff. Starting a match applies the
+## selected mode and options to MatchManager, arena, bot and camera in one place
+## so a mode switch on start/restart is always reliable.
 
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
 const ARENA_SCRIPT: GDScript = preload("res://src/arena/arena.gd")
@@ -16,6 +21,8 @@ const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd
 const MATCH_HUD_SCRIPT: GDScript = preload("res://src/ui/match_hud.gd")
 const COASTAL_ENVIRONMENT_SCRIPT: GDScript = preload("res://src/environment/coastal_environment.gd")
 const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd")
+const MAIN_MENU_SCRIPT: GDScript = preload("res://src/ui/main_menu.gd")
+const PAUSE_MENU_SCRIPT: GDScript = preload("res://src/ui/pause_menu.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -32,7 +39,12 @@ var _opponent_ski: RigidBody3D
 var _match_manager: Node
 var _bot: Node
 var _hud: CanvasLayer
+var _settings: MatchSettings
+var _main_menu: MainMenu
+var _pause_menu: PauseMenu
 var _simulation_time: float = 0.0
+var _match_active: bool = false
+var _match_started: bool = false
 
 
 func _ready() -> void:
@@ -49,7 +61,12 @@ func _ready() -> void:
 	_create_match()
 	_create_bot()
 	_create_hud()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Boost pads float on the waves. 1v1 vs the orange bot.")
+	_create_settings()
+	_create_menus()
+	_apply_mode(_settings.mode)
+	_settings.apply_all(_camera as MatchCamera)
+	_show_main_menu()
+	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc pause, R kickoff reset. Boost pads float on the waves.")
 
 
 func _process(delta: float) -> void:
@@ -75,9 +92,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
 			return
-		if key.physical_keycode == KEY_ESCAPE:
-			get_tree().quit()
-		elif key.physical_keycode == KEY_R and _arena != null:
+		if key.physical_keycode == KEY_R and _match_active and _arena != null:
 			_arena.call("force_kickoff")
 
 
@@ -164,7 +179,10 @@ func _create_match() -> void:
 	_match_manager.name = "MatchManager"
 	_match_manager.set_script(MATCH_MANAGER_SCRIPT)
 	add_child(_match_manager)
+	# Configure participants once so restart() has valid references. The clock
+	# is stopped immediately: the main menu owns when a match really begins.
 	_match_manager.call("setup", _arena, _ball, _jet_ski, _opponent_ski)
+	_match_manager.call("set_match_running", false)
 
 
 func _create_bot() -> void:
@@ -183,6 +201,121 @@ func _create_hud() -> void:
 	_hud.call("setup", _match_manager, _jet_ski, _ball, _camera)
 
 
+func _create_settings() -> void:
+	_settings = MatchSettings.new()
+
+
+func _create_menus() -> void:
+	_ensure_menu_input_actions()
+	_main_menu = MAIN_MENU_SCRIPT.new() as MainMenu
+	_main_menu.name = "MainMenu"
+	add_child(_main_menu)
+	_main_menu.setup(_settings)
+	_main_menu.start_requested.connect(_start_match)
+	_main_menu.resume_requested.connect(_resume_match)
+	_main_menu.quit_requested.connect(_on_quit_requested)
+
+	_pause_menu = PAUSE_MENU_SCRIPT.new() as PauseMenu
+	_pause_menu.name = "PauseMenu"
+	add_child(_pause_menu)
+	_pause_menu.setup(_settings, _match_manager as MatchManager)
+	_pause_menu.restart_requested.connect(_on_pause_restart_requested)
+	_pause_menu.main_menu_requested.connect(_on_pause_main_menu_requested)
+
+
+## Godot 4's built-in ui_accept has no gamepad button, and ui_cancel defaults to
+## JOY_BUTTON_B which this project already uses for boost / air-roll right.
+## Fix both in memory so project.godot stays untouched: A confirms menus, B is
+## left to the jet-ski, and pause listens to Escape (ui_cancel) plus Start.
+func _ensure_menu_input_actions() -> void:
+	if not InputMap.has_action("ui_accept"):
+		InputMap.add_action("ui_accept")
+	var has_a_button: bool = false
+	for event: InputEvent in InputMap.action_get_events("ui_accept"):
+		if event is InputEventJoypadButton:
+			var button: InputEventJoypadButton = event as InputEventJoypadButton
+			if button.button_index == JOY_BUTTON_A:
+				has_a_button = true
+	if not has_a_button:
+		var a_event: InputEventJoypadButton = InputEventJoypadButton.new()
+		a_event.button_index = JOY_BUTTON_A
+		InputMap.action_add_event("ui_accept", a_event)
+
+	var to_remove: Array[InputEvent] = []
+	for event: InputEvent in InputMap.action_get_events("ui_cancel"):
+		if event is InputEventJoypadButton:
+			var cancel_button: InputEventJoypadButton = event as InputEventJoypadButton
+			if cancel_button.button_index == JOY_BUTTON_B:
+				to_remove.append(event)
+	for event: InputEvent in to_remove:
+		InputMap.action_erase_event("ui_cancel", event)
+
+
+## Applies the selected mode to every participant before a match starts.
+func _apply_mode(mode: int) -> void:
+	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE
+	var opponent: RigidBody3D = _opponent_ski if versus_bot else null
+
+	_opponent_ski.visible = versus_bot
+	_opponent_ski.set_physics_process(versus_bot)
+	_opponent_ski.collision_layer = 1 if versus_bot else 0
+	_opponent_ski.collision_mask = 1 if versus_bot else 0
+	_opponent_ski.freeze = not versus_bot
+	if not versus_bot:
+		_opponent_ski.linear_velocity = Vector3.ZERO
+		_opponent_ski.angular_velocity = Vector3.ZERO
+	_bot.set_physics_process(versus_bot and _match_active)
+	_arena.call("set_participants", _ball, _jet_ski, opponent)
+	_match_manager.call("set_opponent", _opponent_ski if versus_bot else null)
+	_match_manager.call("set_mode", mode)
+
+
+func _start_match() -> void:
+	_apply_mode(_settings.mode)
+	_match_manager.call("set_match_duration", _settings.duration_sec)
+	_match_manager.call("restart")
+	_settings.apply_all(_camera as MatchCamera)
+	_main_menu.hide_menu()
+	_pause_menu.close()
+	_match_active = true
+	_match_started = true
+	_pause_menu.set_match_active(true)
+	_bot.set_physics_process(_settings.mode == MatchManager.Mode.ONE_V_ONE)
+	_camera.call("snap_to_target")
+
+
+func _resume_match() -> void:
+	_main_menu.hide_menu()
+	get_tree().paused = false
+	_match_manager.call("set_match_running", true)
+	_match_active = true
+	_pause_menu.set_match_active(true)
+	_bot.set_physics_process(_settings.mode == MatchManager.Mode.ONE_V_ONE)
+
+
+func _show_main_menu() -> void:
+	_pause_menu.set_match_active(false)
+	get_tree().paused = false
+	_match_manager.call("set_match_running", false)
+	_match_active = false
+	_bot.set_physics_process(false)
+	_jet_ski.call("set_controls_enabled", false)
+	_opponent_ski.call("set_controls_enabled", false)
+	_main_menu.show_menu(_match_started)
+
+
+func _on_pause_restart_requested() -> void:
+	_start_match()
+
+
+func _on_pause_main_menu_requested() -> void:
+	_show_main_menu()
+
+
+func _on_quit_requested() -> void:
+	get_tree().quit()
+
+
 func _bind_arena() -> void:
 	_arena.call("set_participants", _ball, _jet_ski, _opponent_ski)
 	_arena.connect("goal_scored", _on_goal_scored)
@@ -198,3 +331,5 @@ func _on_kickoff_started() -> void:
 		_bot.call("reset")
 	if _camera != null:
 		_camera.call("snap_to_target")
+	if _settings != null:
+		_settings.apply_all(_camera as MatchCamera)

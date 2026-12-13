@@ -1,0 +1,203 @@
+class_name PauseMenu
+extends CanvasLayer
+## In-match pause overlay.
+##
+## Runs with PROCESS_MODE_ALWAYS so it stays operable while the scene tree is
+## paused. Esc (ui_cancel) and the gamepad Start button toggle it. The tree's
+## paused flag is always restored before any scene/menu transition.
+
+signal resumed
+signal restart_requested
+signal main_menu_requested
+
+const PAUSE_START_ACTION: StringName = &"pause_start"
+const PANEL_WIDTH: float = 420.0
+
+var _settings: MatchSettings
+var _match: MatchManager
+var _active: bool = false
+var _options: OptionsPanel
+var _options_button: Button
+var _resume_button: Button
+var _options_open: bool = false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 30
+	_ensure_pause_start_action()
+	_build_ui()
+	visible = false
+
+
+func setup(settings: MatchSettings, manager: MatchManager) -> void:
+	_settings = settings
+	_match = manager
+	if not is_node_ready():
+		await ready
+	_options.setup(settings)
+
+
+## The sandbox enables this once a match is actually running.
+func set_match_active(active: bool) -> void:
+	_active = active
+	if not active and visible:
+		close()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func can_open() -> bool:
+	if not _active or _match == null:
+		return false
+	return _match.get_phase() != MatchManager.Phase.ENDED
+
+
+func toggle() -> void:
+	if visible:
+		close()
+	elif can_open():
+		open()
+
+
+func open() -> void:
+	if not can_open():
+		return
+	get_tree().paused = true
+	visible = true
+	_set_options_open(false)
+	_options.refresh()
+	_resume_button.grab_focus()
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+	_release_focus()
+
+
+func _release_focus() -> void:
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	if owner != null and is_ancestor_of(owner):
+		owner.release_focus()
+
+
+## Polling rather than event handling: with PROCESS_MODE_ALWAYS this also runs
+## while the tree is paused, and it works for keyboard, gamepad and synthetic
+## input alike. Esc maps to the built-in ui_cancel action.
+func _process(_delta: float) -> void:
+	if not _active:
+		return
+	if Input.is_action_just_pressed("ui_cancel") or Input.is_action_just_pressed(PAUSE_START_ACTION):
+		toggle()
+
+
+func _ensure_pause_start_action() -> void:
+	if not InputMap.has_action(PAUSE_START_ACTION):
+		InputMap.add_action(PAUSE_START_ACTION)
+	for event: InputEvent in InputMap.action_get_events(PAUSE_START_ACTION):
+		if event is InputEventJoypadButton:
+			var button: InputEventJoypadButton = event as InputEventJoypadButton
+			if button.button_index == JOY_BUTTON_START:
+				return
+	var new_event: InputEventJoypadButton = InputEventJoypadButton.new()
+	new_event.button_index = JOY_BUTTON_START
+	InputMap.action_add_event(PAUSE_START_ACTION, new_event)
+
+
+func _build_ui() -> void:
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.name = "Backdrop"
+	backdrop.color = Color(0.02, 0.04, 0.09, 0.78)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.name = "Center"
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "PausePanel"
+	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+
+	var content: VBoxContainer = VBoxContainer.new()
+	content.name = "PauseContent"
+	content.add_theme_constant_override("separation", 12)
+	panel.add_child(content)
+
+	var title: Label = Label.new()
+	title.text = "PAUSE"
+	title.add_theme_font_size_override("font_size", 26)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+
+	_resume_button = _make_button("Fortsetzen", &"ResumeButton")
+	_resume_button.pressed.connect(_on_resume_pressed)
+	content.add_child(_resume_button)
+
+	var restart_button: Button = _make_button("Match / Kickoff neu starten", &"RestartButton")
+	restart_button.pressed.connect(_on_restart_pressed)
+	content.add_child(restart_button)
+
+	_options_button = _make_button("Optionen", &"OptionsButton")
+	_options_button.pressed.connect(_on_options_pressed)
+	content.add_child(_options_button)
+
+	var menu_button: Button = _make_button("Zurück zum Hauptmenü", &"MainMenuButton")
+	menu_button.pressed.connect(_on_main_menu_pressed)
+	content.add_child(menu_button)
+
+	_options = OptionsPanel.new()
+	_options.name = "OptionsPanel"
+	content.add_child(_options)
+	_options.visible = false
+
+
+func _make_button(text: String, button_name: StringName) -> Button:
+	var button: Button = Button.new()
+	button.name = String(button_name)
+	button.text = text
+	button.custom_minimum_size = Vector2(0.0, 40.0)
+	button.focus_mode = Control.FOCUS_ALL
+	return button
+
+
+func _set_options_open(open: bool) -> void:
+	_options_open = open
+	_options.visible = open
+	_options_button.text = "Optionen schließen" if open else "Optionen"
+	if open:
+		_options_button.grab_focus()
+
+
+func _on_resume_pressed() -> void:
+	close()
+	resumed.emit()
+
+
+func _on_restart_pressed() -> void:
+	close()
+	restart_requested.emit()
+
+
+func _on_options_pressed() -> void:
+	_set_options_open(not _options_open)
+
+
+func _on_main_menu_pressed() -> void:
+	close()
+	main_menu_requested.emit()

@@ -93,6 +93,15 @@ func is_ball_cam_enabled() -> bool:
 	return _ball_cam_enabled
 
 
+## Applies the menu's ball-cam default without treating it as a manual toggle.
+func set_ball_cam_enabled(enabled: bool) -> void:
+	if _ball_cam_enabled == enabled:
+		return
+	_ball_cam_enabled = enabled
+	_ball_cam_suspended = false
+	_right_stick_idle_time = 0.0
+
+
 func is_ball_cam_active() -> bool:
 	return _ball_cam_enabled and not _ball_cam_suspended
 
