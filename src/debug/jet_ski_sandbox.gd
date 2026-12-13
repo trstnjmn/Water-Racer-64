@@ -12,13 +12,16 @@ const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd")
 const MATCH_HUD_SCRIPT: GDScript = preload("res://src/ui/match_hud.gd")
+const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd")
 
 var _camera: Camera3D
 var _water: MeshInstance3D
 var _arena: Node3D
 var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
+var _opponent_ski: RigidBody3D
 var _match_manager: Node
+var _bot: Node
 var _hud: CanvasLayer
 var _simulation_time: float = 0.0
 
@@ -30,11 +33,13 @@ func _ready() -> void:
 	_create_arena()
 	_create_ball()
 	_create_jet_ski()
+	_create_opponent_jet_ski()
 	_create_camera()
 	_bind_arena()
 	_create_match()
+	_create_bot()
 	_create_hud()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Boost pads float on the waves.")
+	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Boost pads float on the waves. 1v1 vs the orange bot.")
 
 
 func _process(delta: float) -> void:
@@ -47,6 +52,8 @@ func _process(delta: float) -> void:
 		_ball.call("set_simulation_time", _simulation_time)
 	if _jet_ski != null:
 		_jet_ski.call("set_simulation_time", _simulation_time)
+	if _opponent_ski != null:
+		_opponent_ski.call("set_simulation_time", _simulation_time)
 	if _camera != null:
 		_camera.call("set_simulation_time", _simulation_time)
 
@@ -124,8 +131,20 @@ func _create_jet_ski() -> void:
 	_jet_ski = RigidBody3D.new()
 	_jet_ski.name = "JetSki"
 	_jet_ski.set_script(JET_SKI_SCRIPT)
-	_jet_ski.position = Vector3(0.0, 1.2, 12.0)
+	_jet_ski.set("hull_color", Color(0.2, 0.55, 1.0))
+	_jet_ski.position = Vector3(0.0, 1.2, -12.0)
+	_jet_ski.rotation.y = PI
 	add_child(_jet_ski)
+
+
+func _create_opponent_jet_ski() -> void:
+	_opponent_ski = RigidBody3D.new()
+	_opponent_ski.name = "OpponentJetSki"
+	_opponent_ski.set_script(JET_SKI_SCRIPT)
+	_opponent_ski.set("is_player_controlled", false)
+	_opponent_ski.set("hull_color", Color(1.0, 0.45, 0.12))
+	_opponent_ski.position = Vector3(0.0, 1.2, 12.0)
+	add_child(_opponent_ski)
 
 
 func _create_camera() -> void:
@@ -143,7 +162,15 @@ func _create_match() -> void:
 	_match_manager.name = "MatchManager"
 	_match_manager.set_script(MATCH_MANAGER_SCRIPT)
 	add_child(_match_manager)
-	_match_manager.call("setup", _arena, _ball, _jet_ski)
+	_match_manager.call("setup", _arena, _ball, _jet_ski, _opponent_ski)
+
+
+func _create_bot() -> void:
+	_bot = Node.new()
+	_bot.name = "BotController"
+	_bot.set_script(BOT_CONTROLLER_SCRIPT)
+	add_child(_bot)
+	_bot.call("setup", _opponent_ski, _ball, _match_manager)
 
 
 func _create_hud() -> void:
@@ -155,7 +182,7 @@ func _create_hud() -> void:
 
 
 func _bind_arena() -> void:
-	_arena.call("set_participants", _ball, _jet_ski)
+	_arena.call("set_participants", _ball, _jet_ski, _opponent_ski)
 	_arena.connect("goal_scored", _on_goal_scored)
 	_arena.connect("kickoff_started", _on_kickoff_started)
 
@@ -165,5 +192,7 @@ func _on_goal_scored(goal_index: int) -> void:
 
 
 func _on_kickoff_started() -> void:
+	if _bot != null:
+		_bot.call("reset")
 	if _camera != null:
 		_camera.call("snap_to_target")

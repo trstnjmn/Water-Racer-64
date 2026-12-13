@@ -32,6 +32,7 @@ const TEAM_B: int = 1
 var _arena: WaveArena
 var _ball: RigidBody3D
 var _jet_ski: JetSki
+var _opponent_ski: JetSki
 var _phase: int = Phase.COUNTDOWN
 var _phase_timer: float = 0.0
 var _time_remaining: float = 0.0
@@ -44,10 +45,17 @@ var _sudden_death_goal: bool = false
 
 
 ## Wires the match to the arena and its participants, then starts the kickoff.
-func setup(arena: WaveArena, ball: RigidBody3D, jet_ski: JetSki) -> void:
+## The opponent ski is optional so training scenes can run with one hull.
+func setup(
+	arena: WaveArena,
+	ball: RigidBody3D,
+	jet_ski: JetSki,
+	opponent_ski: JetSki = null
+) -> void:
 	_arena = arena
 	_ball = ball
 	_jet_ski = jet_ski
+	_opponent_ski = opponent_ski
 	_score_a = 0
 	_score_b = 0
 	_time_remaining = match_duration_sec
@@ -63,7 +71,7 @@ func setup(arena: WaveArena, ball: RigidBody3D, jet_ski: JetSki) -> void:
 
 	_phase_timer = maxf(initial_countdown_sec, 0.0)
 	_set_phase(Phase.COUNTDOWN)
-	_set_player_controls(false)
+	_set_controls(false)
 	score_changed.emit(_score_a, _score_b)
 
 
@@ -73,7 +81,7 @@ func _process(delta: float) -> void:
 			_phase_timer = maxf(_phase_timer - delta, 0.0)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
-				_set_player_controls(true)
+				_set_controls(true)
 		Phase.PLAYING:
 			_time_remaining = maxf(_time_remaining - delta, 0.0)
 			if _time_remaining <= 0.0:
@@ -153,7 +161,7 @@ func _on_arena_goal(goal_index: int) -> void:
 	goal_scored.emit(scoring_team)
 	score_changed.emit(_score_a, _score_b)
 	_phase_timer = maxf(goal_pause_sec, 0.0)
-	_set_player_controls(false)
+	_set_controls(false)
 	_set_phase(Phase.GOAL_SCORED)
 
 
@@ -171,21 +179,23 @@ func _begin_kickoff_countdown() -> void:
 	if _arena != null:
 		_arena.force_kickoff()
 	_phase_timer = maxf(kickoff_countdown_sec, 0.0)
-	_set_player_controls(false)
+	_set_controls(false)
 	_set_phase(Phase.COUNTDOWN)
 
 
 func _end_match(winner_team: int) -> void:
 	_winner = winner_team
 	_sudden_death_goal = false
-	_set_player_controls(false)
+	_set_controls(false)
 	_set_phase(Phase.ENDED)
 	match_ended.emit(winner_team)
 
 
-func _set_player_controls(enabled: bool) -> void:
+func _set_controls(enabled: bool) -> void:
 	if _jet_ski != null:
 		_jet_ski.set_controls_enabled(enabled)
+	if _opponent_ski != null:
+		_opponent_ski.set_controls_enabled(enabled)
 
 
 func _set_phase(phase: int) -> void:

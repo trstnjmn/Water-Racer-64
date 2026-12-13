@@ -13,6 +13,10 @@ extends RigidBody3D
 ## with the left stick, on water it reduces grip and tightens the turn. X/B (or
 ## Q/E) roll left/right, Z/V (or D-pad left/right) yaw left/right. Left stick Y
 ## leans the hull forward/back. Bindings live in project.godot.
+##
+## Set [member is_player_controlled] to false to let an AI controller write into
+## [member controls] directly. The hull then skips the input map but otherwise
+## runs the exact same physics.
 
 signal boost_changed(percent: float)
 
@@ -29,6 +33,8 @@ const YAW_RIGHT_ACTION: StringName = &"yaw_right"
 const GAMEPAD_AXIS_DEADZONE: float = 0.15
 
 @export var hull_mass: float = 180.0
+@export var hull_color: Color = Color(0.92, 0.32, 0.08)
+@export var is_player_controlled: bool = true
 @export var thrust_force: float = 3600.0
 @export var reverse_thrust_force: float = 1500.0
 @export var boost_force: float = 3400.0
@@ -109,6 +115,10 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## [method set_simulation_time]; otherwise the ski advances its own clock.
 var simulation_time: float = 0.0
 
+## Commands consumed by [method _physics_process]. The player path fills this
+## from the input map; AI controllers write into it directly.
+var controls: JetSkiControls = JetSkiControls.new()
+
 var _boost_charge: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
@@ -129,6 +139,7 @@ var _was_in_water: bool = false
 var _landing_rebound_timer: float = 0.0
 var _landing_rebound_strength: float = 0.0
 var _controls_enabled: bool = true
+var _jump_was_pressed: bool = false
 var _external_time: bool = false
 var _wave_manager: Node
 var _probes: Array[Node3D] = []
@@ -170,6 +181,16 @@ func set_controls_enabled(enabled: bool) -> void:
 		angular_velocity = Vector3.ZERO
 
 
+## Water contact in the 0-1 range (0 = fully airborne), for AI awareness.
+func get_water_contact() -> float:
+	return _get_water_contact()
+
+
+## True when the hull is upside down and touching the water.
+func is_capsized() -> bool:
+	return _is_capsized_in_water(_get_water_contact())
+
+
 ## Returns the hull to a clean kickoff pose and clears every transient state.
 func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	global_position = target_position
@@ -177,6 +198,8 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	sleeping = false
+	controls.reset()
+	_jump_was_pressed = false
 
 	_boost_charge = _get_kickoff_boost_charge()
 	_jump_cooldown = 0.0
@@ -231,6 +254,11 @@ func _physics_process(delta: float) -> void:
 		simulation_time += delta
 		_sync_probe_time()
 
+	if is_player_controlled:
+		_gather_player_controls()
+	var jump_pressed: bool = controls.jump and not _jump_was_pressed
+	_jump_was_pressed = controls.jump
+
 	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
 	_air_jump_cooldown = maxf(_air_jump_cooldown - delta, 0.0)
 	_takeoff_crest_window = maxf(_takeoff_crest_window - delta, 0.0)
@@ -244,31 +272,20 @@ func _physics_process(delta: float) -> void:
 	var in_water: bool = water_contact > 0.02
 	_update_water_state(delta, in_water)
 
-	var boost_active: bool = (
-		_controls_enabled
-		and Input.is_action_pressed("boost")
-		and _boost_charge > 0.0
-	)
+	var boost_active: bool = _controls_enabled and controls.boost and _boost_charge > 0.0
 	if boost_active:
 		_boost_charge = maxf(_boost_charge - delta, 0.0)
 
 	if in_water:
-		var throttle_input: float = 0.0
-		var reverse_input: float = 0.0
-		var powerslide_input: float = 0.0
-		if _controls_enabled:
-			throttle_input = Input.get_action_strength("throttle")
-			reverse_input = Input.get_action_strength("brake_reverse")
-			powerslide_input = Input.get_action_strength(POWERSLIDE_ACTION)
-		if throttle_input > 0.0:
-			apply_central_force(local_forward * thrust_force * throttle_input * water_contact)
-		if reverse_input > 0.0:
-			apply_central_force(-local_forward * reverse_thrust_force * reverse_input * water_contact)
+		if controls.throttle > 0.0:
+			apply_central_force(local_forward * thrust_force * controls.throttle * water_contact)
+		if controls.brake > 0.0:
+			apply_central_force(-local_forward * reverse_thrust_force * controls.brake * water_contact)
 
-		_apply_lateral_grip(local_right, water_contact, powerslide_input)
+		_apply_lateral_grip(local_right, water_contact, controls.handbrake)
 		apply_central_force(-linear_velocity * water_drag * water_contact)
 		if _controls_enabled:
-			_apply_steering(local_up, local_forward, forward_speed, water_contact, powerslide_input)
+			_apply_steering(local_up, local_forward, forward_speed, water_contact, controls.handbrake)
 			_apply_water_pitch_lean(local_right, forward_speed, water_contact)
 		_apply_self_righting(delta, local_up, local_forward, local_right, water_contact)
 	else:
@@ -282,7 +299,7 @@ func _physics_process(delta: float) -> void:
 		_apply_boost_force(local_forward, water_contact, in_water)
 
 	if _controls_enabled:
-		_handle_jump_input(in_water, water_contact)
+		_handle_jump_input(in_water, water_contact, jump_pressed)
 	_update_landing_rebound(delta, in_water)
 
 	# Keep the hull in its kickoff spot while controls are locked: no forward,
@@ -292,6 +309,47 @@ func _physics_process(delta: float) -> void:
 		angular_velocity = Vector3.ZERO
 
 	_was_in_water = in_water
+
+
+## Fills [member controls] from the input map. Only called while this ski is
+## player-controlled; AI controllers bypass this and write the fields directly.
+func _gather_player_controls() -> void:
+	controls.throttle = Input.get_action_strength("throttle")
+	controls.brake = Input.get_action_strength("brake_reverse")
+	controls.steer = clampf(
+		Input.get_action_strength("steer_right")
+		- Input.get_action_strength("steer_left"),
+		-1.0,
+		1.0
+	)
+	controls.yaw = clampf(
+		Input.get_action_strength(YAW_RIGHT_ACTION)
+		- Input.get_action_strength(YAW_LEFT_ACTION),
+		-1.0,
+		1.0
+	)
+	controls.lean = clampf(
+		Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
+		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
+		- _get_gamepad_axis(JOY_AXIS_LEFT_Y),
+		-1.0,
+		1.0
+	)
+	controls.boost = Input.is_action_pressed("boost")
+	controls.jump = Input.is_action_pressed("jump")
+	controls.handbrake = Input.get_action_strength(POWERSLIDE_ACTION)
+
+	var air_steer: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
+	var roll_buttons: float = (
+		Input.get_action_strength(AIR_ROLL_RIGHT_ACTION)
+		- Input.get_action_strength(AIR_ROLL_LEFT_ACTION)
+	)
+	controls.air_roll = clampf(
+		roll_buttons + air_steer * controls.handbrake,
+		-1.0,
+		1.0
+	)
+	controls.air_yaw = air_steer * (1.0 - controls.handbrake)
 
 
 func _update_water_state(delta: float, in_water: bool) -> void:
@@ -326,8 +384,8 @@ func _update_water_state(delta: float, in_water: bool) -> void:
 		_water_recharge_timer = 0.0
 
 
-func _handle_jump_input(in_water: bool, water_contact: float) -> void:
-	if not Input.is_action_just_pressed("jump"):
+func _handle_jump_input(in_water: bool, water_contact: float, jump_pressed: bool) -> void:
+	if not jump_pressed:
 		return
 	if _flip_active:
 		return
@@ -367,18 +425,9 @@ func _handle_jump_input(in_water: bool, water_contact: float) -> void:
 
 
 func _get_flip_direction() -> Vector2:
-	var forward_input: float = (
-		-_get_gamepad_axis(JOY_AXIS_LEFT_Y)
-		+ Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
-		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
-	)
-	var lateral_input: float = clampf(
-		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left"),
-		-1.0,
-		1.0
-	)
-	return Vector2(lateral_input, clampf(forward_input, -1.0, 1.0))
+	var forward_input: float = clampf(controls.lean, -1.0, 1.0)
+	var lateral_input: float = clampf(controls.steer, -1.0, 1.0)
+	return Vector2(lateral_input, forward_input)
 
 
 func _start_flip(direction: Vector2) -> void:
@@ -479,20 +528,10 @@ func _trigger_self_righting() -> void:
 		apply_torque_impulse(rotation_axis * self_right_kick_impulse)
 
 
-func _get_lean_input() -> float:
-	return clampf(
-		Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
-		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
-		- _get_gamepad_axis(JOY_AXIS_LEFT_Y),
-		-1.0,
-		1.0
-	)
-
-
 ## Wave Race style weight shift on water only: a soft pitch target that keeps
 ## the hull free to slide and follow the waves.
 func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_contact: float) -> void:
-	var lean_input: float = _get_lean_input()
+	var lean_input: float = clampf(controls.lean, -1.0, 1.0)
 	if is_zero_approx(lean_input) or water_contact <= 0.0:
 		return
 
@@ -509,32 +548,9 @@ func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_c
 
 
 func _apply_air_control(local_up: Vector3, local_forward: Vector3, local_right: Vector3) -> void:
-	var keyboard_pitch: float = (
-		Input.get_action_strength(AIR_PITCH_DOWN_ACTION)
-		- Input.get_action_strength(AIR_PITCH_UP_ACTION)
-	)
-	var stick_pitch: float = -_get_gamepad_axis(JOY_AXIS_LEFT_Y)
-	var pitch_input: float = clampf(keyboard_pitch + stick_pitch, -1.0, 1.0)
-
-	var steer_input: float = clampf(
-		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left")
-		+ Input.get_action_strength(YAW_RIGHT_ACTION)
-		- Input.get_action_strength(YAW_LEFT_ACTION),
-		-1.0,
-		1.0
-	)
-	var powerslide_input: float = Input.get_action_strength(POWERSLIDE_ACTION)
-
-	# Rocket League style: while the powerslide/air-roll button is held, the
-	# left stick rolls the hull instead of yawing it.
-	var yaw_input: float = steer_input * (1.0 - powerslide_input)
-	var roll_input: float = (
-		Input.get_action_strength(AIR_ROLL_RIGHT_ACTION)
-		- Input.get_action_strength(AIR_ROLL_LEFT_ACTION)
-		+ steer_input * powerslide_input
-	)
-	roll_input = clampf(roll_input, -1.0, 1.0)
+	var pitch_input: float = clampf(controls.lean, -1.0, 1.0)
+	var yaw_input: float = clampf(controls.air_yaw, -1.0, 1.0)
+	var roll_input: float = clampf(controls.air_roll, -1.0, 1.0)
 
 	apply_torque(local_right * -pitch_input * air_pitch_torque)
 	apply_torque(local_up * -yaw_input * air_yaw_torque)
@@ -737,14 +753,7 @@ func _apply_steering(
 	water_contact: float,
 	powerslide_input: float
 ) -> void:
-	var steer_input: float = clampf(
-		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left")
-		+ Input.get_action_strength(YAW_RIGHT_ACTION)
-		- Input.get_action_strength(YAW_LEFT_ACTION),
-		-1.0,
-		1.0
-	)
+	var steer_input: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
 	if forward_speed < -reverse_steer_speed_threshold:
 		steer_input = -steer_input
 	var speed_steer_factor: float = clampf(absf(forward_speed) / 5.0, 0.0, 1.0)
@@ -817,7 +826,7 @@ func _build_visuals() -> void:
 	var hull_mesh: BoxMesh = BoxMesh.new()
 	hull_mesh.size = Vector3(0.9, 0.42, 2.4)
 	hull.mesh = hull_mesh
-	hull.material_override = _make_material(Color(0.92, 0.32, 0.08), 0.4)
+	hull.material_override = _make_material(hull_color, 0.4)
 	add_child(hull)
 
 	var hood: MeshInstance3D = MeshInstance3D.new()

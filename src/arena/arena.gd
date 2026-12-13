@@ -46,14 +46,19 @@ const GOAL_TRIGGER_DEPTH: float = 2.0
 @export var auto_kickoff: bool = true
 @export var kickoff_delay: float = 0.8
 @export var ball_kickoff_position: Vector3 = Vector3(0.0, 2.2, 0.0)
-@export var jet_ski_kickoff_position: Vector3 = Vector3(0.0, 1.2, 12.0)
-@export var jet_ski_kickoff_yaw: float = 0.0
+## The player spawns in the blue (Team A) half and attacks the orange goal.
+@export var jet_ski_kickoff_position: Vector3 = Vector3(0.0, 1.2, -12.0)
+@export var jet_ski_kickoff_yaw: float = PI
+## The opponent spawns in the orange (Team B) half facing the blue goal.
+@export var opponent_kickoff_position: Vector3 = Vector3(0.0, 1.2, 12.0)
+@export var opponent_kickoff_yaw: float = 0.0
 
 var simulation_time: float = 0.0
 
 var _external_time: bool = false
 var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
+var _opponent_ski: RigidBody3D
 var _kickoff_pending: bool = false
 var _kickoff_timer: float = 0.0
 var _goal_areas: Array[Area3D] = []
@@ -108,10 +113,16 @@ func set_auto_kickoff(enabled: bool) -> void:
 		_kickoff_timer = 0.0
 
 
-## Registers the bodies that a goal reset returns to the kickoff poses.
-func set_participants(ball: RigidBody3D, jet_ski: RigidBody3D) -> void:
+## Registers the bodies that a goal reset returns to the kickoff poses. The
+## opponent ski is optional so single-ski test scenes keep working.
+func set_participants(
+	ball: RigidBody3D,
+	jet_ski: RigidBody3D,
+	opponent_ski: RigidBody3D = null
+) -> void:
 	_ball = ball
 	_jet_ski = jet_ski
+	_opponent_ski = opponent_ski
 
 
 ## Resets ball and jet-ski immediately, skipping any pending kickoff delay.
@@ -426,15 +437,24 @@ func _perform_kickoff() -> void:
 			_ball.sleeping = false
 
 	if _jet_ski != null:
-		if _jet_ski is JetSki:
-			(_jet_ski as JetSki).reset_state(jet_ski_kickoff_position, jet_ski_kickoff_yaw)
-		else:
-			_jet_ski.global_position = jet_ski_kickoff_position
-			_jet_ski.linear_velocity = Vector3.ZERO
-			_jet_ski.angular_velocity = Vector3.ZERO
-			_jet_ski.sleeping = false
+		_reset_jet_ski(_jet_ski, jet_ski_kickoff_position, jet_ski_kickoff_yaw)
+
+	if _opponent_ski != null:
+		_reset_jet_ski(_opponent_ski, opponent_kickoff_position, opponent_kickoff_yaw)
 
 	kickoff_started.emit()
+
+
+func _reset_jet_ski(ski: RigidBody3D, target_position: Vector3, yaw: float) -> void:
+	if ski is JetSki:
+		(ski as JetSki).reset_state(target_position, yaw)
+		return
+	ski.global_position = target_position
+	ski.global_rotation = Vector3(0.0, yaw, 0.0)
+	ski.linear_velocity = Vector3.ZERO
+	ski.angular_velocity = Vector3.ZERO
+	ski.sleeping = false
+	ski.reset_physics_interpolation()
 
 
 func _add_box_visual(
