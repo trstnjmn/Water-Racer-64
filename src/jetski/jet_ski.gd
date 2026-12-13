@@ -5,7 +5,7 @@ extends RigidBody3D
 ## A rigid hull with four buoyancy probes, thrust/reverse, speed-sensitive
 ## steering with roll lean, lateral water grip, jumps, air jumps, 3D air
 ## attitude control, boost flight, landing submerge/rebound and self-righting
-## when capsized in the water. No ball, arena or gimmick systems yet.
+## when capsized in the water. The hull collides with the ball and the arena.
 ##
 ## Controls: W/Up or RT throttle, S/Down or LT brake/reverse, A/D, arrows or
 ## left stick steer, Space or A jump / air jump / flip, Shift or RB boost, Y
@@ -35,6 +35,10 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var max_yaw_rate: float = 1.7
 @export var yaw_stiffness: float = 260.0
 @export var max_yaw_torque: float = 1100.0
+## While the hull actually moves astern, left/right steering is inverted so it
+## behaves like a vehicle in reverse. Speeds below this threshold keep normal
+## steering to avoid a sudden flip around zero.
+@export var reverse_steer_speed_threshold: float = 0.5
 @export var max_roll_angle: float = 0.4
 @export var roll_stiffness: float = 480.0
 @export var roll_damping: float = 120.0
@@ -135,7 +139,7 @@ func _ready() -> void:
 	can_sleep = false
 	continuous_cd = true
 	collision_layer = 1
-	collision_mask = 0
+	collision_mask = 1
 	_boost_charge = boost_capacity_sec
 	_wave_manager = get_node_or_null("/root/WaveManager")
 
@@ -150,6 +154,36 @@ func set_simulation_time(time_sec: float) -> void:
 	simulation_time = time_sec
 	_external_time = true
 	_sync_probe_time()
+
+
+## Returns the hull to a clean kickoff pose and clears every transient state.
+func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
+	global_position = target_position
+	global_rotation = Vector3(0.0, yaw_radians, 0.0)
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sleeping = false
+
+	_boost_charge = boost_capacity_sec
+	_jump_cooldown = 0.0
+	_air_jump_charges = 0
+	_air_jump_cooldown = 0.0
+	_flip_window_timer = 0.0
+	_flip_active = false
+	_flip_timer = 0.0
+	_flip_axis = Vector3.ZERO
+	_flip_accumulated_angle = 0.0
+	_flip_leveling = false
+	_flip_target_basis = Basis.IDENTITY
+	_airborne_time = 0.0
+	_water_recharge_timer = 0.0
+	_takeoff_crest_bonus = false
+	_takeoff_crest_window = 0.0
+	_self_right_timer = 0.0
+	_was_in_water = false
+	_landing_rebound_timer = 0.0
+	_landing_rebound_strength = 0.0
+	reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
@@ -658,6 +692,8 @@ func _apply_steering(
 		-1.0,
 		1.0
 	)
+	if forward_speed < -reverse_steer_speed_threshold:
+		steer_input = -steer_input
 	var speed_steer_factor: float = clampf(absf(forward_speed) / 5.0, 0.0, 1.0)
 	var steer_authority: float = (0.45 + 0.55 * speed_steer_factor) * lerpf(1.0, powerslide_yaw_boost, powerslide_input)
 	var lean_authority: float = minf(steer_authority, 1.0)

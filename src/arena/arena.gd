@@ -1,0 +1,381 @@
+class_name WaveArena
+extends Node3D
+## Closed Wave League arena built procedurally.
+##
+## A 100 x 65 m pitch surrounded by a tall glass enclosure with chamfered 45°
+## corners, a ceiling for high air balls and two recessed goal boxes. Every wall
+## reaches far below the deepest wave trough, so neither the ball nor the jet-ski
+## can slip underneath the boards. Goal zones are plain detection areas: the
+## arena only emits a goal event and performs a simple kickoff reset, leaving
+## scoring, timers and match state to future systems.
+
+signal goal_scored(goal_index: int)
+signal kickoff_started
+
+const FIELD_LENGTH: float = 100.0
+const FIELD_WIDTH: float = 65.0
+const HALF_LENGTH: float = FIELD_LENGTH * 0.5
+const HALF_WIDTH: float = FIELD_WIDTH * 0.5
+
+## Chamfer size of the 45° corner walls.
+const CHAMFER: float = 8.0
+## The enclosure extends from below the deepest trough to above the play space.
+const WALL_BOTTOM: float = -8.0
+const WALL_TOP: float = 18.0
+const WALL_HEIGHT: float = WALL_TOP - WALL_BOTTOM
+const WALL_CENTER_Y: float = (WALL_TOP + WALL_BOTTOM) * 0.5
+const WALL_THICKNESS: float = 0.6
+const WALL_BAND_Y: float = 1.0
+
+const GOAL_WIDTH: float = 14.0
+const GOAL_BOTTOM: float = -1.5
+const GOAL_TOP: float = 6.5
+const GOAL_DEPTH: float = 4.0
+## Goal zones start one ball radius behind the line, so a goal only counts once
+## the ball centre has actually crossed it.
+const BALL_CLEARANCE: float = 1.5
+const GOAL_TRIGGER_DEPTH: float = 2.0
+
+@export var wall_bounce: float = 0.2
+@export var wall_friction: float = 0.12
+@export var kickoff_delay: float = 0.8
+@export var ball_kickoff_position: Vector3 = Vector3(0.0, 2.2, 0.0)
+@export var jet_ski_kickoff_position: Vector3 = Vector3(0.0, 1.2, 12.0)
+@export var jet_ski_kickoff_yaw: float = 0.0
+
+var _ball: RigidBody3D
+var _jet_ski: RigidBody3D
+var _kickoff_pending: bool = false
+var _kickoff_timer: float = 0.0
+var _goal_areas: Array[Area3D] = []
+
+var _wall_material: PhysicsMaterial
+var _glass_material: StandardMaterial3D
+var _frame_material: StandardMaterial3D
+var _band_material: StandardMaterial3D
+var _blue_material: StandardMaterial3D
+var _orange_material: StandardMaterial3D
+
+
+func _ready() -> void:
+	_build_materials()
+	_build_perimeter()
+	_build_ceiling()
+	_build_goals()
+
+
+func _process(delta: float) -> void:
+	if not _kickoff_pending:
+		return
+	_kickoff_timer -= delta
+	if _kickoff_timer <= 0.0:
+		_kickoff_pending = false
+		_perform_kickoff()
+
+
+## Registers the bodies that a goal reset returns to the kickoff poses.
+func set_participants(ball: RigidBody3D, jet_ski: RigidBody3D) -> void:
+	_ball = ball
+	_jet_ski = jet_ski
+
+
+## Resets ball and jet-ski immediately, skipping any pending kickoff delay.
+func force_kickoff() -> void:
+	_kickoff_pending = false
+	_kickoff_timer = 0.0
+	_perform_kickoff()
+
+
+func get_goal_zone_count() -> int:
+	return _goal_areas.size()
+
+
+func _build_materials() -> void:
+	_wall_material = PhysicsMaterial.new()
+	_wall_material.bounce = wall_bounce
+	_wall_material.friction = wall_friction
+
+	_glass_material = StandardMaterial3D.new()
+	_glass_material.albedo_color = Color(0.55, 0.78, 0.92, 0.16)
+	_glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glass_material.roughness = 0.08
+	_glass_material.metallic = 0.15
+	_glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glass_material.emission_enabled = true
+	_glass_material.emission = Color(0.35, 0.65, 0.85)
+	_glass_material.emission_energy_multiplier = 0.15
+
+	_frame_material = StandardMaterial3D.new()
+	_frame_material.albedo_color = Color(0.09, 0.12, 0.16)
+	_frame_material.metallic = 0.7
+	_frame_material.roughness = 0.35
+
+	_band_material = _make_emissive_material(Color(0.16, 0.72, 1.0), 1.6)
+	_blue_material = _make_emissive_material(Color(0.2, 0.5, 1.0), 2.0)
+	_orange_material = _make_emissive_material(Color(1.0, 0.5, 0.15), 2.0)
+
+
+func _make_emissive_material(color: Color, energy: float) -> StandardMaterial3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = color
+	material.emission_enabled = true
+	material.emission = color
+	material.emission_energy_multiplier = energy
+	return material
+
+
+func _build_perimeter() -> void:
+	var straight_length: float = FIELD_LENGTH - 2.0 * CHAMFER
+	for side: int in [-1, 1]:
+		var x: float = float(side) * (HALF_WIDTH + WALL_THICKNESS * 0.5)
+		_add_wall(
+			"SideWall%s" % ("Right" if side > 0 else "Left"),
+			Vector3(WALL_THICKNESS, WALL_HEIGHT, straight_length),
+			Vector3(x, WALL_CENTER_Y, 0.0),
+			0.0
+		)
+
+	var end_half: float = HALF_WIDTH - CHAMFER
+	var goal_half: float = GOAL_WIDTH * 0.5
+	var end_segment_width: float = end_half - goal_half
+	var end_segment_center: float = goal_half + end_segment_width * 0.5
+	var lintel_height: float = WALL_TOP - GOAL_TOP
+	var sill_height: float = GOAL_BOTTOM - WALL_BOTTOM
+
+	for side: int in [-1, 1]:
+		var z: float = float(side) * (HALF_LENGTH + WALL_THICKNESS * 0.5)
+		for x_sign: int in [-1, 1]:
+			_add_wall(
+				"EndWall%s%d" % ["Front" if side > 0 else "Back", x_sign],
+				Vector3(end_segment_width, WALL_HEIGHT, WALL_THICKNESS),
+				Vector3(float(x_sign) * end_segment_center, WALL_CENTER_Y, z),
+				0.0
+			)
+		_add_wall(
+			"GoalLintel%s" % ("Front" if side > 0 else "Back"),
+			Vector3(GOAL_WIDTH, lintel_height, WALL_THICKNESS),
+			Vector3(0.0, GOAL_TOP + lintel_height * 0.5, z),
+			0.0,
+			false
+		)
+		_add_wall(
+			"GoalSill%s" % ("Front" if side > 0 else "Back"),
+			Vector3(GOAL_WIDTH, sill_height, WALL_THICKNESS),
+			Vector3(0.0, WALL_BOTTOM + sill_height * 0.5, z),
+			0.0,
+			false
+		)
+
+	var corner_length: float = CHAMFER * sqrt(2.0)
+	for x_sign: int in [-1, 1]:
+		for z_sign: int in [-1, 1]:
+			var start: Vector2 = Vector2(float(x_sign) * HALF_WIDTH, float(z_sign) * (HALF_LENGTH - CHAMFER))
+			var end: Vector2 = Vector2(float(x_sign) * (HALF_WIDTH - CHAMFER), float(z_sign) * HALF_LENGTH)
+			var direction: Vector2 = (end - start).normalized()
+			var midpoint: Vector2 = (start + end) * 0.5
+			var yaw: float = atan2(direction.x, direction.y)
+			_add_wall(
+				"CornerWall%d%d" % [x_sign, z_sign],
+				Vector3(WALL_THICKNESS, WALL_HEIGHT, corner_length),
+				Vector3(midpoint.x, WALL_CENTER_Y, midpoint.y),
+				yaw
+			)
+
+
+func _build_ceiling() -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = "Ceiling"
+	body.position = Vector3(0.0, WALL_TOP + WALL_THICKNESS * 0.5, 0.0)
+	body.physics_material_override = _wall_material
+
+	var collider: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = Vector3(FIELD_WIDTH + WALL_THICKNESS * 2.0, WALL_THICKNESS, FIELD_LENGTH + WALL_THICKNESS * 2.0)
+	collider.shape = shape
+	body.add_child(collider)
+	add_child(body)
+
+	_add_box_visual(body, shape.size, _glass_material, Vector3.ZERO, false)
+
+
+func _build_goals() -> void:
+	for side: int in [-1, 1]:
+		var goal_index: int = 0 if side < 0 else 1
+		var z_center: float = float(side) * (HALF_LENGTH + GOAL_DEPTH * 0.5)
+		var z_back: float = float(side) * (HALF_LENGTH + GOAL_DEPTH + WALL_THICKNESS * 0.5)
+		var recess_height: float = GOAL_TOP - WALL_BOTTOM
+		var recess_center_y: float = (GOAL_TOP + WALL_BOTTOM) * 0.5
+
+		_add_wall(
+			"GoalBack%d" % goal_index,
+			Vector3(GOAL_WIDTH + WALL_THICKNESS * 2.0, recess_height, WALL_THICKNESS),
+			Vector3(0.0, recess_center_y, z_back),
+			0.0,
+			false
+		)
+		for x_sign: int in [-1, 1]:
+			_add_wall(
+				"GoalSide%d%d" % [goal_index, x_sign],
+				Vector3(WALL_THICKNESS, recess_height, GOAL_DEPTH),
+				Vector3(float(x_sign) * (GOAL_WIDTH * 0.5 + WALL_THICKNESS * 0.5), recess_center_y, z_center),
+				0.0,
+				false
+			)
+		_add_wall(
+			"GoalCeiling%d" % goal_index,
+			Vector3(GOAL_WIDTH, WALL_THICKNESS, GOAL_DEPTH),
+			Vector3(0.0, GOAL_TOP + WALL_THICKNESS * 0.5, z_center),
+			0.0,
+			false
+		)
+
+		var team_material: StandardMaterial3D = _blue_material if goal_index == 0 else _orange_material
+		_add_goal_frame(side, team_material)
+		_add_goal_area(goal_index, side)
+
+
+func _add_wall(
+	wall_name: String,
+	wall_size: Vector3,
+	wall_position: Vector3,
+	yaw: float,
+	add_trim: bool = true
+) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	body.name = wall_name
+	body.position = wall_position
+	body.rotation.y = yaw
+	body.physics_material_override = _wall_material
+
+	var collider: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = wall_size
+	collider.shape = shape
+	body.add_child(collider)
+	add_child(body)
+
+	_add_box_visual(body, wall_size, _glass_material, Vector3.ZERO, false)
+
+	if not add_trim:
+		return
+
+	var rail_height: float = 0.35
+	_add_box_visual(
+		body,
+		Vector3(wall_size.x + 0.12, rail_height, wall_size.z + 0.12),
+		_frame_material,
+		Vector3(0.0, wall_size.y * 0.5 - rail_height * 0.5, 0.0),
+		true
+	)
+
+	var band_height: float = 0.3
+	_add_box_visual(
+		body,
+		Vector3(wall_size.x + 0.08, band_height, wall_size.z + 0.02),
+		_band_material,
+		Vector3(0.0, WALL_BAND_Y - WALL_CENTER_Y, 0.0),
+		false
+	)
+
+
+func _add_goal_frame(side: int, material: StandardMaterial3D) -> void:
+	var frame_depth: float = 0.5
+	var post_height: float = GOAL_TOP - GOAL_BOTTOM
+	var post_z: float = float(side) * (HALF_LENGTH + frame_depth * 0.5)
+
+	for x_sign: int in [-1, 1]:
+		_add_box_visual(
+			self,
+			Vector3(0.45, post_height, frame_depth),
+			material,
+			Vector3(float(x_sign) * GOAL_WIDTH * 0.5, (GOAL_TOP + GOAL_BOTTOM) * 0.5, post_z),
+			true
+		)
+
+	_add_box_visual(
+		self,
+		Vector3(GOAL_WIDTH + 0.45, 0.45, frame_depth),
+		material,
+		Vector3(0.0, GOAL_TOP, post_z),
+		true
+	)
+
+
+func _add_goal_area(goal_index: int, side: int) -> void:
+	var area: Area3D = Area3D.new()
+	area.name = "GoalZone%d" % goal_index
+	area.collision_layer = 0
+	area.collision_mask = 2
+	area.monitoring = true
+	area.monitorable = false
+
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = Vector3(GOAL_WIDTH - 0.6, GOAL_TOP - GOAL_BOTTOM - 0.4, GOAL_TRIGGER_DEPTH)
+
+	var collider: CollisionShape3D = CollisionShape3D.new()
+	collider.shape = shape
+	area.add_child(collider)
+
+	var trigger_distance: float = HALF_LENGTH + BALL_CLEARANCE + GOAL_TRIGGER_DEPTH * 0.5
+	area.position = Vector3(0.0, (GOAL_TOP + GOAL_BOTTOM) * 0.5, float(side) * trigger_distance)
+	add_child(area)
+
+	area.body_entered.connect(_on_goal_body_entered.bind(goal_index))
+	_goal_areas.append(area)
+
+
+func _on_goal_body_entered(body: Node3D, goal_index: int) -> void:
+	if _kickoff_pending:
+		return
+	if _ball != null and body != _ball:
+		return
+	if _ball == null and not (body is GameBall):
+		return
+
+	_kickoff_pending = true
+	_kickoff_timer = maxf(kickoff_delay, 0.0)
+	goal_scored.emit(goal_index)
+	print("GOAL! Ball crossed the %s goal line." % ("blue" if goal_index == 0 else "orange"))
+
+
+func _perform_kickoff() -> void:
+	if _ball != null:
+		if _ball is GameBall:
+			(_ball as GameBall).reset_state(ball_kickoff_position)
+		else:
+			_ball.global_position = ball_kickoff_position
+			_ball.linear_velocity = Vector3.ZERO
+			_ball.angular_velocity = Vector3.ZERO
+			_ball.sleeping = false
+
+	if _jet_ski != null:
+		if _jet_ski is JetSki:
+			(_jet_ski as JetSki).reset_state(jet_ski_kickoff_position, jet_ski_kickoff_yaw)
+		else:
+			_jet_ski.global_position = jet_ski_kickoff_position
+			_jet_ski.linear_velocity = Vector3.ZERO
+			_jet_ski.angular_velocity = Vector3.ZERO
+			_jet_ski.sleeping = false
+
+	kickoff_started.emit()
+
+
+func _add_box_visual(
+	parent: Node3D,
+	visual_size: Vector3,
+	material: StandardMaterial3D,
+	local_position: Vector3,
+	cast_shadow: bool
+) -> void:
+	var visual: MeshInstance3D = MeshInstance3D.new()
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = visual_size
+	visual.mesh = mesh
+	visual.material_override = material
+	visual.position = local_position
+	visual.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if cast_shadow
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+	parent.add_child(visual)

@@ -1,16 +1,18 @@
 extends Node3D
 ## Minimal playable jet-ski sandbox.
 ##
-## Builds the water field, playable ball, jet-ski prototype, environment and a
-## reusable chase/ball camera at runtime. No arena walls, goals, gimmicks or UI.
+## Builds the water field, closed arena, playable ball, jet-ski prototype,
+## environment and a reusable chase/ball camera at runtime. No gimmicks or UI.
 
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
+const ARENA_SCRIPT: GDScript = preload("res://src/arena/arena.gd")
 const GAME_BALL_SCRIPT: GDScript = preload("res://src/ball/game_ball.gd")
 const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 
 var _camera: Camera3D
 var _water: MeshInstance3D
+var _arena: Node3D
 var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
 var _simulation_time: float = 0.0
@@ -20,10 +22,12 @@ func _ready() -> void:
 	_create_environment()
 	_create_sun()
 	_create_water()
+	_create_arena()
 	_create_ball()
 	_create_jet_ski()
 	_create_camera()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. Ball ahead - drive into it.")
+	_bind_arena()
+	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Drive into the ball or test the goal boxes.")
 
 
 func _process(delta: float) -> void:
@@ -41,8 +45,12 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
-		if key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE:
+		if not key.pressed or key.echo:
+			return
+		if key.physical_keycode == KEY_ESCAPE:
 			get_tree().quit()
+		elif key.physical_keycode == KEY_R and _arena != null:
+			_arena.call("force_kickoff")
 
 
 func _create_environment() -> void:
@@ -88,11 +96,18 @@ func _create_water() -> void:
 	add_child(_water)
 
 
+func _create_arena() -> void:
+	_arena = Node3D.new()
+	_arena.name = "WaveArena"
+	_arena.set_script(ARENA_SCRIPT)
+	add_child(_arena)
+
+
 func _create_ball() -> void:
 	_ball = RigidBody3D.new()
 	_ball.name = "GameBall"
 	_ball.set_script(GAME_BALL_SCRIPT)
-	_ball.position = Vector3(0.0, 0.8, -8.0)
+	_ball.position = Vector3(0.0, 2.2, 0.0)
 	add_child(_ball)
 
 
@@ -100,7 +115,7 @@ func _create_jet_ski() -> void:
 	_jet_ski = RigidBody3D.new()
 	_jet_ski.name = "JetSki"
 	_jet_ski.set_script(JET_SKI_SCRIPT)
-	_jet_ski.position = Vector3(0.0, 1.2, 0.0)
+	_jet_ski.position = Vector3(0.0, 1.2, 12.0)
 	add_child(_jet_ski)
 
 
@@ -112,3 +127,18 @@ func _create_camera() -> void:
 	_camera.make_current()
 	_camera.call("set_targets", _jet_ski, _ball)
 	_camera.call("snap_to_target")
+
+
+func _bind_arena() -> void:
+	_arena.call("set_participants", _ball, _jet_ski)
+	_arena.connect("goal_scored", _on_goal_scored)
+	_arena.connect("kickoff_started", _on_kickoff_started)
+
+
+func _on_goal_scored(goal_index: int) -> void:
+	print("Sandbox: goal event on side ", goal_index)
+
+
+func _on_kickoff_started() -> void:
+	if _camera != null:
+		_camera.call("snap_to_target")

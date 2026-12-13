@@ -65,6 +65,15 @@ func set_simulation_time(time_sec: float) -> void:
 	_sync_probe_time()
 
 
+## Teleports the ball to a fresh kickoff pose and clears its motion.
+func reset_state(target_position: Vector3) -> void:
+	global_position = target_position
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sleeping = false
+	reset_physics_interpolation()
+
+
 func _physics_process(delta: float) -> void:
 	if not _external_time:
 		simulation_time += delta
