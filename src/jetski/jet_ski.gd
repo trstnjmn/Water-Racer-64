@@ -14,6 +14,8 @@ extends RigidBody3D
 ## Q/E) roll left/right, Z/V (or D-pad left/right) yaw left/right. Left stick Y
 ## leans the hull forward/back. Bindings live in project.godot.
 
+signal boost_changed(percent: float)
+
 const BUOYANCY_PROBE_SCRIPT: GDScript = preload("res://src/water/buoyancy_probe.gd")
 const HULL_SIZE: Vector3 = Vector3(0.95, 0.5, 2.5)
 const HULL_HALF_HEIGHT: float = 0.25
@@ -52,7 +54,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var jump_speed: float = 6.5
 @export var jump_cooldown_sec: float = 0.6
 @export var boost_capacity_sec: float = 3.0
-@export var boost_regeneration_per_sec: float = 0.45
+## Tank level restored by a kickoff reset (Rocket League style partial start).
+@export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
@@ -125,6 +128,7 @@ var _self_right_timer: float = 0.0
 var _was_in_water: bool = false
 var _landing_rebound_timer: float = 0.0
 var _landing_rebound_strength: float = 0.0
+var _controls_enabled: bool = true
 var _external_time: bool = false
 var _wave_manager: Node
 var _probes: Array[Node3D] = []
@@ -140,7 +144,7 @@ func _ready() -> void:
 	continuous_cd = true
 	collision_layer = 1
 	collision_mask = 1
-	_boost_charge = boost_capacity_sec
+	_boost_charge = _get_kickoff_boost_charge()
 	_wave_manager = get_node_or_null("/root/WaveManager")
 
 	_ensure_input_actions()
@@ -156,6 +160,16 @@ func set_simulation_time(time_sec: float) -> void:
 	_sync_probe_time()
 
 
+## Locks or unlocks player input. While locked, throttle, steering, jump, flips
+## and boost are ignored, but buoyancy and self-righting stay active so the hull
+## still settles on the water and the kickoff pose looks natural.
+func set_controls_enabled(enabled: bool) -> void:
+	_controls_enabled = enabled
+	if not enabled:
+		linear_velocity = Vector3(0.0, linear_velocity.y, 0.0)
+		angular_velocity = Vector3.ZERO
+
+
 ## Returns the hull to a clean kickoff pose and clears every transient state.
 func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	global_position = target_position
@@ -164,7 +178,7 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	angular_velocity = Vector3.ZERO
 	sleeping = false
 
-	_boost_charge = boost_capacity_sec
+	_boost_charge = _get_kickoff_boost_charge()
 	_jump_cooldown = 0.0
 	_air_jump_charges = 0
 	_air_jump_cooldown = 0.0
@@ -184,6 +198,30 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
 	reset_physics_interpolation()
+
+
+## Current boost tank level as a percentage (0-100).
+func get_boost_percent() -> float:
+	var capacity: float = maxf(boost_capacity_sec, 0.001)
+	return clampf(_boost_charge / capacity * 100.0, 0.0, 100.0)
+
+
+## Adds boost in percent of a full tank on top of the current charge and clamps
+## to 100. Pads therefore top the tank up instead of replacing its value.
+func add_boost_percent(amount: float) -> void:
+	if amount <= 0.0:
+		return
+	var before: float = get_boost_percent()
+	_boost_charge = minf(
+		_boost_charge + boost_capacity_sec * amount * 0.01,
+		boost_capacity_sec
+	)
+	if not is_equal_approx(get_boost_percent(), before):
+		boost_changed.emit(get_boost_percent())
+
+
+func _get_kickoff_boost_charge() -> float:
+	return boost_capacity_sec * clampf(kickoff_boost_percent, 0.0, 100.0) * 0.01
 
 
 func _physics_process(delta: float) -> void:
@@ -206,16 +244,22 @@ func _physics_process(delta: float) -> void:
 	var in_water: bool = water_contact > 0.02
 	_update_water_state(delta, in_water)
 
-	var boost_active: bool = Input.is_action_pressed("boost") and _boost_charge > 0.0
+	var boost_active: bool = (
+		_controls_enabled
+		and Input.is_action_pressed("boost")
+		and _boost_charge > 0.0
+	)
 	if boost_active:
 		_boost_charge = maxf(_boost_charge - delta, 0.0)
-	else:
-		_boost_charge = minf(_boost_charge + boost_regeneration_per_sec * delta, boost_capacity_sec)
 
 	if in_water:
-		var throttle_input: float = Input.get_action_strength("throttle")
-		var reverse_input: float = Input.get_action_strength("brake_reverse")
-		var powerslide_input: float = Input.get_action_strength(POWERSLIDE_ACTION)
+		var throttle_input: float = 0.0
+		var reverse_input: float = 0.0
+		var powerslide_input: float = 0.0
+		if _controls_enabled:
+			throttle_input = Input.get_action_strength("throttle")
+			reverse_input = Input.get_action_strength("brake_reverse")
+			powerslide_input = Input.get_action_strength(POWERSLIDE_ACTION)
 		if throttle_input > 0.0:
 			apply_central_force(local_forward * thrust_force * throttle_input * water_contact)
 		if reverse_input > 0.0:
@@ -223,21 +267,30 @@ func _physics_process(delta: float) -> void:
 
 		_apply_lateral_grip(local_right, water_contact, powerslide_input)
 		apply_central_force(-linear_velocity * water_drag * water_contact)
-		_apply_steering(local_up, local_forward, forward_speed, water_contact, powerslide_input)
-		_apply_water_pitch_lean(local_right, forward_speed, water_contact)
+		if _controls_enabled:
+			_apply_steering(local_up, local_forward, forward_speed, water_contact, powerslide_input)
+			_apply_water_pitch_lean(local_right, forward_speed, water_contact)
 		_apply_self_righting(delta, local_up, local_forward, local_right, water_contact)
 	else:
 		_self_right_timer = 0.0
 		if _flip_active:
 			_update_flip(delta)
-		else:
+		elif _controls_enabled:
 			_apply_air_control(local_up, local_forward, local_right)
 
 	if boost_active:
 		_apply_boost_force(local_forward, water_contact, in_water)
 
-	_handle_jump_input(in_water, water_contact)
+	if _controls_enabled:
+		_handle_jump_input(in_water, water_contact)
 	_update_landing_rebound(delta, in_water)
+
+	# Keep the hull in its kickoff spot while controls are locked: no forward,
+	# sideways or spin drift, but vertical bobbing on the waves still works.
+	if not _controls_enabled:
+		linear_velocity = Vector3(0.0, linear_velocity.y, 0.0)
+		angular_velocity = Vector3.ZERO
+
 	_was_in_water = in_water
 
 

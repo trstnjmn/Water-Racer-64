@@ -2,19 +2,24 @@ extends Node3D
 ## Minimal playable jet-ski sandbox.
 ##
 ## Builds the water field, closed arena, playable ball, jet-ski prototype,
-## environment and a reusable chase/ball camera at runtime. No gimmicks or UI.
+## environment, match camera, boost pads, match loop and HUD at runtime.
+## No gimmicks or main menus.
 
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
 const ARENA_SCRIPT: GDScript = preload("res://src/arena/arena.gd")
 const GAME_BALL_SCRIPT: GDScript = preload("res://src/ball/game_ball.gd")
 const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
+const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd")
+const MATCH_HUD_SCRIPT: GDScript = preload("res://src/ui/match_hud.gd")
 
 var _camera: Camera3D
 var _water: MeshInstance3D
 var _arena: Node3D
 var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
+var _match_manager: Node
+var _hud: CanvasLayer
 var _simulation_time: float = 0.0
 
 
@@ -27,13 +32,17 @@ func _ready() -> void:
 	_create_jet_ski()
 	_create_camera()
 	_bind_arena()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Drive into the ball or test the goal boxes.")
+	_create_match()
+	_create_hud()
+	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc quit. R kickoff reset. Boost pads float on the waves.")
 
 
 func _process(delta: float) -> void:
 	_simulation_time += delta
 	if _water != null:
 		_water.call("set_simulation_time", _simulation_time)
+	if _arena != null:
+		_arena.call("set_simulation_time", _simulation_time)
 	if _ball != null:
 		_ball.call("set_simulation_time", _simulation_time)
 	if _jet_ski != null:
@@ -127,6 +136,22 @@ func _create_camera() -> void:
 	_camera.make_current()
 	_camera.call("set_targets", _jet_ski, _ball)
 	_camera.call("snap_to_target")
+
+
+func _create_match() -> void:
+	_match_manager = Node.new()
+	_match_manager.name = "MatchManager"
+	_match_manager.set_script(MATCH_MANAGER_SCRIPT)
+	add_child(_match_manager)
+	_match_manager.call("setup", _arena, _ball, _jet_ski)
+
+
+func _create_hud() -> void:
+	_hud = CanvasLayer.new()
+	_hud.name = "MatchHUD"
+	_hud.set_script(MATCH_HUD_SCRIPT)
+	add_child(_hud)
+	_hud.call("setup", _match_manager, _jet_ski)
 
 
 func _bind_arena() -> void:

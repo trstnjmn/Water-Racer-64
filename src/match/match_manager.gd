@@ -1,0 +1,194 @@
+class_name MatchManager
+extends Node
+## Match flow for Wave League.
+##
+## Owns the phase state, score, clock and sudden-death overtime. The arena only
+## reports which goal was crossed; this manager counts the goal for the opposing
+## team, pauses briefly, then asks the arena for a clean kickoff reset and runs a
+## short kickoff countdown. Team A defends the blue goal (index 0) and Team B the
+## orange goal (index 1).
+
+signal phase_changed(phase: int)
+signal score_changed(team_a: int, team_b: int)
+signal goal_scored(scoring_team: int)
+signal match_ended(winner_team: int)
+
+enum Phase {
+	COUNTDOWN,
+	PLAYING,
+	GOAL_SCORED,
+	OVERTIME,
+	ENDED,
+}
+
+const TEAM_A: int = 0
+const TEAM_B: int = 1
+
+@export_range(60.0, 600.0, 1.0) var match_duration_sec: float = 180.0
+@export var initial_countdown_sec: float = 3.0
+@export var kickoff_countdown_sec: float = 2.0
+@export var goal_pause_sec: float = 1.5
+
+var _arena: WaveArena
+var _ball: RigidBody3D
+var _jet_ski: JetSki
+var _phase: int = Phase.COUNTDOWN
+var _phase_timer: float = 0.0
+var _time_remaining: float = 0.0
+var _score_a: int = 0
+var _score_b: int = 0
+var _overtime_elapsed: float = 0.0
+var _last_scoring_team: int = TEAM_A
+var _winner: int = -1
+var _sudden_death_goal: bool = false
+
+
+## Wires the match to the arena and its participants, then starts the kickoff.
+func setup(arena: WaveArena, ball: RigidBody3D, jet_ski: JetSki) -> void:
+	_arena = arena
+	_ball = ball
+	_jet_ski = jet_ski
+	_score_a = 0
+	_score_b = 0
+	_time_remaining = match_duration_sec
+	_overtime_elapsed = 0.0
+	_winner = -1
+	_sudden_death_goal = false
+
+	if _arena != null:
+		_arena.set_auto_kickoff(false)
+		if not _arena.goal_scored.is_connected(_on_arena_goal):
+			_arena.goal_scored.connect(_on_arena_goal)
+		_arena.force_kickoff()
+
+	_phase_timer = maxf(initial_countdown_sec, 0.0)
+	_set_phase(Phase.COUNTDOWN)
+	_set_player_controls(false)
+	score_changed.emit(_score_a, _score_b)
+
+
+func _process(delta: float) -> void:
+	match _phase:
+		Phase.COUNTDOWN:
+			_phase_timer = maxf(_phase_timer - delta, 0.0)
+			if _phase_timer <= 0.0:
+				_set_phase(Phase.PLAYING)
+				_set_player_controls(true)
+		Phase.PLAYING:
+			_time_remaining = maxf(_time_remaining - delta, 0.0)
+			if _time_remaining <= 0.0:
+				_handle_time_expired()
+		Phase.GOAL_SCORED:
+			_phase_timer = maxf(_phase_timer - delta, 0.0)
+			if _phase_timer <= 0.0:
+				if _sudden_death_goal:
+					_end_match(_last_scoring_team)
+				else:
+					_begin_kickoff_countdown()
+		Phase.OVERTIME:
+			_overtime_elapsed += delta
+		Phase.ENDED:
+			pass
+
+
+func get_phase() -> int:
+	return _phase
+
+
+func get_phase_name() -> String:
+	match _phase:
+		Phase.COUNTDOWN:
+			return "COUNTDOWN"
+		Phase.PLAYING:
+			return "PLAYING"
+		Phase.GOAL_SCORED:
+			return "GOAL_SCORED"
+		Phase.OVERTIME:
+			return "OVERTIME"
+		Phase.ENDED:
+			return "ENDED"
+	return "UNKNOWN"
+
+
+func get_time_remaining() -> float:
+	return _time_remaining
+
+
+func get_phase_time_left() -> float:
+	return _phase_timer
+
+
+func get_score_a() -> int:
+	return _score_a
+
+
+func get_score_b() -> int:
+	return _score_b
+
+
+func get_overtime_elapsed() -> float:
+	return _overtime_elapsed
+
+
+func get_winner() -> int:
+	return _winner
+
+
+func is_overtime() -> bool:
+	return _phase == Phase.OVERTIME
+
+
+func _on_arena_goal(goal_index: int) -> void:
+	if _phase != Phase.PLAYING and _phase != Phase.OVERTIME:
+		return
+
+	var scoring_team: int = TEAM_A if goal_index == 1 else TEAM_B
+	if scoring_team == TEAM_A:
+		_score_a += 1
+	else:
+		_score_b += 1
+	_last_scoring_team = scoring_team
+	_sudden_death_goal = _phase == Phase.OVERTIME
+
+	goal_scored.emit(scoring_team)
+	score_changed.emit(_score_a, _score_b)
+	_phase_timer = maxf(goal_pause_sec, 0.0)
+	_set_player_controls(false)
+	_set_phase(Phase.GOAL_SCORED)
+
+
+func _handle_time_expired() -> void:
+	_time_remaining = 0.0
+	if _score_a == _score_b:
+		_overtime_elapsed = 0.0
+		_sudden_death_goal = false
+		_set_phase(Phase.OVERTIME)
+	else:
+		_end_match(TEAM_A if _score_a > _score_b else TEAM_B)
+
+
+func _begin_kickoff_countdown() -> void:
+	if _arena != null:
+		_arena.force_kickoff()
+	_phase_timer = maxf(kickoff_countdown_sec, 0.0)
+	_set_player_controls(false)
+	_set_phase(Phase.COUNTDOWN)
+
+
+func _end_match(winner_team: int) -> void:
+	_winner = winner_team
+	_sudden_death_goal = false
+	_set_player_controls(false)
+	_set_phase(Phase.ENDED)
+	match_ended.emit(winner_team)
+
+
+func _set_player_controls(enabled: bool) -> void:
+	if _jet_ski != null:
+		_jet_ski.set_controls_enabled(enabled)
+
+
+func _set_phase(phase: int) -> void:
+	_phase = phase
+	phase_changed.emit(phase)
+	print("Match phase: ", get_phase_name())

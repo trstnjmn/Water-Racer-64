@@ -7,10 +7,13 @@ extends Node3D
 ## reaches far below the deepest wave trough, so neither the ball nor the jet-ski
 ## can slip underneath the boards. Goal zones are plain detection areas: the
 ## arena only emits a goal event and performs a simple kickoff reset, leaving
-## scoring, timers and match state to future systems.
+## scoring, timers and match state to the match manager. A symmetric set of
+## small and large boost pads floats on the shared wave surface.
 
 signal goal_scored(goal_index: int)
 signal kickoff_started
+
+const BOOST_PAD_SCRIPT: GDScript = preload("res://src/arena/boost_pad.gd")
 
 const FIELD_LENGTH: float = 100.0
 const FIELD_WIDTH: float = 65.0
@@ -38,16 +41,23 @@ const GOAL_TRIGGER_DEPTH: float = 2.0
 
 @export var wall_bounce: float = 0.2
 @export var wall_friction: float = 0.12
+## Arena-side auto kickoff. The match manager disables this and drives the
+## goal pause plus kickoff countdown itself.
+@export var auto_kickoff: bool = true
 @export var kickoff_delay: float = 0.8
 @export var ball_kickoff_position: Vector3 = Vector3(0.0, 2.2, 0.0)
 @export var jet_ski_kickoff_position: Vector3 = Vector3(0.0, 1.2, 12.0)
 @export var jet_ski_kickoff_yaw: float = 0.0
 
+var simulation_time: float = 0.0
+
+var _external_time: bool = false
 var _ball: RigidBody3D
 var _jet_ski: RigidBody3D
 var _kickoff_pending: bool = false
 var _kickoff_timer: float = 0.0
 var _goal_areas: Array[Area3D] = []
+var _boost_pads: Array[Node3D] = []
 
 var _wall_material: PhysicsMaterial
 var _glass_material: StandardMaterial3D
@@ -62,15 +72,40 @@ func _ready() -> void:
 	_build_perimeter()
 	_build_ceiling()
 	_build_goals()
+	_build_boost_pads()
 
 
 func _process(delta: float) -> void:
+	if not _external_time:
+		simulation_time += delta
+		_sync_pad_time()
+
 	if not _kickoff_pending:
 		return
 	_kickoff_timer -= delta
 	if _kickoff_timer <= 0.0:
 		_kickoff_pending = false
 		_perform_kickoff()
+
+
+## Drives the floating boost pads from the shared simulation clock.
+func set_simulation_time(time_sec: float) -> void:
+	simulation_time = time_sec
+	_external_time = true
+	_sync_pad_time()
+
+
+func _sync_pad_time() -> void:
+	for pad: Node3D in _boost_pads:
+		pad.call("set_simulation_time", simulation_time)
+
+
+## Lets the match manager own the delay between a goal and the kickoff reset.
+func set_auto_kickoff(enabled: bool) -> void:
+	auto_kickoff = enabled
+	if not enabled:
+		_kickoff_pending = false
+		_kickoff_timer = 0.0
 
 
 ## Registers the bodies that a goal reset returns to the kickoff poses.
@@ -88,6 +123,46 @@ func force_kickoff() -> void:
 
 func get_goal_zone_count() -> int:
 	return _goal_areas.size()
+
+
+func get_boost_pad_count() -> int:
+	return _boost_pads.size()
+
+
+func _build_boost_pads() -> void:
+	var large_positions: Array[Vector2] = [
+		Vector2(-24.0, -38.0),
+		Vector2(24.0, -38.0),
+		Vector2(-24.0, 38.0),
+		Vector2(24.0, 38.0),
+	]
+	var small_positions: Array[Vector2] = [
+		Vector2(0.0, -20.0),
+		Vector2(0.0, 20.0),
+		Vector2(-28.0, 0.0),
+		Vector2(28.0, 0.0),
+		Vector2(-14.0, -10.0),
+		Vector2(14.0, -10.0),
+		Vector2(-14.0, 10.0),
+		Vector2(14.0, 10.0),
+	]
+
+	for field_position: Vector2 in large_positions:
+		_spawn_boost_pad(field_position, true)
+	for field_position: Vector2 in small_positions:
+		_spawn_boost_pad(field_position, false)
+
+
+func _spawn_boost_pad(field_position: Vector2, large: bool) -> void:
+	var pad: Node3D = Node3D.new()
+	var size_name: String = "Large" if large else "Small"
+	pad.name = "BoostPad%s%d" % [size_name, _boost_pads.size() + 1]
+	pad.set_script(BOOST_PAD_SCRIPT)
+	pad.set("large_pad", large)
+	pad.position = Vector3(field_position.x, 0.0, field_position.y)
+	add_child(pad)
+	pad.call("set_simulation_time", simulation_time)
+	_boost_pads.append(pad)
 
 
 func _build_materials() -> void:
@@ -332,10 +407,12 @@ func _on_goal_body_entered(body: Node3D, goal_index: int) -> void:
 	if _ball == null and not (body is GameBall):
 		return
 
-	_kickoff_pending = true
-	_kickoff_timer = maxf(kickoff_delay, 0.0)
 	goal_scored.emit(goal_index)
 	print("GOAL! Ball crossed the %s goal line." % ("blue" if goal_index == 0 else "orange"))
+
+	if auto_kickoff:
+		_kickoff_pending = true
+		_kickoff_timer = maxf(kickoff_delay, 0.0)
 
 
 func _perform_kickoff() -> void:
