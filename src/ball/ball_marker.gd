@@ -13,10 +13,10 @@ extends Node3D
 ## Shadow radius on the water, a little wider than the ball itself.
 @export var shadow_radius: float = 1.95
 ## Base radius of the bright position ring while the ball sits low.
-@export var ring_base_radius: float = 1.9
+@export var ring_base_radius: float = 0.95
 ## Extra ring radius per metre of ball altitude - the higher the ball, the
 ## bigger the white circle gets.
-@export var ring_growth_per_meter: float = 0.26
+@export var ring_growth_per_meter: float = 0.13
 ## Altitude at which the ring stops growing.
 @export var ring_max_height: float = 12.0
 ## Colour of the position ring.
