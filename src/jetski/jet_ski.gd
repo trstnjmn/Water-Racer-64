@@ -76,6 +76,26 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
+@export_group("Wake")
+## Whether the moving hull leaves a wake on the shared wave field.
+@export var wake_enabled: bool = true
+## Minimum speed before a wake impulse is spawned.
+@export var wake_min_speed: float = 4.0
+## Base height of a wake crest.
+@export var wake_amplitude: float = 0.15
+## Radius the wake ring can travel within.
+@export var wake_radius: float = 9.0
+## Wavelength of the wake crests.
+@export var wake_wavelength: float = 4.6
+## Expansion speed of the wake ring.
+@export var wake_speed: float = 4.2
+## How long a wake crest lives before it fades out.
+@export var wake_lifetime_sec: float = 1.7
+## How long the white foam trail behind the hull stays visible.
+@export var wake_trail_sec: float = 1.5
+## World width of the foam trail right behind the hull.
+@export var wake_trail_width: float = 0.55
+
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
 @export var air_jump_forward_impulse: float = 1.2
@@ -133,6 +153,9 @@ var simulation_time: float = 0.0
 var controls: JetSkiControls = JetSkiControls.new()
 
 var _boost_charge: float = 0.0
+var _wake_timer: float = 0.0
+var _wake_sample_timer: float = 0.0
+var _boost_visual_time: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
 var _air_jump_cooldown: float = 0.0
@@ -156,6 +179,13 @@ var _jump_was_pressed: bool = false
 var _external_time: bool = false
 var _wave_manager: Node
 var _probes: Array[Node3D] = []
+var _boost_flame: MeshInstance3D
+var _boost_core: MeshInstance3D
+var _boost_glow: OmniLight3D
+var _trail_mesh: ImmediateMesh
+var _trail_points: Array[Vector3] = []
+var _trail_ages: PackedFloat32Array = PackedFloat32Array()
+var _trail_strength: PackedFloat32Array = PackedFloat32Array()
 
 
 func _ready() -> void:
@@ -175,6 +205,8 @@ func _ready() -> void:
 	_build_collision_shape()
 	_build_visuals()
 	_build_probes()
+	_build_boost_effects()
+	_build_wake_trail()
 
 
 ## Keeps the jet-ski and its probes on the same clock as the rendered water.
@@ -233,6 +265,14 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_was_in_water = false
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
+	_wake_timer = 0.0
+	_wake_sample_timer = 0.0
+	_boost_visual_time = 0.0
+	_trail_points.clear()
+	_trail_ages.clear()
+	_trail_strength.clear()
+	_rebuild_wake_trail()
+	_set_boost_visuals(false)
 	reset_physics_interpolation()
 
 
@@ -320,6 +360,9 @@ func _physics_process(delta: float) -> void:
 	if not _controls_enabled:
 		linear_velocity = Vector3(0.0, linear_velocity.y, 0.0)
 		angular_velocity = Vector3.ZERO
+
+	_update_boost_effects(delta, boost_active)
+	_update_wake(delta, local_forward, forward_speed, water_contact)
 
 	_was_in_water = in_water
 
@@ -1186,6 +1229,214 @@ func _build_probes() -> void:
 		probe.normal_influence = 0.2
 		add_child(probe)
 		_probes.append(probe)
+
+
+## Twin boost flames plus a light at the jet nozzle. Hidden until the tank is
+## actually firing, then flickered in length and strength every physics frame.
+func _build_boost_effects() -> void:
+	var flame_material: StandardMaterial3D = StandardMaterial3D.new()
+	flame_material.albedo_color = Color(0.35, 0.85, 1.0, 0.72)
+	flame_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flame_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flame_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	flame_material.emission_enabled = true
+	flame_material.emission = Color(0.30, 0.78, 1.0)
+	flame_material.emission_energy_multiplier = 2.6
+
+	_boost_flame = MeshInstance3D.new()
+	_boost_flame.name = "BoostFlame"
+	var flame_mesh: CylinderMesh = CylinderMesh.new()
+	flame_mesh.top_radius = 0.004
+	flame_mesh.bottom_radius = 0.17
+	flame_mesh.height = 0.95
+	flame_mesh.radial_segments = 10
+	flame_mesh.rings = 1
+	_boost_flame.mesh = flame_mesh
+	_boost_flame.material_override = flame_material
+	_boost_flame.position = Vector3(0.0, 0.05, 1.86)
+	_boost_flame.rotation.x = PI * 0.5
+	_boost_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_boost_flame)
+
+	var core_material: StandardMaterial3D = StandardMaterial3D.new()
+	core_material.albedo_color = Color(0.95, 0.99, 1.0, 0.85)
+	core_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	core_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	core_material.emission_enabled = true
+	core_material.emission = Color(0.85, 0.97, 1.0)
+	core_material.emission_energy_multiplier = 3.2
+
+	_boost_core = MeshInstance3D.new()
+	_boost_core.name = "BoostCore"
+	var core_mesh: CylinderMesh = CylinderMesh.new()
+	core_mesh.top_radius = 0.004
+	core_mesh.bottom_radius = 0.075
+	core_mesh.height = 0.58
+	core_mesh.radial_segments = 8
+	core_mesh.rings = 1
+	_boost_core.mesh = core_mesh
+	_boost_core.material_override = core_material
+	_boost_core.position = Vector3(0.0, 0.05, 1.67)
+	_boost_core.rotation.x = PI * 0.5
+	_boost_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_boost_core)
+
+	_boost_glow = OmniLight3D.new()
+	_boost_glow.name = "BoostGlow"
+	_boost_glow.position = Vector3(0.0, 0.18, 1.7)
+	_boost_glow.light_color = Color(0.40, 0.85, 1.0)
+	_boost_glow.light_energy = 0.0
+	_boost_glow.omni_range = 5.5
+	_boost_glow.shadow_enabled = false
+	add_child(_boost_glow)
+
+	_set_boost_visuals(false)
+
+
+func _set_boost_visuals(active: bool) -> void:
+	if _boost_flame != null:
+		_boost_flame.visible = active
+	if _boost_core != null:
+		_boost_core.visible = active
+	if _boost_glow != null:
+		_boost_glow.visible = active
+		_boost_glow.light_energy = 1.7 if active else 0.0
+
+
+func _update_boost_effects(delta: float, active: bool) -> void:
+	_set_boost_visuals(active)
+	if not active:
+		return
+	_boost_visual_time += delta
+	var flicker: float = 0.82 + 0.18 * sin(_boost_visual_time * 47.0)
+	flicker += 0.06 * sin(_boost_visual_time * 91.0)
+	var width: float = 0.92 + 0.14 * sin(_boost_visual_time * 33.0)
+	_boost_flame.scale = Vector3(width, flicker, width)
+	_boost_core.scale = Vector3(1.0, 0.85 + 0.25 * sin(_boost_visual_time * 61.0), 1.0)
+	_boost_glow.light_energy = 1.9 * maxf(flicker, 0.4)
+
+
+## Leaves a short-lived wake crest in the wave field and draws a white foam
+## trail on the water while the hull planes fast enough.
+func _update_wake(
+	delta: float,
+	forward: Vector3,
+	forward_speed: float,
+	water_contact: float
+) -> void:
+	var speed: float = absf(forward_speed)
+	var planing: bool = water_contact > 0.15 and speed >= wake_min_speed
+	_wake_sample_timer = maxf(_wake_sample_timer - delta, 0.0)
+
+	if planing and _wake_sample_timer <= 0.0:
+		_wake_sample_timer = 0.055
+		var origin: Vector3 = global_position - forward * 1.15
+		_trail_points.append(Vector3(origin.x, 0.0, origin.z))
+		_trail_ages.append(0.0)
+		_trail_strength.append(clampf((speed - wake_min_speed) / 10.0, 0.15, 1.0))
+		while _trail_points.size() > 28:
+			_trail_points.remove_at(0)
+			_trail_ages.remove_at(0)
+			_trail_strength.remove_at(0)
+
+	for index: int in range(_trail_ages.size()):
+		_trail_ages[index] += delta
+	while _trail_ages.size() > 0 and _trail_ages[0] > wake_trail_sec:
+		_trail_points.remove_at(0)
+		_trail_ages.remove_at(0)
+		_trail_strength.remove_at(0)
+	_rebuild_wake_trail()
+
+	if not wake_enabled or _wave_manager == null:
+		return
+	if not _wave_manager.has_method("register_dynamic_impulse"):
+		return
+	if not planing or _wake_timer > 0.0:
+		return
+
+	var intensity: float = clampf((speed - wake_min_speed) / 12.0, 0.0, 1.0)
+	_wake_timer = clampf(0.40 - intensity * 0.18, 0.16, 0.40)
+	_wave_manager.call(
+		"register_dynamic_impulse",
+		global_position - forward * 1.1,
+		wake_amplitude * (0.55 + 0.45 * intensity),
+		wake_radius,
+		wake_wavelength,
+		wake_speed,
+		wake_lifetime_sec,
+		Vector2(-forward.x, -forward.z),
+		simulation_time
+	)
+
+
+func _build_wake_trail() -> void:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	_trail_mesh = ImmediateMesh.new()
+	var trail: MeshInstance3D = MeshInstance3D.new()
+	trail.name = "WakeTrail"
+	trail.mesh = _trail_mesh
+	trail.material_override = material
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(trail)
+
+
+## Rebuilds the foam ribbon so it hugs the waves and fades with age.
+func _rebuild_wake_trail() -> void:
+	if _trail_mesh == null:
+		return
+	_trail_mesh.clear_surfaces()
+	if _trail_points.size() < 2:
+		return
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index: int in range(_trail_points.size() - 1):
+		var point_a: Vector3 = _trail_points[index]
+		var point_b: Vector3 = _trail_points[index + 1]
+		var delta_xz: Vector3 = point_b - point_a
+		delta_xz.y = 0.0
+		if delta_xz.length_squared() < 0.0001:
+			continue
+		delta_xz = delta_xz.normalized()
+		var side: Vector3 = Vector3(-delta_xz.z, 0.0, delta_xz.x)
+		var age_a: float = _trail_ages[index]
+		var age_b: float = _trail_ages[index + 1]
+		var width_a: float = wake_trail_width + age_a * 1.5
+		var width_b: float = wake_trail_width + age_b * 1.5
+		var fade_a: float = clampf(1.0 - age_a / maxf(wake_trail_sec, 0.01), 0.0, 1.0)
+		var fade_b: float = clampf(1.0 - age_b / maxf(wake_trail_sec, 0.01), 0.0, 1.0)
+		var alpha_a: float = fade_a * 0.55 * _trail_strength[index]
+		var alpha_b: float = fade_b * 0.55 * _trail_strength[index + 1]
+
+		var left_a: Vector3 = _trail_surface_point(point_a - side * width_a)
+		var right_a: Vector3 = _trail_surface_point(point_a + side * width_a)
+		var left_b: Vector3 = _trail_surface_point(point_b - side * width_b)
+		var right_b: Vector3 = _trail_surface_point(point_b + side * width_b)
+
+		_add_trail_vertex(left_a, alpha_a)
+		_add_trail_vertex(right_a, alpha_a)
+		_add_trail_vertex(right_b, alpha_b)
+		_add_trail_vertex(left_a, alpha_a)
+		_add_trail_vertex(right_b, alpha_b)
+		_add_trail_vertex(left_b, alpha_b)
+	_trail_mesh.surface_end()
+
+
+func _trail_surface_point(point: Vector3) -> Vector3:
+	var water_height: float = _sample_water_height(point, simulation_time)
+	return Vector3(point.x, water_height + 0.06, point.z)
+
+
+func _add_trail_vertex(point: Vector3, alpha: float) -> void:
+	_trail_mesh.surface_set_color(Color(0.88, 0.97, 1.0, alpha))
+	_trail_mesh.surface_add_vertex(point)
 
 
 func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
