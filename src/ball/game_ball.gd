@@ -16,7 +16,7 @@ const PATCH_ORANGE: Color = Color(0.70, 0.24, 0.08)
 const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 
 @export var ball_mass: float = 0.12
-@export var restitution: float = 0.85
+@export var restitution: float = 0.65
 @export var friction: float = 0.35
 @export var air_linear_damping: float = 0.06
 @export var air_angular_damping: float = 0.1
@@ -27,7 +27,13 @@ const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 @export var probe_linear_drag: float = 1.0
 @export var probe_angular_drag: float = 1.5
 @export var probe_normal_influence: float = 0.1
-@export var deep_water_lift: float = 35.0
+## Critically damped for a 0.12 kg ball on a 10 N/m buoyancy spring. The
+## BuoyancyProbe default (420) is sized for a 180 kg hull and would catapult
+## the ball on every wave, so the ball must override it explicitly.
+@export var probe_vertical_damping: float = 0.45
+## Ball only loosely follows the wave's vertical motion.
+@export_range(0.0, 1.0, 0.05) var probe_wave_follow: float = 0.25
+@export var deep_water_lift: float = 2.5
 @export var upright_stiffness: float = 40.0
 @export var upright_damping: float = 12.0
 @export var max_upright_torque: float = 40.0
@@ -289,6 +295,8 @@ func _build_probes() -> void:
 		probe.linear_drag = probe_linear_drag
 		probe.angular_drag = probe_angular_drag
 		probe.normal_influence = probe_normal_influence
+		probe.vertical_damping = probe_vertical_damping
+		probe.wave_follow = probe_wave_follow
 		add_child(probe)
 		_probes.append(probe)
 
