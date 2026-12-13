@@ -8,6 +8,7 @@ extends Node3D
 const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
 const ARENA_SCRIPT: GDScript = preload("res://src/arena/arena.gd")
 const GAME_BALL_SCRIPT: GDScript = preload("res://src/ball/game_ball.gd")
+const BALL_MARKER_SCRIPT: GDScript = preload("res://src/ball/ball_marker.gd")
 const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd")
@@ -23,6 +24,7 @@ var _camera: Camera3D
 var _water: MeshInstance3D
 var _arena: Node3D
 var _ball: RigidBody3D
+var _ball_marker: Node3D
 var _jet_ski: RigidBody3D
 var _opponent_ski: RigidBody3D
 var _match_manager: Node
@@ -36,6 +38,7 @@ func _ready() -> void:
 	_create_water()
 	_create_arena()
 	_create_ball()
+	_create_ball_marker()
 	_create_jet_ski()
 	_create_opponent_jet_ski()
 	_create_camera()
@@ -54,6 +57,8 @@ func _process(delta: float) -> void:
 		_arena.call("set_simulation_time", _simulation_time)
 	if _ball != null:
 		_ball.call("set_simulation_time", _simulation_time)
+	if _ball_marker != null:
+		_ball_marker.call("set_simulation_time", _simulation_time)
 	if _jet_ski != null:
 		_jet_ski.call("set_simulation_time", _simulation_time)
 	if _opponent_ski != null:
@@ -103,6 +108,14 @@ func _create_ball() -> void:
 	_ball.set_script(GAME_BALL_SCRIPT)
 	_ball.position = Vector3(0.0, 2.2, 0.0)
 	add_child(_ball)
+
+
+func _create_ball_marker() -> void:
+	_ball_marker = Node3D.new()
+	_ball_marker.name = "BallMarker"
+	_ball_marker.set_script(BALL_MARKER_SCRIPT)
+	add_child(_ball_marker)
+	_ball_marker.call("setup", _ball)
 
 
 func _create_jet_ski() -> void:
@@ -156,7 +169,7 @@ func _create_hud() -> void:
 	_hud.name = "MatchHUD"
 	_hud.set_script(MATCH_HUD_SCRIPT)
 	add_child(_hud)
-	_hud.call("setup", _match_manager, _jet_ski)
+	_hud.call("setup", _match_manager, _jet_ski, _ball, _camera)
 
 
 func _bind_arena() -> void:

@@ -21,17 +21,27 @@ const GAUGE_SIZE: float = 134.0
 
 var _match: MatchManager
 var _jet_ski: JetSki
+var _ball: Node3D
+var _camera: Camera3D
 var _scoreboard: Scoreboard
 var _gauge: BoostGauge
+var _ball_pointer: BallPointer
 
 
 func _ready() -> void:
 	_build_ui()
 
 
-func setup(match_manager: MatchManager, jet_ski: JetSki) -> void:
+func setup(
+	match_manager: MatchManager,
+	jet_ski: JetSki,
+	ball: Node3D = null,
+	camera: Camera3D = null
+) -> void:
 	_match = match_manager
 	_jet_ski = jet_ski
+	_ball = ball
+	_camera = camera
 	_refresh()
 
 
@@ -45,6 +55,12 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+
+	_ball_pointer = BallPointer.new()
+	_ball_pointer.name = "BallPointer"
+	_ball_pointer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ball_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_ball_pointer)
 
 	_scoreboard = Scoreboard.new()
 	_scoreboard.name = "Scoreboard"
@@ -69,6 +85,7 @@ func _build_ui() -> void:
 	root.add_child(_gauge)
 
 
+
 func _refresh() -> void:
 	if _match == null or _scoreboard == null:
 		return
@@ -85,6 +102,9 @@ func _refresh() -> void:
 		_gauge.set_boost(boost, _get_boost_color(boost))
 	else:
 		_gauge.set_boost(0.0, TEAM_CYAN)
+
+	if _ball_pointer != null:
+		_ball_pointer.update_pointer(_ball, _camera)
 
 
 func _get_phase_text() -> String:
@@ -323,3 +343,100 @@ class BoostGauge extends Control:
 				4.0,
 				true
 			)
+
+
+## Screen-edge arrow that points at the ball while the fixed chase camera is
+## active and the ball has left the visible area. In ball cam the ball is always
+## centred, so the pointer stays hidden.
+class BallPointer extends Control:
+	var _active: bool = false
+	var _anchor: Vector2 = Vector2.ZERO
+	var _heading: float = 0.0
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func update_pointer(ball: Node3D, camera: Camera3D) -> void:
+		if ball == null or camera == null:
+			_disable()
+			return
+		var ball_cam: bool = (
+			camera.has_method("is_ball_cam_active")
+			and bool(camera.call("is_ball_cam_active"))
+		)
+		if ball_cam:
+			_disable()
+			return
+
+		var view_size: Vector2 = size
+		if view_size.x < 10.0 or view_size.y < 10.0:
+			view_size = get_viewport_rect().size
+		if view_size.x < 10.0 or view_size.y < 10.0:
+			_disable()
+			return
+
+		var margin: float = minf(78.0, minf(view_size.x, view_size.y) * 0.17)
+		var ball_position: Vector3 = ball.global_position
+		if camera.is_position_in_frustum(ball_position):
+			var projected: Vector2 = camera.unproject_position(ball_position)
+			var inside: bool = (
+				projected.x > margin
+				and projected.x < view_size.x - margin
+				and projected.y > margin
+				and projected.y < view_size.y - margin
+			)
+			if inside:
+				_disable()
+				return
+
+		# Direction in camera space, so an off-screen ball behind the camera still
+		# produces an arrow on the correct side of the screen.
+		var local: Vector3 = camera.global_transform.affine_inverse() * ball_position
+		var direction: Vector2 = Vector2(local.x, -local.y)
+		if local.z > 0.0:
+			direction = -direction
+		if direction.length_squared() < 0.0001:
+			direction = Vector2(0.0, -1.0)
+		direction = direction.normalized()
+
+		var half: Vector2 = view_size * 0.5 - Vector2(margin, margin)
+		var travel: float = 100000.0
+		if absf(direction.x) > 0.0001:
+			travel = minf(travel, half.x / absf(direction.x))
+		if absf(direction.y) > 0.0001:
+			travel = minf(travel, half.y / absf(direction.y))
+
+		_anchor = view_size * 0.5 + direction * maxf(travel, 0.0)
+		# Never park the arrow behind the scoreboard at the top of the screen.
+		if _anchor.y < 142.0 and absf(_anchor.x - view_size.x * 0.5) < 300.0:
+			_anchor.y = 142.0
+		_heading = direction.angle()
+		_active = true
+		queue_redraw()
+
+	func _disable() -> void:
+		if not _active:
+			return
+		_active = false
+		queue_redraw()
+
+	func _draw() -> void:
+		if not _active:
+			return
+		draw_set_transform(_anchor, _heading, Vector2.ONE)
+		draw_circle(Vector2.ZERO, 22.0, Color(0.02, 0.05, 0.10, 0.30))
+		var arrow: PackedVector2Array = PackedVector2Array([
+			Vector2(24.0, 0.0),
+			Vector2(-13.0, -15.0),
+			Vector2(-6.0, 0.0),
+			Vector2(-13.0, 15.0),
+		])
+		draw_colored_polygon(arrow, Color(0.88, 0.98, 1.0, 0.96))
+		var outline: PackedVector2Array = PackedVector2Array([
+			Vector2(24.0, 0.0),
+			Vector2(-13.0, -15.0),
+			Vector2(-6.0, 0.0),
+			Vector2(-13.0, 15.0),
+			Vector2(24.0, 0.0),
+		])
+		draw_polyline(outline, Color(0.02, 0.05, 0.10, 0.95), 3.0, true)
