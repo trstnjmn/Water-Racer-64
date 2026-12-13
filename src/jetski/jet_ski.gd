@@ -26,12 +26,14 @@ const HULL_SIZE: Vector3 = Vector3(0.95, 0.5, 2.5)
 ## Visual hull sections from bow (negative z) to stern: x = z position,
 ## y = half width, z = deck height, w = keel height.
 const HULL_SECTIONS: Array[Vector4] = [
-	Vector4(-1.30, 0.06, 0.05, -0.05),
-	Vector4(-1.04, 0.26, 0.15, -0.21),
-	Vector4(-0.56, 0.40, 0.22, -0.30),
-	Vector4(0.04, 0.47, 0.26, -0.33),
-	Vector4(0.66, 0.46, 0.24, -0.29),
-	Vector4(1.20, 0.41, 0.18, -0.16),
+	Vector4(-1.32, 0.09, 0.08, -0.04),
+	Vector4(-1.16, 0.30, 0.18, -0.17),
+	Vector4(-0.88, 0.44, 0.26, -0.27),
+	Vector4(-0.44, 0.51, 0.30, -0.31),
+	Vector4(0.10, 0.52, 0.31, -0.32),
+	Vector4(0.62, 0.50, 0.29, -0.29),
+	Vector4(1.08, 0.44, 0.25, -0.22),
+	Vector4(1.34, 0.36, 0.19, -0.15),
 ]
 const HULL_HALF_HEIGHT: float = 0.25
 const AIR_ROLL_LEFT_ACTION: StringName = &"air_roll_left"
@@ -839,237 +841,273 @@ func _build_visuals() -> void:
 	_build_rider()
 
 
-## Lofts a faceted personal-watercraft hull through [constant HULL_SECTIONS]:
-## pointed bow, flared sides, V keel and a squared transom. Vertex colours give
-## the two-tone arcade paint job (deck white, team-coloured flanks, dark bottom).
+## Chunky toy-like PWC body: a smooth lofter over rounded superellipse sections.
+## The paint job follows the JetSki League look - white deck, team-coloured
+## flanks with a white pin stripe, darker keel.
 func _build_hull() -> void:
-	var deck_color: Color = Color(0.94, 0.97, 1.0)
-	var side_color: Color = hull_color
-	var lower_color: Color = hull_color.darkened(0.34)
-	var bottom_color: Color = Color(0.04, 0.07, 0.11)
-	var band_colors: Array[Color] = [
-		side_color, lower_color, bottom_color, lower_color, side_color, deck_color,
-	]
-
-	var profiles: Array[PackedVector2Array] = []
+	const RING_SEGMENTS: int = 12
+	var section_count: int = HULL_SECTIONS.size()
+	var sections: Array[PackedVector3Array] = []
+	var mids: PackedFloat32Array = PackedFloat32Array()
 	for section: Vector4 in HULL_SECTIONS:
-		profiles.append(_hull_profile(section))
+		sections.append(_hull_ring(section, RING_SEGMENTS))
+		mids.append((section.z + section.w) * 0.5)
+
+	var normals: PackedVector3Array = PackedVector3Array()
+	normals.resize(section_count * RING_SEGMENTS)
+	normals.fill(Vector3.ZERO)
+
+	for s_index: int in range(section_count - 1):
+		for edge: int in range(RING_SEGMENTS):
+			var next_edge: int = (edge + 1) % RING_SEGMENTS
+			var a: Vector3 = sections[s_index][edge]
+			var b: Vector3 = sections[s_index][next_edge]
+			var c: Vector3 = sections[s_index + 1][next_edge]
+			var d: Vector3 = sections[s_index + 1][edge]
+			var center: Vector3 = (a + b + c + d) * 0.25
+			var quad_normal: Vector3 = (b - a).cross(d - a)
+			if quad_normal.dot(center - Vector3(0.0, mids[s_index], center.z)) < 0.0:
+				quad_normal = -quad_normal
+			normals[s_index * RING_SEGMENTS + edge] += quad_normal
+			normals[s_index * RING_SEGMENTS + next_edge] += quad_normal
+			normals[(s_index + 1) * RING_SEGMENTS + next_edge] += quad_normal
+			normals[(s_index + 1) * RING_SEGMENTS + edge] += quad_normal
+
+	for index: int in range(normals.size()):
+		var normal: Vector3 = normals[index]
+		normals[index] = normal.normalized() if normal.length_squared() > 0.000001 else Vector3.UP
 
 	var surface: SurfaceTool = SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index: int in range(profiles.size() - 1):
-		var front: PackedVector2Array = profiles[index]
-		var back: PackedVector2Array = profiles[index + 1]
-		var z_front: float = HULL_SECTIONS[index].x
-		var z_back: float = HULL_SECTIONS[index + 1].x
-		var mid_y: float = (HULL_SECTIONS[index].z + HULL_SECTIONS[index].w) * 0.45
-		for edge: int in range(6):
-			var next_edge: int = (edge + 1) % 6
-			var a: Vector3 = Vector3(front[edge].x, front[edge].y, z_front)
-			var b: Vector3 = Vector3(front[next_edge].x, front[next_edge].y, z_front)
-			var c: Vector3 = Vector3(back[next_edge].x, back[next_edge].y, z_back)
-			var d: Vector3 = Vector3(back[edge].x, back[edge].y, z_back)
-			var center: Vector3 = (a + b + c + d) * 0.25
-			var outward: Vector3 = center - Vector3(0.0, mid_y, center.z)
-			_add_hull_triangle(surface, a, b, c, outward, band_colors[edge])
-			_add_hull_triangle(surface, a, c, d, outward, band_colors[edge])
+	for s_index: int in range(section_count - 1):
+		for edge: int in range(RING_SEGMENTS):
+			var next_edge: int = (edge + 1) % RING_SEGMENTS
+			var a: Vector3 = sections[s_index][edge]
+			var b: Vector3 = sections[s_index][next_edge]
+			var c: Vector3 = sections[s_index + 1][next_edge]
+			var d: Vector3 = sections[s_index + 1][edge]
+			var color: Color = _hull_band_color(
+				(a.y + b.y + c.y + d.y) * 0.25,
+				HULL_SECTIONS[s_index],
+				HULL_SECTIONS[s_index + 1]
+			)
+			var n_a: Vector3 = normals[s_index * RING_SEGMENTS + edge]
+			var n_b: Vector3 = normals[s_index * RING_SEGMENTS + next_edge]
+			var n_c: Vector3 = normals[(s_index + 1) * RING_SEGMENTS + next_edge]
+			var n_d: Vector3 = normals[(s_index + 1) * RING_SEGMENTS + edge]
+			_add_smooth_triangle(surface, a, b, c, n_a, n_b, n_c, color)
+			_add_smooth_triangle(surface, a, c, d, n_a, n_c, n_d, color)
 
-	var stern: PackedVector2Array = profiles[profiles.size() - 1]
-	_add_hull_cap(
+	var last: int = section_count - 1
+	_add_hull_fan(
 		surface,
-		stern,
-		HULL_SECTIONS[HULL_SECTIONS.size() - 1].x,
+		sections[last],
 		Vector3.BACK,
-		bottom_color
+		hull_color.darkened(0.35)
 	)
-	_add_hull_cap(surface, profiles[0], HULL_SECTIONS[0].x, Vector3.FORWARD, side_color)
+	_add_hull_fan(surface, sections[0], Vector3.FORWARD, hull_color)
 
 	var hull: MeshInstance3D = MeshInstance3D.new()
 	hull.name = "Hull"
 	hull.mesh = surface.commit()
 	var material: StandardMaterial3D = StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.30
-	material.metallic = 0.25
+	material.roughness = 0.28
+	material.metallic = 0.20
 	hull.material_override = material
 	add_child(hull)
 
 
-func _hull_profile(section: Vector4) -> PackedVector2Array:
+## One rounded cross-section: a superellipse (exponent < 1) gives the toy-like
+## boxy-but-round hull instead of a sharp low-poly prism.
+func _hull_ring(section: Vector4, segments: int) -> PackedVector3Array:
 	var half_width: float = section.y
 	var top: float = section.z
 	var bottom: float = section.w
-	var mid: float = top * 0.30 + bottom * 0.70
-	return PackedVector2Array([
-		Vector2(-half_width * 0.86, top),
-		Vector2(-half_width, mid),
-		Vector2(-half_width * 0.52, bottom),
-		Vector2(half_width * 0.52, bottom),
-		Vector2(half_width, mid),
-		Vector2(half_width * 0.86, top),
-	])
+	var mid: float = (top + bottom) * 0.5
+	var half_height: float = (top - bottom) * 0.5
+	var ring: PackedVector3Array = PackedVector3Array()
+	ring.resize(segments)
+	for index: int in range(segments):
+		var angle: float = TAU * float(index) / float(segments)
+		var cos_a: float = cos(angle)
+		var sin_a: float = sin(angle)
+		var x: float = half_width * signf(cos_a) * pow(absf(cos_a), 0.72)
+		var y: float = mid + half_height * signf(sin_a) * pow(absf(sin_a), 0.72)
+		ring[index] = Vector3(x, y, section.x)
+	return ring
 
 
-func _add_hull_triangle(
+func _hull_band_color(y: float, front: Vector4, back: Vector4) -> Color:
+	var bottom: float = (front.w + back.w) * 0.5
+	var top: float = (front.z + back.z) * 0.5
+	var t: float = clampf((y - bottom) / maxf(top - bottom, 0.001), 0.0, 1.0)
+	if t > 0.74:
+		return Color(0.88, 0.91, 0.96)
+	if t > 0.60:
+		return hull_color
+	if t > 0.52:
+		return Color(0.94, 0.96, 0.99)
+	if t > 0.14:
+		return hull_color
+	return hull_color.darkened(0.42)
+
+
+func _add_smooth_triangle(
 	surface: SurfaceTool,
 	a: Vector3,
 	b: Vector3,
 	c: Vector3,
-	outward: Vector3,
+	n_a: Vector3,
+	n_b: Vector3,
+	n_c: Vector3,
 	color: Color
 ) -> void:
-	var normal: Vector3 = (c - a).cross(b - a)
-	if normal.dot(outward) < 0.0:
-		var swap: Vector3 = b
+	if (c - a).cross(b - a).dot(n_a + n_b + n_c) < 0.0:
+		var swap_point: Vector3 = b
 		b = c
-		c = swap
-		normal = -normal
-	normal = normal.normalized()
-	for point: Vector3 in [a, b, c]:
-		surface.set_color(color)
-		surface.set_normal(normal)
-		surface.add_vertex(point)
+		c = swap_point
+		var swap_normal: Vector3 = n_b
+		n_b = n_c
+		n_c = swap_normal
+	surface.set_color(color)
+	surface.set_normal(n_a)
+	surface.add_vertex(a)
+	surface.set_color(color)
+	surface.set_normal(n_b)
+	surface.add_vertex(b)
+	surface.set_color(color)
+	surface.set_normal(n_c)
+	surface.add_vertex(c)
 
 
-func _add_hull_cap(
+func _add_hull_fan(
 	surface: SurfaceTool,
-	profile: PackedVector2Array,
-	z: float,
+	ring: PackedVector3Array,
 	outward: Vector3,
 	color: Color
 ) -> void:
 	var center: Vector3 = Vector3.ZERO
-	for point: Vector2 in profile:
-		center += Vector3(point.x, point.y, z)
-	center /= float(profile.size())
-	for index: int in range(profile.size()):
-		var next_index: int = (index + 1) % profile.size()
-		_add_hull_triangle(
-			surface,
-			center,
-			Vector3(profile[index].x, profile[index].y, z),
-			Vector3(profile[next_index].x, profile[next_index].y, z),
-			outward,
-			color
-		)
+	for point: Vector3 in ring:
+		center += point
+	center /= float(ring.size())
+	for index: int in range(ring.size()):
+		var next_index: int = (index + 1) % ring.size()
+		var a: Vector3 = ring[index]
+		var b: Vector3 = ring[next_index]
+		var normal: Vector3 = outward
+		if (b - center).cross(a - center).dot(outward) < 0.0:
+			var swap: Vector3 = a
+			a = b
+			b = swap
+		for point: Vector3 in [center, a, b]:
+			surface.set_color(color)
+			surface.set_normal(normal)
+			surface.add_vertex(point)
 
 
-## Seat, console, bars, windscreen and jet nozzle on top of the lofted hull.
+## Rounded cockpit: white cowl, black saddle, yellow accent, chunky bars.
 func _build_deck_details() -> void:
-	var dark: StandardMaterial3D = _make_material(Color(0.07, 0.09, 0.13), 0.55)
-	var trim: StandardMaterial3D = _make_material(Color(0.94, 0.97, 1.0), 0.40)
-	var accent: StandardMaterial3D = _make_material(hull_color.lerp(Color.WHITE, 0.25), 0.35)
+	var deck: StandardMaterial3D = _make_material(Color(0.86, 0.89, 0.94), 0.35)
+	var dark: StandardMaterial3D = _make_material(Color(0.06, 0.07, 0.10), 0.55)
+	var accent: StandardMaterial3D = _make_material(Color(1.0, 0.83, 0.05), 0.35)
+	var metal: StandardMaterial3D = _make_material(Color(0.52, 0.57, 0.64), 0.30)
 
-	_add_part("Console", Vector3(0.42, 0.16, 0.55), Vector3(0.0, 0.30, -0.18), trim, -0.10)
-	_add_part("Seat", Vector3(0.44, 0.20, 0.92), Vector3(0.0, 0.36, 0.50), dark)
-	_add_part("SeatBack", Vector3(0.40, 0.18, 0.16), Vector3(0.0, 0.44, 0.94), dark)
-	_add_part("RearDeck", Vector3(0.62, 0.06, 0.34), Vector3(0.0, 0.21, 1.10), trim)
-	_add_part("SteeringColumn", Vector3(0.09, 0.36, 0.12), Vector3(0.0, 0.46, -0.50), dark)
-	_add_part("Handlebar", Vector3(0.66, 0.06, 0.06), Vector3(0.0, 0.62, -0.52), dark)
+	_add_sphere("Cowl", Vector3(0.0, 0.28, -0.42), 1.0, deck, 12, 8, Vector3(0.40, 0.15, 0.56))
+	_add_sphere("Seat", Vector3(0.0, 0.34, 0.48), 1.0, dark, 12, 8, Vector3(0.33, 0.15, 0.62))
+	_add_sphere("SeatBack", Vector3(0.0, 0.35, 0.98), 1.0, dark, 10, 6, Vector3(0.27, 0.18, 0.16))
+	_add_sphere("Accent", Vector3(0.0, 0.31, -0.04), 1.0, accent, 8, 5, Vector3(0.16, 0.05, 0.16))
+	_add_sphere("RearStep", Vector3(0.0, 0.22, 1.18), 1.0, deck, 8, 5, Vector3(0.28, 0.05, 0.20))
+	_add_limb("Column", Vector3(0.0, 0.24, -0.60), Vector3(0.0, 0.55, -0.62), 0.075, 0.055, metal)
+	_add_limb("Handlebar", Vector3(-0.34, 0.57, -0.63), Vector3(0.34, 0.57, -0.63), 0.035, 0.035, dark)
 	for side: int in [-1, 1]:
-		_add_part(
+		_add_sphere(
 			"Grip",
-			Vector3(0.13, 0.075, 0.075),
-			Vector3(float(side) * 0.30, 0.62, -0.52),
-			accent
+			Vector3(float(side) * 0.32, 0.57, -0.63),
+			0.058,
+			dark,
+			7,
+			5
 		)
-		_add_part(
-			"Mirror",
-			Vector3(0.10, 0.06, 0.05),
-			Vector3(float(side) * 0.34, 0.66, -0.62),
-			dark
-		)
-
-	var screen_material: StandardMaterial3D = StandardMaterial3D.new()
-	screen_material.albedo_color = Color(0.55, 0.86, 1.0, 0.42)
-	screen_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	screen_material.roughness = 0.05
-	screen_material.metallic = 0.20
-	screen_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var screen: MeshInstance3D = MeshInstance3D.new()
-	screen.name = "Windscreen"
-	var screen_mesh: BoxMesh = BoxMesh.new()
-	screen_mesh.size = Vector3(0.46, 0.30, 0.03)
-	screen.mesh = screen_mesh
-	screen.material_override = screen_material
-	screen.position = Vector3(0.0, 0.50, -0.68)
-	screen.rotation.x = 0.34
-	add_child(screen)
 
 	var nozzle: MeshInstance3D = MeshInstance3D.new()
 	nozzle.name = "JetNozzle"
 	var nozzle_mesh: CylinderMesh = CylinderMesh.new()
-	nozzle_mesh.top_radius = 0.09
-	nozzle_mesh.bottom_radius = 0.11
+	nozzle_mesh.top_radius = 0.08
+	nozzle_mesh.bottom_radius = 0.10
 	nozzle_mesh.height = 0.22
-	nozzle_mesh.radial_segments = 8
+	nozzle_mesh.radial_segments = 10
 	nozzle.mesh = nozzle_mesh
-	nozzle.material_override = dark
-	nozzle.position = Vector3(0.0, 0.05, 1.24)
+	nozzle.material_override = metal
+	nozzle.position = Vector3(0.0, 0.04, 1.36)
 	nozzle.rotation.x = PI * 0.5
 	add_child(nozzle)
 
 
-## Seated low-poly rider leaning into the bars, with a team-coloured life vest
-## and helmet so the two hulls read as distinct players from any angle.
+## Big-headed cartoon rider: red helmet with a brown visor and googly eyes,
+## white jersey with team-coloured sleeves, black gloves and shorts, yellow zip.
 func _build_rider() -> void:
-	var wetsuit: StandardMaterial3D = _make_material(Color(0.07, 0.10, 0.16), 0.6)
-	var vest: StandardMaterial3D = _make_material(hull_color.lerp(Color.WHITE, 0.28), 0.45)
-	var helmet: StandardMaterial3D = _make_material(hull_color.darkened(0.12), 0.25)
-	var visor: StandardMaterial3D = _make_material(Color(0.04, 0.06, 0.10), 0.15)
+	var jersey: StandardMaterial3D = _make_material(Color(0.95, 0.96, 0.99), 0.55)
+	var shorts: StandardMaterial3D = _make_material(Color(0.09, 0.10, 0.13), 0.60)
+	var team: StandardMaterial3D = _make_material(hull_color, 0.40)
+	var team_dark: StandardMaterial3D = _make_material(hull_color.darkened(0.22), 0.45)
+	var skin: StandardMaterial3D = _make_material(Color(0.94, 0.73, 0.57), 0.60)
+	var glove: StandardMaterial3D = _make_material(Color(0.06, 0.07, 0.09), 0.50)
+	var visor: StandardMaterial3D = _make_material(Color(0.27, 0.16, 0.10), 0.35)
+	var eye: StandardMaterial3D = _make_material(Color(0.04, 0.04, 0.05), 0.40)
+	var accent: StandardMaterial3D = _make_material(Color(1.0, 0.83, 0.05), 0.35)
 
-	var hips: Vector3 = Vector3(0.0, 0.46, 0.52)
-	var shoulders: Vector3 = Vector3(0.0, 0.92, 0.06)
-	_add_limb("RiderTorso", hips, shoulders, 0.20, 0.16, wetsuit)
-	_add_limb(
-		"RiderVest",
-		hips + Vector3(0.0, 0.10, -0.02),
-		shoulders - Vector3(0.0, 0.06, 0.0),
-		0.235,
-		0.215,
-		vest
-	)
+	var hips: Vector3 = Vector3(0.0, 0.48, 0.42)
+	var shoulders: Vector3 = Vector3(0.0, 0.92, 0.14)
+	_add_limb("RiderTorso", hips, shoulders, 0.215, 0.18, jersey)
+	_add_sphere("RiderHips", hips, 1.0, shorts, 10, 6, Vector3(0.24, 0.16, 0.24))
+	_add_sphere("RiderZip", Vector3(0.0, 0.72, 0.015), 1.0, accent, 6, 4, Vector3(0.045, 0.10, 0.03))
 
-	var head: Vector3 = Vector3(0.0, 1.07, -0.02)
-	_add_sphere("RiderHelmet", head, 0.18, helmet, 9, 5)
+	var head: Vector3 = Vector3(0.0, 1.13, 0.09)
+	_add_sphere("RiderHelmet", head, 0.235, team, 14, 9)
 	_add_sphere(
-		"RiderVisor",
-		head + Vector3(0.0, -0.01, -0.13),
-		0.10,
-		visor,
-		6,
-		4,
-		Vector3(1.2, 0.8, 0.7)
+		"RiderHelmetRidge",
+		head + Vector3(0.0, 0.15, 0.03),
+		1.0,
+		team_dark,
+		9,
+		5,
+		Vector3(0.17, 0.06, 0.21)
 	)
+	_add_sphere(
+		"RiderFace",
+		head + Vector3(0.0, -0.02, -0.185),
+		1.0,
+		visor,
+		9,
+		6,
+		Vector3(0.175, 0.125, 0.10)
+	)
+	for side: int in [-1, 1]:
+		_add_sphere(
+			"RiderEye",
+			head + Vector3(float(side) * 0.075, -0.005, -0.285),
+			1.0,
+			eye,
+			6,
+			4,
+			Vector3(0.032, 0.047, 0.024)
+		)
 
 	for side: int in [-1, 1]:
-		var shoulder: Vector3 = shoulders + Vector3(float(side) * 0.17, 0.0, 0.0)
-		var grip: Vector3 = Vector3(float(side) * 0.30, 0.63, -0.52)
-		_add_limb("RiderArm", shoulder, grip, 0.075, 0.055, wetsuit)
-		var hip: Vector3 = hips + Vector3(float(side) * 0.14, 0.0, 0.0)
-		var knee: Vector3 = Vector3(float(side) * 0.22, 0.38, 0.12)
-		var foot: Vector3 = Vector3(float(side) * 0.21, 0.27, -0.16)
-		_add_limb("RiderThigh", hip, knee, 0.105, 0.085, wetsuit)
-		_add_limb("RiderShin", knee, foot, 0.085, 0.07, wetsuit)
+		var shoulder: Vector3 = shoulders + Vector3(float(side) * 0.18, 0.02, 0.0)
+		var elbow: Vector3 = Vector3(float(side) * 0.30, 0.76, -0.16)
+		var hand: Vector3 = Vector3(float(side) * 0.32, 0.60, -0.55)
+		_add_sphere("RiderShoulder", shoulder, 0.115, team, 8, 6)
+		_add_limb("RiderUpperArm", shoulder, elbow, 0.085, 0.07, team)
+		_add_limb("RiderForearm", elbow, hand, 0.07, 0.058, skin)
+		_add_sphere("RiderGlove", hand, 0.078, glove, 7, 5)
 
-
-func _add_part(
-	part_name: String,
-	size: Vector3,
-	position: Vector3,
-	material: StandardMaterial3D,
-	pitch: float = 0.0
-) -> MeshInstance3D:
-	var visual: MeshInstance3D = MeshInstance3D.new()
-	visual.name = part_name
-	var mesh: BoxMesh = BoxMesh.new()
-	mesh.size = size
-	visual.mesh = mesh
-	visual.material_override = material
-	visual.position = position
-	visual.rotation.x = pitch
-	add_child(visual)
-	return visual
+		var hip: Vector3 = hips + Vector3(float(side) * 0.13, -0.02, 0.0)
+		var knee: Vector3 = Vector3(float(side) * 0.23, 0.38, 0.10)
+		var foot: Vector3 = Vector3(float(side) * 0.22, 0.26, -0.14)
+		_add_limb("RiderThigh", hip, knee, 0.11, 0.09, shorts)
+		_add_limb("RiderShin", knee, foot, 0.09, 0.075, shorts)
 
 
 func _add_limb(
@@ -1095,7 +1133,7 @@ func _add_limb(
 	mesh.top_radius = radius_top
 	mesh.bottom_radius = radius_bottom
 	mesh.height = length
-	mesh.radial_segments = 7
+	mesh.radial_segments = 10
 	mesh.rings = 1
 	visual.mesh = mesh
 	visual.material_override = material
