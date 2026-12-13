@@ -8,9 +8,58 @@ uniform vec4 wave_direction_amplitude[4];
 uniform vec4 wave_shape[4];
 uniform float simulation_time = 0.0;
 
+// Live wake impulses mirrored from WaveManager by water_mesh.gd.
+// xy = origin xz, z = amplitude, w = reach.
+uniform vec4 wake_origin_amplitude[32];
+// x = wavelength, y = expansion speed, z = lifetime, w = start time.
+uniform vec4 wake_shape[32];
+// xy = direction bias of the ring.
+uniform vec4 wake_direction[32];
+uniform int wake_count = 0;
+
 const float GRAVITY = 9.81;
 
 varying float v_wave_height;
+varying float v_wake_height;
+
+float wake_height_at(vec2 world_xz) {
+	float total = 0.0;
+	for (int i = 0; i < 32; i++) {
+		if (i >= wake_count) {
+			break;
+		}
+		vec4 origin_amplitude = wake_origin_amplitude[i];
+		vec4 shape = wake_shape[i];
+		float age = simulation_time - shape.w;
+		if (age < 0.0 || age > shape.z) {
+			continue;
+		}
+		vec2 delta = world_xz - origin_amplitude.xy;
+		float distance = length(delta);
+		if (distance > origin_amplitude.w) {
+			continue;
+		}
+		float wave_number = TAU / max(shape.x, 0.5);
+		float ring_radius = shape.y * age;
+		float ring_width = max(shape.x * 0.55, 1.0);
+		float ring_offset = (distance - ring_radius) / ring_width;
+		float envelope = exp(-ring_offset * ring_offset);
+		float decay = 1.0 - age / shape.z;
+		float edge_falloff = 1.0 - smoothstep(origin_amplitude.w * 0.6, origin_amplitude.w, distance);
+		float gain = envelope * decay * edge_falloff;
+		if (gain <= 0.0001) {
+			continue;
+		}
+		vec2 direction = wake_direction[i].xy;
+		if (dot(direction, direction) > 0.0 && distance > 0.0001) {
+			float alignment = clamp(dot(delta / distance, normalize(direction)), 0.0, 1.0);
+			gain *= 0.5 + 0.5 * alignment;
+		}
+		float phase = wave_number * (ring_radius - distance);
+		total += origin_amplitude.z * gain * sin(phase);
+	}
+	return total;
+}
 
 void vertex() {
 	vec3 displacement = vec3(0.0);
@@ -48,9 +97,12 @@ void vertex() {
 		tangent_z.y += amplitude * direction.y * wave_number * cos_phase;
 	}
 
+	float wake = wake_height_at(VERTEX.xz);
+	displacement.y += wake;
 	VERTEX += displacement;
 	NORMAL = normalize(cross(tangent_z, tangent_x));
 	v_wave_height = displacement.y;
+	v_wake_height = wake;
 }
 
 void fragment() {
@@ -64,6 +116,11 @@ void fragment() {
 
 	ALBEDO = mix(water_color, vec3(0.30, 0.55, 0.72), fresnel * 0.35);
 	ALBEDO += vec3(0.06, 0.14, 0.16) * smoothstep(0.35, 0.85, v_wave_height);
+
+	// Whitewater on wake crests: hull wakes, ball impacts and splashdowns.
+	float foam = smoothstep(0.04, 0.30, v_wake_height);
+	ALBEDO = mix(ALBEDO, vec3(0.86, 0.96, 1.0), foam * 0.85);
+
 	ROUGHNESS = mix(0.16, 0.05, fresnel);
 	METALLIC = 0.0;
 	SPECULAR = 0.5;

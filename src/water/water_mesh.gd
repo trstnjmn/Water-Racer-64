@@ -10,14 +10,16 @@ extends MeshInstance3D
 const WATER_SHADER: Shader = preload("res://src/water/gerstner_water.gdshader")
 
 @export var water_size: Vector2 = Vector2(160.0, 120.0)
-@export var mesh_segments: Vector2i = Vector2i(106, 80)
+@export var mesh_segments: Vector2i = Vector2i(240, 195)
 @export var animate: bool = true
 
 var _material: ShaderMaterial
+var _wave_manager: Node
 var _time_sec: float = 0.0
 
 
 func _ready() -> void:
+	_wave_manager = get_node_or_null("/root/WaveManager")
 	_build_mesh()
 	_build_material()
 	_apply_time()
@@ -110,3 +112,24 @@ func _apply_time() -> void:
 	if _material == null:
 		return
 	_material.set_shader_parameter("simulation_time", _time_sec)
+	_apply_wakes()
+
+
+## Mirrors the live wake impulses from the shared WaveManager into the shader so
+## the rendered surface deforms exactly where the physics samples lift it.
+func _apply_wakes() -> void:
+	if _material == null or _wave_manager == null:
+		return
+	if not _wave_manager.has_method("get_wake_count"):
+		return
+	var count_variant: Variant = _wave_manager.call("get_wake_count")
+	var count: int = int(count_variant)
+	_material.set_shader_parameter("wake_count", count)
+	if count <= 0:
+		return
+	var origins: Array = _wave_manager.call("get_wake_origins_amplitudes") as Array
+	var shapes: Array = _wave_manager.call("get_wake_shapes") as Array
+	var directions: Array = _wave_manager.call("get_wake_directions") as Array
+	_material.set_shader_parameter("wake_origin_amplitude", origins)
+	_material.set_shader_parameter("wake_shape", shapes)
+	_material.set_shader_parameter("wake_direction", directions)

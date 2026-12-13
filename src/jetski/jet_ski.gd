@@ -61,8 +61,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## steering to avoid a sudden flip around zero.
 @export var reverse_steer_speed_threshold: float = 0.5
 @export var max_roll_angle: float = 0.4
-@export var roll_stiffness: float = 480.0
-@export var roll_damping: float = 120.0
+@export var roll_stiffness: float = 575.0
+@export var roll_damping: float = 145.0
 @export var max_roll_torque: float = 900.0
 @export var powerslide_grip_scale: float = 0.35
 @export var powerslide_yaw_boost: float = 1.35
@@ -76,21 +76,41 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
+@export_group("Bow Wave")
+## Whether the bow pushes its own wave rings ahead of the hull.
+@export var bow_wave_enabled: bool = true
+## Speed at which the bow starts cutting a wave.
+@export var bow_wave_min_speed: float = 5.0
+## Strength of one bow ring.
+@export var bow_wave_amplitude: float = 0.095
+## Reach of the bow ring.
+@export var bow_wave_radius: float = 6.5
+## Distance between bow crests.
+@export var bow_wave_wavelength: float = 5.0
+## Expansion speed of the bow ring.
+@export var bow_wave_speed: float = 5.0
+## Lifetime of one bow ring.
+@export var bow_wave_lifetime_sec: float = 0.7
+## Interval between bow rings before speed scaling.
+@export var bow_wave_interval_sec: float = 0.24
+## How far ahead of the centre the bow impulse sits.
+@export var bow_offset: float = 1.25
+
 @export_group("Wake")
 ## Whether the moving hull pushes real wake rings into the wave field.
 @export var wake_enabled: bool = true
 ## Speed at which the hull starts leaving a wake.
-@export var wake_min_speed: float = 4.0
-## Base crest height of one wake ring.
-@export var wake_amplitude: float = 0.18
+@export var wake_min_speed: float = 2.5
+## Strength of one wake ring; overlapping rings build the trail.
+@export var wake_amplitude: float = 0.07
 ## Reach of a wake ring in metres.
-@export var wake_radius: float = 8.5
+@export var wake_radius: float = 8.0
 ## Distance between wake crests.
-@export var wake_wavelength: float = 3.6
+@export var wake_wavelength: float = 8.0
 ## Expansion speed of the wake ring.
-@export var wake_speed: float = 3.4
+@export var wake_speed: float = 3.6
 ## Lifetime of one wake ring.
-@export var wake_lifetime_sec: float = 1.6
+@export var wake_lifetime_sec: float = 0.85
 
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
@@ -128,14 +148,14 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var landing_rebound_factor: float = 0.35
 @export var landing_rebound_delay: float = 0.18
 @export var landing_vertical_damping: float = 400.0
-@export var landing_spin_damp: float = 0.75
+@export var landing_spin_damp: float = 0.65
 
 @export_group("Self-Righting")
-@export var self_right_threshold: float = 0.35
-@export var self_right_delay: float = 0.18
-@export var self_right_stiffness: float = 340.0
-@export var self_right_damping: float = 160.0
-@export var self_right_max_torque: float = 700.0
+@export var self_right_threshold: float = 0.40
+@export var self_right_delay: float = 0.15
+@export var self_right_stiffness: float = 460.0
+@export var self_right_damping: float = 190.0
+@export var self_right_max_torque: float = 820.0
 @export var self_right_min_water_contact: float = 0.08
 @export var capsized_up_threshold: float = -0.2
 @export var self_right_kick_impulse: float = 40.0
@@ -144,15 +164,13 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## [method set_simulation_time]; otherwise the ski advances its own clock.
 var simulation_time: float = 0.0
 
-## Shared wake bridge; when set, the hull pushes real rings into the wave field.
-var wake_field: Node
-
 ## Commands consumed by [method _physics_process]. The player path fills this
 ## from the input map; AI controllers write into it directly.
 var controls: JetSkiControls = JetSkiControls.new()
 
 var _boost_charge: float = 0.0
 var _wake_timer: float = 0.0
+var _bow_wave_timer: float = 0.0
 var _boost_visual_time: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
@@ -180,14 +198,15 @@ var _probes: Array[Node3D] = []
 var _boost_flame: MeshInstance3D
 var _boost_core: MeshInstance3D
 var _boost_glow: OmniLight3D
+var _spray: CPUParticles3D
 
 
 func _ready() -> void:
 	mass = hull_mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0.0, -0.3, 0.0)
+	center_of_mass = Vector3(0.0, -0.40, 0.0)
 	linear_damp = 0.05
-	angular_damp = 0.1
+	angular_damp = 0.14
 	can_sleep = false
 	continuous_cd = true
 	collision_layer = 1
@@ -200,6 +219,7 @@ func _ready() -> void:
 	_build_visuals()
 	_build_probes()
 	_build_boost_effects()
+	_build_water_jet()
 
 
 ## Keeps the jet-ski and its probes on the same clock as the rendered water.
@@ -207,11 +227,6 @@ func set_simulation_time(time_sec: float) -> void:
 	simulation_time = time_sec
 	_external_time = true
 	_sync_probe_time()
-
-
-## Wires the hull to the shared wake field.
-func set_wake_field(field: Node) -> void:
-	wake_field = field
 
 
 ## Locks or unlocks player input. While locked, throttle, steering, jump, flips
@@ -264,7 +279,10 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
 	_wake_timer = 0.0
+	_bow_wave_timer = 0.0
 	_boost_visual_time = 0.0
+	if _spray != null:
+		_spray.emitting = false
 	_set_boost_visuals(false)
 	reset_physics_interpolation()
 
@@ -356,6 +374,8 @@ func _physics_process(delta: float) -> void:
 
 	_update_boost_effects(delta, boost_active)
 	_update_wake(delta, local_forward, forward_speed, water_contact)
+	_update_bow_wave(delta, local_forward, forward_speed, water_contact)
+	_update_water_jet(forward_speed, water_contact, boost_active)
 
 	_was_in_water = in_water
 
@@ -412,6 +432,7 @@ func _update_water_state(delta: float, in_water: bool) -> void:
 		_takeoff_crest_bonus = false
 		_takeoff_crest_window = 0.0
 	elif not _was_in_water and in_water:
+		_spawn_landing_wake()
 		_handle_hard_landing()
 		_airborne_time = 0.0
 		_flip_active = false
@@ -868,6 +889,15 @@ func _build_collision_shape() -> void:
 	collision.shape = shape
 	add_child(collision)
 
+	var rider_shape: CapsuleShape3D = CapsuleShape3D.new()
+	rider_shape.radius = 0.28
+	rider_shape.height = 1.05
+	var rider_collision: CollisionShape3D = CollisionShape3D.new()
+	rider_collision.name = "RiderCollision"
+	rider_collision.shape = rider_shape
+	rider_collision.position = Vector3(0.0, 0.88, 0.12)
+	add_child(rider_collision)
+
 
 func _build_visuals() -> void:
 	if MODEL_LOADER.attach(self, "jetski.glb", HULL_SIZE.z + 0.4, -HULL_HALF_HEIGHT) != null:
@@ -1218,15 +1248,79 @@ func _build_probes() -> void:
 		probe.buoyancy_force = 1500.0
 		probe.max_submersion_depth = 0.8
 		probe.linear_drag = 25.0
-		probe.angular_drag = 35.0
+		probe.angular_drag = 52.0
 		probe.normal_influence = 0.2
 		add_child(probe)
 		_probes.append(probe)
 
 
-## Pushes a real wake ring into the shared wave field while the hull planes. The
-## ring is registered for buoyancy and mirrored into the water shader, so the
-## rendered surface rises with it.
+## Bow wave of a small sport boat: two crests leave the bow slightly to port and
+## starboard and fan outwards while they run back along the hull, so they read as
+## a V in front of the ski and stay clearly apart from the stern trail.
+func _update_bow_wave(
+	delta: float,
+	forward: Vector3,
+	forward_speed: float,
+	water_contact: float
+) -> void:
+	_bow_wave_timer = maxf(_bow_wave_timer - delta, 0.0)
+	if not bow_wave_enabled or _wave_manager == null:
+		return
+	if not _wave_manager.has_method("register_wake_impulse"):
+		return
+
+	var speed: float = absf(forward_speed)
+	if water_contact < 0.15 or speed < bow_wave_min_speed or _bow_wave_timer > 0.0:
+		return
+
+	var intensity: float = clampf((speed - bow_wave_min_speed) / 12.0, 0.0, 1.0)
+	var drift: float = _drift_ratio(forward, speed)
+	var bow: Vector3 = global_position + forward * bow_offset
+	var water: float = _sample_water_height(bow, simulation_time)
+	var cutting: float = clampf((water - (bow.y - 0.22)) / 0.35, 0.0, 1.0)
+	var strength: float = (
+		bow_wave_amplitude
+		* (0.5 + 0.8 * intensity)
+		* (1.0 + drift * 0.9)
+		* (1.0 + cutting * 0.6)
+	)
+	_bow_wave_timer = lerpf(bow_wave_interval_sec, bow_wave_interval_sec * 0.72, intensity)
+
+	var right: Vector3 = global_transform.basis.x
+	right.y = 0.0
+	if right.length_squared() < 0.0001:
+		right = Vector3.RIGHT
+	else:
+		right = right.normalized()
+
+	for side: int in [-1, 1]:
+		var side_offset: Vector3 = right * float(side)
+		var direction: Vector3 = (forward + side_offset * 0.55).normalized()
+		_wave_manager.call(
+			"register_wake_impulse",
+			bow + side_offset * 0.32,
+			strength * 0.6,
+			bow_wave_radius,
+			bow_wave_speed,
+			bow_wave_wavelength,
+			bow_wave_lifetime_sec,
+			simulation_time,
+			Vector2(direction.x, direction.z)
+		)
+
+
+func _drift_ratio(forward: Vector3, speed: float) -> float:
+	var right: Vector3 = global_transform.basis.x
+	right.y = 0.0
+	if right.length_squared() < 0.0001:
+		return 0.0
+	right = right.normalized()
+	return clampf(absf(linear_velocity.dot(right)) / maxf(speed, 0.1), 0.0, 1.0)
+
+
+## Pushes real wake rings into the shared wave field while the hull planes.
+## The cadence tightens with speed and the strength grows with throttle speed and
+## with sideways drift, so carving throws more water than a straight run.
 func _update_wake(
 	delta: float,
 	forward: Vector3,
@@ -1234,9 +1328,9 @@ func _update_wake(
 	water_contact: float
 ) -> void:
 	_wake_timer = maxf(_wake_timer - delta, 0.0)
-	if not wake_enabled or wake_field == null:
+	if not wake_enabled or _wave_manager == null:
 		return
-	if not wake_field.has_method("spawn_impulse"):
+	if not _wave_manager.has_method("register_wake_impulse"):
 		return
 
 	var speed: float = absf(forward_speed)
@@ -1244,18 +1338,157 @@ func _update_wake(
 		return
 
 	var intensity: float = clampf((speed - wake_min_speed) / 12.0, 0.0, 1.0)
-	_wake_timer = clampf(0.34 - intensity * 0.12, 0.20, 0.34)
-	wake_field.call(
-		"spawn_impulse",
-		global_position - forward * 1.1,
-		wake_amplitude * (0.55 + 0.45 * intensity),
+	var right: Vector3 = global_transform.basis.x
+	right.y = 0.0
+	if right.length_squared() > 0.0001:
+		right = right.normalized()
+	else:
+		right = Vector3.RIGHT
+	var lateral_speed: float = absf(linear_velocity.dot(right))
+	var drift: float = clampf(lateral_speed / maxf(speed, 0.1), 0.0, 1.0)
+
+	_wake_timer = lerpf(0.12, 0.10, intensity)
+	var strength: float = wake_amplitude * (0.5 + 0.9 * intensity) * (1.0 + drift * 0.9)
+	_wave_manager.call(
+		"register_wake_impulse",
+		global_position - forward * 1.05,
+		strength,
 		wake_radius,
-		wake_wavelength,
 		wake_speed,
+		wake_wavelength,
 		wake_lifetime_sec,
-		Vector2(-forward.x, -forward.z),
 		simulation_time
 	)
+
+
+## Stronger ring when the hull slams back into the water after a jump.
+func _spawn_landing_wake() -> void:
+	if _wave_manager == null or not _wave_manager.has_method("register_wake_impulse"):
+		return
+	if _airborne_time < 0.30:
+		return
+	var impact: float = maxf(-linear_velocity.y, 0.0)
+	var strength: float = clampf(0.35 + impact * 0.06, 0.35, 1.25)
+	_wave_manager.call(
+		"register_wake_impulse",
+		global_position,
+		strength,
+		11.0,
+		3.2,
+		6.0,
+		1.6,
+		simulation_time
+	)
+	var forward: Vector3 = -global_transform.basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	_wave_manager.call(
+		"register_wake_impulse",
+		global_position + forward * bow_offset,
+		strength * 0.6,
+		8.0,
+		3.4,
+		5.0,
+		1.3,
+		simulation_time,
+		Vector2(forward.x, forward.z)
+	)
+
+
+## Procedural jet-pump spray: a gravity-arcing white stream out of the nozzle,
+## scaled by throttle, speed, boost and carving. Emits only while the stern is
+## wet, so it switches off cleanly in the air.
+func _build_water_jet() -> void:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_texture = _make_spray_texture()
+	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(0.7, 0.7)
+	quad.material = material
+
+	var ramp: Gradient = Gradient.new()
+	ramp.colors = PackedColorArray([
+		Color(0.97, 0.99, 1.0, 0.95),
+		Color(0.90, 0.97, 1.0, 0.55),
+		Color(0.88, 0.96, 1.0, 0.0),
+	])
+	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+
+	_spray = CPUParticles3D.new()
+	_spray.name = "JetSpray"
+	_spray.amount = 52
+	_spray.lifetime = 0.45
+	_spray.local_coords = false
+	_spray.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_spray.emission_sphere_radius = 0.09
+	_spray.direction = Vector3(0.0, 0.35, 1.0)
+	_spray.spread = 10.0
+	_spray.initial_velocity_min = 4.0
+	_spray.initial_velocity_max = 7.0
+	_spray.gravity = Vector3(0.0, -9.8, 0.0)
+	_spray.scale_amount_min = 0.20
+	_spray.scale_amount_max = 0.34
+	_spray.color = Color(1.0, 1.0, 1.0, 1.0)
+	_spray.color_ramp = ramp
+	_spray.mesh = quad
+	_spray.position = Vector3(0.0, 0.10, 1.38)
+	_spray.emitting = false
+	add_child(_spray)
+
+
+func _update_water_jet(
+	forward_speed: float,
+	water_contact: float,
+	boosting: bool
+) -> void:
+	if _spray == null:
+		return
+
+	var speed: float = absf(forward_speed)
+	var throttle: float = clampf(controls.throttle, 0.0, 1.0)
+	var nozzle: Vector3 = global_transform * Vector3(0.0, 0.10, 1.38)
+	var water: float = _sample_water_height(nozzle, simulation_time)
+	var stern_wet: bool = water_contact > 0.08 and water > nozzle.y - 0.45
+	var active: bool = stern_wet and (throttle > 0.05 or speed > 1.0 or boosting)
+	_spray.emitting = active
+	if not active:
+		return
+
+	var forward: Vector3 = -global_transform.basis.z
+	var drift: float = _drift_ratio(forward, speed)
+	var power: float = throttle * 0.55 + clampf(speed / 16.0, 0.0, 1.0) * 0.45
+	if boosting:
+		power += 0.55
+	power += drift * 0.25
+	power = clampf(power, 0.0, 1.6)
+
+	_spray.initial_velocity_min = 3.2 + power * 3.2
+	_spray.initial_velocity_max = 4.8 + power * 4.8
+	_spray.spread = 9.0 + power * 9.0
+	_spray.scale_amount_max = 0.34 + power * 0.20
+	_spray.direction = Vector3(0.0, 0.30 + power * 0.22, 1.0)
+
+
+## Soft round sprite for the spray particles.
+func _make_spray_texture() -> ImageTexture:
+	var resolution: int = 32
+	var image: Image = Image.create(resolution, resolution, false, Image.FORMAT_RGBA8)
+	for y: int in range(resolution):
+		for x: int in range(resolution):
+			var u: float = (float(x) + 0.5) / float(resolution) * 2.0 - 1.0
+			var v: float = (float(y) + 0.5) / float(resolution) * 2.0 - 1.0
+			var distance: float = sqrt(u * u + v * v)
+			var alpha: float = clampf(1.0 - distance, 0.0, 1.0)
+			alpha = alpha * alpha
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
+	return ImageTexture.create_from_image(image)
 
 
 ## Twin boost flames plus a light at the jet nozzle. Hidden until the tank is

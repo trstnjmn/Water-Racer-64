@@ -39,6 +39,9 @@ var simulation_time: float = 0.0
 var _external_time: bool = false
 var _wave_manager: Node
 var _probes: Array[Node3D] = []
+var _was_in_water: bool = false
+var _wake_timer: float = 0.0
+var _last_vertical_speed: float = 0.0
 
 
 func _ready() -> void:
@@ -88,6 +91,7 @@ func _physics_process(delta: float) -> void:
 		_apply_upright_assist(immersion)
 	_apply_deep_water_lift()
 	_clamp_speed()
+	_update_wakes(delta, immersion)
 
 
 ## A sphere pushed fully under water gets a predictable central lift, so it
@@ -99,6 +103,41 @@ func _apply_deep_water_lift() -> void:
 		return
 	var lift_ratio: float = clampf(depth / BALL_RADIUS, 0.0, 1.0)
 	apply_central_force(Vector3.UP * deep_water_lift * lift_ratio)
+
+
+## Registers wake rings for splashdowns and for fast movement through the water.
+func _update_wakes(delta: float, immersion: float) -> void:
+	_wake_timer = maxf(_wake_timer - delta, 0.0)
+	var in_water: bool = immersion > 0.12
+
+	if in_water and not _was_in_water:
+		var impact: float = maxf(-_last_vertical_speed, 0.0)
+		if impact > 2.0:
+			_register_wake(clampf(impact * 0.06, 0.12, 0.9), 7.0, 1.4)
+
+	if in_water and _wake_timer <= 0.0:
+		var planar_speed: float = Vector2(linear_velocity.x, linear_velocity.z).length()
+		if planar_speed > 2.5:
+			_register_wake(clampf(planar_speed * 0.012, 0.02, 0.12), 5.5, 0.8)
+			_wake_timer = clampf(0.28 - planar_speed * 0.008, 0.14, 0.28)
+
+	_was_in_water = in_water
+	_last_vertical_speed = linear_velocity.y
+
+
+func _register_wake(strength: float, radius: float, lifetime_sec: float) -> void:
+	if _wave_manager == null or not _wave_manager.has_method("register_wake_impulse"):
+		return
+	_wave_manager.call(
+		"register_wake_impulse",
+		global_position,
+		strength,
+		radius,
+		3.2,
+		6.0,
+		lifetime_sec,
+		simulation_time
+	)
 
 
 func _get_immersion() -> float:
