@@ -35,6 +35,9 @@ var _wave_manager: Node
 var _external_time: bool = false
 ## Owner lowers this during takeoff so the damping cannot eat the jump impulse.
 var damping_scale: float = 1.0
+## Owner lowers the speed-proportional drag while boosting (RL boost overcomes
+## coasting drag rather than fighting a velocity-proportional one).
+var drag_scale: float = 1.0
 
 
 func _ready() -> void:
@@ -79,7 +82,7 @@ func _physics_process(delta: float) -> void:
 	var surface_drag: Vector3 = (
 		Vector3.UP * -relative_vertical_speed * vertical_damping * damping_scale * submerged_ratio
 	)
-	var drag_force: Vector3 = -_body.linear_velocity * linear_drag * submerged_ratio
+	var drag_force: Vector3 = -_body.linear_velocity * linear_drag * drag_scale * submerged_ratio
 	var total_force: Vector3 = buoyant_force + surface_drag + drag_force
 	var lever_arm: Vector3 = sample_position - _body.global_position
 

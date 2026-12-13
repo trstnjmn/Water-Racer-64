@@ -50,8 +50,20 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var is_player_controlled: bool = true
 @export var thrust_force: float = 3600.0
 @export var reverse_thrust_force: float = 1500.0
-@export var boost_force: float = 6200.0
+## Rocket League: 991.7 uu/s^2 = 9.9 m/s^2, at a 180 kg car mass ~1785 N.
+@export var boost_force: float = 1800.0
 @export var water_drag: float = 120.0
+## RL throttle alone tops out at 1410 uu/s (14.1 m/s); boosting raises the cap
+## to 2300 uu/s (23 m/s). Both fade out smoothly near their limit, the way RL's
+## acceleration falls off with speed instead of hard-clamping velocity.
+@export var throttle_max_speed: float = 14.1
+@export var throttle_fade_range: float = 3.0
+@export var boost_max_speed: float = 23.0
+@export var boost_fade_range: float = 3.0
+## RL boost overcomes the car's coasting drag. Our hull has speed-proportional
+## water drag instead, so ease it while boosting or the cap is never reachable.
+@export var boost_drag_scale: float = 0.45
+@export var boost_probe_drag_scale: float = 0.35
 @export var lateral_grip: float = 1100.0
 @export var max_yaw_rate: float = 2.4
 @export var yaw_stiffness: float = 520.0
@@ -388,7 +400,6 @@ func _physics_process(delta: float) -> void:
 	_air_jump_cooldown = maxf(_air_jump_cooldown - delta, 0.0)
 	_takeoff_crest_window = maxf(_takeoff_crest_window - delta, 0.0)
 	_flip_window_timer = maxf(_flip_window_timer - delta, 0.0)
-	_sync_probe_damping()
 
 	var local_up: Vector3 = global_transform.basis.y.normalized()
 	var local_forward: Vector3 = -global_transform.basis.z.normalized()
@@ -402,15 +413,22 @@ func _physics_process(delta: float) -> void:
 	var boost_active: bool = _controls_enabled and controls.boost and _boost_charge > 0.0
 	if boost_active:
 		_boost_charge = maxf(_boost_charge - delta, 0.0)
+	_sync_probe_scales(boost_active)
 
 	if in_water:
 		if controls.throttle > 0.0:
-			apply_central_force(local_forward * thrust_force * controls.throttle * water_contact)
+			var throttle_scale: float = clampf(
+				(throttle_max_speed - forward_speed) / maxf(throttle_fade_range, 0.01), 0.0, 1.0
+			)
+			apply_central_force(
+				local_forward * thrust_force * controls.throttle * water_contact * throttle_scale
+			)
 		if controls.brake > 0.0:
 			apply_central_force(-local_forward * reverse_thrust_force * controls.brake * water_contact)
 
 		_apply_lateral_grip(local_right, water_contact, controls.handbrake)
-		apply_central_force(-linear_velocity * water_drag * water_contact)
+		var drag_scale: float = boost_drag_scale if boost_active else 1.0
+		apply_central_force(-linear_velocity * water_drag * water_contact * drag_scale)
 		_apply_surface_adhesion(water_contact)
 		if _controls_enabled:
 			_apply_steering(local_up, local_forward, forward_speed, water_contact, controls.handbrake)
@@ -424,7 +442,7 @@ func _physics_process(delta: float) -> void:
 			_apply_air_control(local_up, local_forward, local_right)
 
 	if boost_active:
-		_apply_boost_force(local_forward, water_contact, in_water)
+		_apply_boost_force(local_forward, in_water)
 
 	if _controls_enabled:
 		_handle_jump_input(in_water, water_contact, jump_pressed)
@@ -797,13 +815,19 @@ func _sample_water_velocity_y(world_pos: Vector3, time_sec: float) -> float:
 	return clampf((now - before) / maxf(wave_velocity_step, 0.001), -12.0, 12.0)
 
 
-func _apply_boost_force(local_forward: Vector3, water_contact: float, in_water: bool) -> void:
+func _apply_boost_force(local_forward: Vector3, in_water: bool) -> void:
 	# Boost always pushes along the nose, never along world-up. That is what
-	# makes a pitched-up hull fly in Rocket League.
+	# makes a pitched-up hull fly in Rocket League. RL's air boost is slightly
+	# stronger than its ground boost (1058 vs 992 uu/s^2).
 	var thrust_scale: float = 1.0
 	if in_water:
-		thrust_scale = clampf(0.85 + 0.15 * water_contact, 0.0, 1.0)
-	apply_central_force(local_forward * boost_force * thrust_scale)
+		thrust_scale = 0.94
+	# RL hard-caps the car at 2300 uu/s; fade the force out near the cap instead
+	# of clamping velocity so collisions and dodges can still exceed it briefly.
+	var speed_scale: float = clampf(
+		(boost_max_speed - linear_velocity.length()) / maxf(boost_fade_range, 0.01), 0.0, 1.0
+	)
+	apply_central_force(local_forward * boost_force * thrust_scale * speed_scale)
 
 
 func _handle_hard_landing() -> void:
@@ -1054,11 +1078,14 @@ func _sample_water_height(world_pos: Vector3, time_sec: float) -> float:
 	return 0.0
 
 
-## Keeps the jump impulse intact for the first frames after takeoff.
-func _sync_probe_damping() -> void:
-	var scale: float = 0.15 if _jump_hold_timer > 0.0 else 1.0
+## Keeps the jump impulse intact for the first frames after takeoff and eases
+## the probes' velocity drag while boosting.
+func _sync_probe_scales(boost_active: bool) -> void:
+	var damp: float = 0.15 if _jump_hold_timer > 0.0 else 1.0
+	var drag: float = boost_probe_drag_scale if boost_active else 1.0
 	for probe: Node3D in _probes:
-		probe.set("damping_scale", scale)
+		probe.set("damping_scale", damp)
+		probe.set("drag_scale", drag)
 
 
 func _sync_probe_time() -> void:
