@@ -234,3 +234,8 @@ func _on_body_entered(body: Node3D) -> void:
 	_cooldown_remaining = _cooldown_total
 	_set_active(false)
 	collected.emit(get_boost_percent())
+
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		var pitch: float = 1.15 if large_pad else 1.0
+		audio.play_one_shot(AudioManager.Event.BOOST_PAD, global_position, -6.0, pitch)

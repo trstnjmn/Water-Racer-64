@@ -50,6 +50,8 @@ func _ready() -> void:
 	angular_damp = air_angular_damping
 	continuous_cd = true
 	can_sleep = false
+	contact_monitor = true
+	max_contacts_reported = 4
 	collision_layer = 2
 	collision_mask = 1
 
@@ -63,6 +65,7 @@ func _ready() -> void:
 	_build_collision_shape()
 	_build_visuals()
 	_build_probes()
+	body_entered.connect(_on_body_entered)
 
 
 ## Keeps the ball and its probes on the same clock as the rendered water.
@@ -103,6 +106,27 @@ func _apply_deep_water_lift() -> void:
 		return
 	var lift_ratio: float = clampf(depth / BALL_RADIUS, 0.0, 1.0)
 	apply_central_force(Vector3.UP * deep_water_lift * lift_ratio)
+
+
+## One-shot impact sound when a jet-ski hits the ball, scaled by the relative
+## speed of the two bodies.
+func _on_body_entered(body: Node3D) -> void:
+	if not (body is JetSki):
+		return
+	var audio: AudioManager = AudioManager.instance
+	if audio == null:
+		return
+	var ski: JetSki = body as JetSki
+	var relative_speed: float = (linear_velocity - ski.linear_velocity).length()
+	if relative_speed < 2.0:
+		return
+	var strength: float = clampf(relative_speed / 20.0, 0.0, 1.0)
+	audio.play_one_shot(
+		AudioManager.Event.BALL_HIT,
+		global_position,
+		lerpf(-20.0, -2.0, strength),
+		lerpf(1.25, 0.85, strength)
+	)
 
 
 ## Registers wake rings for splashdowns and for fast movement through the water.

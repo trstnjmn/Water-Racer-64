@@ -199,6 +199,11 @@ var _boost_flame: MeshInstance3D
 var _boost_core: MeshInstance3D
 var _boost_glow: OmniLight3D
 var _spray: CPUParticles3D
+var _engine_player: AudioStreamPlayer3D
+var _boost_player: AudioStreamPlayer3D
+var _carve_player: AudioStreamPlayer3D
+var _muffle_timer: float = 0.0
+var _audio_muffled: bool = false
 
 
 func _ready() -> void:
@@ -220,6 +225,14 @@ func _ready() -> void:
 	_build_probes()
 	_build_boost_effects()
 	_build_water_jet()
+	_setup_audio()
+
+
+func _exit_tree() -> void:
+	for player: AudioStreamPlayer3D in [_engine_player, _boost_player, _carve_player]:
+		if player != null:
+			player.stop()
+			player.stream = null
 
 
 ## Keeps the jet-ski and its probes on the same clock as the rendered water.
@@ -376,6 +389,7 @@ func _physics_process(delta: float) -> void:
 	_update_wake(delta, local_forward, forward_speed, water_contact)
 	_update_bow_wave(delta, local_forward, forward_speed, water_contact)
 	_update_water_jet(forward_speed, water_contact, boost_active)
+	_update_audio(delta, local_forward, forward_speed, water_contact, boost_active)
 
 	_was_in_water = in_water
 
@@ -1368,6 +1382,8 @@ func _spawn_landing_wake() -> void:
 	if _airborne_time < 0.30:
 		return
 	var impact: float = maxf(-linear_velocity.y, 0.0)
+	_play_splash_audio(impact)
+	_muffle_timer = maxf(_muffle_timer, 0.4)
 	var strength: float = clampf(0.35 + impact * 0.06, 0.35, 1.25)
 	_wave_manager.call(
 		"register_wake_impulse",
@@ -1393,6 +1409,72 @@ func _spawn_landing_wake() -> void:
 		simulation_time,
 		Vector2(forward.x, forward.z)
 	)
+
+
+## Engine, boost and carving loops. Volume and pitch follow throttle, speed and
+## drift every frame; the whole set can be ducked through the muffled bus for a
+## short moment after a landing.
+func _setup_audio() -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null:
+		return
+	_engine_player = audio.play_loop(AudioManager.Event.ENGINE, self, -34.0)
+	_boost_player = audio.play_loop(AudioManager.Event.BOOST, self, -60.0)
+	_carve_player = audio.play_loop(AudioManager.Event.CARVE, self, -40.0)
+
+
+func _update_audio(
+	delta: float,
+	forward: Vector3,
+	forward_speed: float,
+	water_contact: float,
+	boosting: bool
+) -> void:
+	if _engine_player == null:
+		return
+
+	_muffle_timer = maxf(_muffle_timer - delta, 0.0)
+	var muffled: bool = _muffle_timer > 0.0
+	if muffled != _audio_muffled:
+		_audio_muffled = muffled
+		var bus: StringName = &"Master"
+		if muffled:
+			var audio: AudioManager = AudioManager.instance
+			if audio != null:
+				bus = audio.get_muffled_bus()
+		_engine_player.bus = bus
+		_boost_player.bus = bus
+		_carve_player.bus = bus
+
+	var speed: float = absf(forward_speed)
+	var speed_norm: float = clampf(speed / 22.0, 0.0, 1.0)
+	var throttle: float = clampf(controls.throttle, 0.0, 1.0)
+	var wet: bool = water_contact > 0.05
+	_engine_player.volume_db = lerpf(-30.0, -11.0, maxf(throttle * 0.85, speed_norm * 0.9))
+	_engine_player.pitch_scale = clampf(0.85 + speed_norm * 0.52 + throttle * 0.08, 0.75, 1.6)
+
+	var drift: float = _drift_ratio(forward, speed)
+	var carve_gain: float = 0.0
+	if wet:
+		carve_gain = clampf(
+			drift * 0.8 + clampf(controls.handbrake, 0.0, 1.0) * 0.6,
+			0.0,
+			1.0
+		) * clampf(speed / 12.0, 0.0, 1.0)
+	_carve_player.volume_db = lerpf(-40.0, -13.0, carve_gain)
+	_carve_player.pitch_scale = 0.9 + carve_gain * 0.5
+
+	_boost_player.volume_db = -9.0 if boosting else -60.0
+	_boost_player.pitch_scale = 1.0 + clampf(speed / 30.0, 0.0, 0.4)
+
+
+func _play_splash_audio(impact: float) -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null:
+		return
+	var volume: float = clampf(-16.0 + impact * 0.9, -22.0, -2.0)
+	var pitch: float = 0.9 + clampf(impact / 22.0, 0.0, 0.5)
+	audio.play_one_shot(AudioManager.Event.SPLASH, global_position, volume, pitch)
 
 
 ## Procedural jet-pump spray: a gravity-arcing white stream out of the nozzle,

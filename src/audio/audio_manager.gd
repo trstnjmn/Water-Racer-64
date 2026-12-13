@@ -1,0 +1,402 @@
+class_name AudioManager
+extends Node
+## Central audio hub for Wave League.
+##
+## Every event first looks for an authored file under `res://assets/audio/`,
+## falling back to a synthesized [AudioStreamWAV] so the game is audible and
+## testable before any sound asset exists. Loops are 3D players parented to the
+## emitter; one-shots come from a small positional pool.
+##
+## The project file cannot register autoloads for this task, so the sandbox
+## instantiates one and every system reaches it through [member instance].
+
+enum Event {
+	ENGINE,
+	BOOST,
+	CARVE,
+	SPLASH,
+	BALL_HIT,
+	COUNTDOWN,
+	COUNTDOWN_GO,
+	GOAL,
+	OVERTIME,
+	MATCH_END,
+	BOOST_PAD,
+	MUSIC,
+}
+
+const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
+const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
+const MIX_RATE: int = 22050
+const POOL_SIZE: int = 12
+const MUFFLED_BUS_NAME: StringName = &"WaterMuffled"
+
+## Global access point; null until the sandbox creates the manager.
+static var instance: AudioManager = null
+
+var _streams: Dictionary = {}
+var _pool: Array[AudioStreamPlayer3D] = []
+var _pool_index: int = 0
+var _music_player: AudioStreamPlayer
+var _ui_player: AudioStreamPlayer
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	instance = self
+	add_to_group(&"audio_manager")
+	_rng.seed = 7717
+	_setup_buses()
+	_build_streams()
+	_build_pool()
+
+
+func _exit_tree() -> void:
+	for player: AudioStreamPlayer3D in _pool:
+		player.stop()
+		player.stream = null
+	if _music_player != null:
+		_music_player.stop()
+		_music_player.stream = null
+	if _ui_player != null:
+		_ui_player.stop()
+		_ui_player.stream = null
+	_streams.clear()
+	if instance == self:
+		instance = null
+
+
+## Name of the low-pass bus used for muffled underwater/landing audio.
+func get_muffled_bus() -> StringName:
+	return MUFFLED_BUS_NAME
+
+
+## Creates a looping 3D player attached to [param parent] and starts it.
+func play_loop(
+	event: Event,
+	parent: Node3D,
+	volume_db: float = -14.0
+) -> AudioStreamPlayer3D:
+	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	player.name = "AudioLoop"
+	player.stream = _streams.get(event) as AudioStream
+	player.volume_db = volume_db
+	player.bus = &"Master"
+	player.unit_size = 7.0
+	player.max_distance = 120.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	parent.add_child(player)
+	player.play()
+	return player
+
+
+## Plays a pooled positional one-shot.
+func play_one_shot(
+	event: Event,
+	world_position: Vector3,
+	volume_db: float = -6.0,
+	pitch_scale: float = 1.0
+) -> void:
+	var stream: AudioStream = _streams.get(event) as AudioStream
+	if stream == null or _pool.is_empty():
+		return
+	var player: AudioStreamPlayer3D = _take_player()
+	player.stream = stream
+	player.global_position = world_position
+	player.volume_db = volume_db
+	player.pitch_scale = clampf(pitch_scale, 0.3, 3.0)
+	player.play()
+
+
+## Plays a non-positional UI/match cue (countdown, goal, overtime, end).
+func play_ui(
+	event: Event,
+	volume_db: float = -8.0,
+	pitch_scale: float = 1.0
+) -> void:
+	if _ui_player == null:
+		_ui_player = AudioStreamPlayer.new()
+		_ui_player.name = "UI"
+		_ui_player.bus = &"Master"
+		add_child(_ui_player)
+	_ui_player.stream = _streams.get(event) as AudioStream
+	_ui_player.volume_db = volume_db
+	_ui_player.pitch_scale = clampf(pitch_scale, 0.3, 3.0)
+	_ui_player.play()
+
+
+## Starts (or restarts) the non-positional music/ambience loop.
+func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
+	if _music_player == null:
+		_music_player = AudioStreamPlayer.new()
+		_music_player.name = "Music"
+		_music_player.bus = &"Master"
+		add_child(_music_player)
+	_music_player.stream = _streams.get(event) as AudioStream
+	_music_player.volume_db = volume_db
+	_music_player.play()
+
+
+func _take_player() -> AudioStreamPlayer3D:
+	for player: AudioStreamPlayer3D in _pool:
+		if not player.playing:
+			return player
+	var fallback: AudioStreamPlayer3D = _pool[_pool_index]
+	_pool_index = (_pool_index + 1) % _pool.size()
+	return fallback
+
+
+func _build_pool() -> void:
+	for index: int in range(POOL_SIZE):
+		var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		player.name = "OneShot%d" % index
+		player.bus = &"Master"
+		player.unit_size = 8.0
+		player.max_distance = 110.0
+		player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		add_child(player)
+		_pool.append(player)
+
+
+func _setup_buses() -> void:
+	var index: int = AudioServer.get_bus_index(String(MUFFLED_BUS_NAME))
+	if index >= 0:
+		return
+	index = AudioServer.bus_count
+	AudioServer.add_bus(index)
+	AudioServer.set_bus_name(index, String(MUFFLED_BUS_NAME))
+	AudioServer.set_bus_send(index, &"Master")
+	var filter: AudioEffectLowPassFilter = AudioEffectLowPassFilter.new()
+	filter.cutoff_hz = 620.0
+	filter.resonance = 0.6
+	AudioServer.add_bus_effect(index, filter)
+
+
+func _build_streams() -> void:
+	_streams[Event.ENGINE] = _load_or_build("engine_loop", SFX_DIRECTORY, _synth_engine())
+	_streams[Event.BOOST] = _load_or_build("boost_loop", SFX_DIRECTORY, _synth_boost())
+	_streams[Event.CARVE] = _load_or_build("carve_loop", SFX_DIRECTORY, _synth_carve())
+	_streams[Event.SPLASH] = _load_or_build("splash", SFX_DIRECTORY, _synth_splash())
+	_streams[Event.BALL_HIT] = _load_or_build("ball_hit", SFX_DIRECTORY, _synth_ball_hit())
+	_streams[Event.COUNTDOWN] = _load_or_build("countdown", SFX_DIRECTORY, _synth_beep(880.0, 0.12))
+	_streams[Event.COUNTDOWN_GO] = _load_or_build("countdown_go", SFX_DIRECTORY, _synth_beep(1320.0, 0.26))
+	_streams[Event.GOAL] = _load_or_build("goal", SFX_DIRECTORY, _synth_goal())
+	_streams[Event.OVERTIME] = _load_or_build("overtime", SFX_DIRECTORY, _synth_overtime())
+	_streams[Event.MATCH_END] = _load_or_build("match_end", SFX_DIRECTORY, _synth_match_end())
+	_streams[Event.BOOST_PAD] = _load_or_build("boost_pad", SFX_DIRECTORY, _synth_boost_pad())
+	_streams[Event.MUSIC] = _load_or_build("match_loop", MUSIC_DIRECTORY, _synth_music())
+
+
+func _load_or_build(
+	base_name: String,
+	directory: String,
+	fallback: AudioStream
+) -> AudioStream:
+	for extension: String in [".ogg", ".wav", ".mp3"]:
+		var path: String = directory + base_name + extension
+		if ResourceLoader.exists(path):
+			var resource: Resource = load(path)
+			if resource is AudioStream:
+				return resource as AudioStream
+	return fallback
+
+
+# --- Synthetic fallbacks --------------------------------------------------
+
+
+func _new_buffer(duration_sec: float) -> PackedFloat32Array:
+	var count: int = maxi(int(round(duration_sec * float(MIX_RATE))), 1)
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+	samples.fill(0.0)
+	return samples
+
+
+func _to_wav(samples: PackedFloat32Array, looping: bool) -> AudioStreamWAV:
+	var stream: AudioStreamWAV = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = MIX_RATE
+	stream.stereo = false
+	var bytes: PackedByteArray = PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for index: int in range(samples.size()):
+		var value: int = int(round(clampf(samples[index], -1.0, 1.0) * 32767.0))
+		bytes.encode_s16(index * 2, value)
+	stream.data = bytes
+	if looping:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = samples.size()
+	else:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return stream
+
+
+func _synth_engine() -> AudioStreamWAV:
+	# Warm marine exhaust: a harmonic stack on the firing frequency (no buzzy
+	# saw), a slow putt-putt swell, a soft thump per cylinder firing and a rough
+	# water churn. Every layer has an integer number of cycles per second, so the
+	# loop is periodic by construction and has no seam click.
+	var firing_hz: float = 45.0
+	var lfo_hz: float = 9.0
+	var churn_frequencies: PackedFloat32Array = PackedFloat32Array([
+		3.0, 5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 89.0,
+	])
+	var churn_phases: PackedFloat32Array = PackedFloat32Array()
+	churn_phases.resize(churn_frequencies.size())
+	for index: int in range(churn_phases.size()):
+		churn_phases[index] = _rng.randf_range(0.0, TAU)
+
+	var rendered: PackedFloat32Array = _new_buffer(2.0)
+	var smoothed: float = 0.0
+	for index: int in range(rendered.size()):
+		var t: float = float(index) / float(MIX_RATE)
+		var cycle: float = fmod(t * firing_hz, 1.0)
+		var tone: float = 0.0
+		for harmonic: int in range(1, 7):
+			var amplitude: float = 1.0 / pow(float(harmonic), 1.35)
+			tone += sin(TAU * firing_hz * float(harmonic) * t) * amplitude
+		tone *= 0.30
+		var lfo: float = 0.72 + 0.28 * sin(TAU * lfo_hz * t)
+		var thump: float = exp(-cycle * 9.0) * sin(TAU * 62.0 * t) * 0.16
+		var churn: float = 0.0
+		for churn_index: int in range(churn_frequencies.size()):
+			churn += sin(TAU * churn_frequencies[churn_index] * t + churn_phases[churn_index]) * 0.16
+		churn *= 0.55
+		var value: float = tone * lfo + thump + churn
+		smoothed = lerpf(smoothed, value, 0.24)
+		rendered[index] = smoothed
+
+	var loop_length: int = rendered.size() / 2
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(loop_length)
+	for index: int in range(loop_length):
+		samples[index] = rendered[loop_length + index]
+
+	_normalize(samples, 0.55)
+	return _to_wav(samples, true)
+
+
+func _normalize(samples: PackedFloat32Array, target: float) -> void:
+	var peak: float = 0.0
+	for value: float in samples:
+		peak = maxf(peak, absf(value))
+	if peak < 0.0001:
+		return
+	var gain: float = target / peak
+	for index: int in range(samples.size()):
+		samples[index] *= gain
+
+
+func _synth_boost() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.5)
+	var filtered: float = 0.0
+	var phase: float = 0.0
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(MIX_RATE)
+		filtered = lerpf(filtered, _rng.randf_range(-1.0, 1.0), 0.24)
+		phase = fmod(phase + (170.0 + 40.0 * sin(t * TAU * 2.0)) / float(MIX_RATE), 1.0)
+		samples[index] = filtered * 0.34 + sin(phase * TAU) * 0.10
+	return _to_wav(samples, true)
+
+
+func _synth_carve() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.5)
+	var low: float = 0.0
+	for index: int in range(samples.size()):
+		var noise: float = _rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.10)
+		samples[index] = (noise - low) * 0.22
+	return _to_wav(samples, true)
+
+
+func _synth_splash() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.55)
+	var low: float = 0.0
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var noise: float = _rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.18)
+		var envelope: float = exp(-t * 6.0)
+		samples[index] = (noise * 0.32 + low * 0.48) * envelope
+	return _to_wav(samples, false)
+
+
+func _synth_ball_hit() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.22)
+	var phase: float = 0.0
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		phase = fmod(phase + (150.0 - 60.0 * t) / float(MIX_RATE), 1.0)
+		var tone: float = sin(phase * TAU) * exp(-t * 8.0) * 0.55
+		var click: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 30.0) * 0.28
+		samples[index] = tone + click
+	return _to_wav(samples, false)
+
+
+func _synth_beep(frequency: float, duration_sec: float) -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(duration_sec)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var envelope: float = smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(0.72, 1.0, t))
+		samples[index] = sin(TAU * frequency * float(index) / float(MIX_RATE)) * envelope * 0.32
+	return _to_wav(samples, false)
+
+
+func _synth_goal() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.75)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var frequency: float = 523.0 if t < 0.42 else 784.0
+		var envelope: float = smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.80, 1.0, t))
+		samples[index] = sin(TAU * frequency * float(index) / float(MIX_RATE)) * envelope * 0.30
+	return _to_wav(samples, false)
+
+
+func _synth_overtime() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.6)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var pulse: float = fmod(t * 3.0, 1.0)
+		var envelope: float = smoothstep(0.0, 0.05, pulse) * (1.0 - smoothstep(0.5, 0.85, pulse))
+		samples[index] = sin(TAU * 660.0 * float(index) / float(MIX_RATE)) * envelope * 0.28
+	return _to_wav(samples, false)
+
+
+func _synth_match_end() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.9)
+	var phase: float = 0.0
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		phase = fmod(phase + (700.0 - 380.0 * t) / float(MIX_RATE), 1.0)
+		var envelope: float = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.75, 1.0, t))
+		samples[index] = sin(phase * TAU) * envelope * 0.28
+	return _to_wav(samples, false)
+
+
+func _synth_boost_pad() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.2)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var envelope: float = exp(-t * 7.0)
+		var tone: float = sin(TAU * 1180.0 * float(index) / float(MIX_RATE))
+		var overtone: float = sin(TAU * 1770.0 * float(index) / float(MIX_RATE)) * 0.4
+		samples[index] = (tone + overtone) * envelope * 0.24
+	return _to_wav(samples, false)
+
+
+func _synth_music() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(6.0)
+	var roots: Array[float] = [130.81, 146.83, 164.81, 146.83]
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(MIX_RATE)
+		var chord: int = int(t / 1.5) % roots.size()
+		var root: float = roots[chord]
+		var slow: float = 0.5 + 0.5 * sin(t * TAU * 0.08)
+		var value: float = (
+			sin(TAU * root * t) * 0.5
+			+ sin(TAU * root * 1.5 * t) * 0.3
+			+ sin(TAU * root * 2.0 * t) * 0.2
+		) * 0.10 * slow
+		samples[index] = value
+	return _to_wav(samples, true)

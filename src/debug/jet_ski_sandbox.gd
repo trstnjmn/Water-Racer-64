@@ -9,6 +9,7 @@ const WATER_MESH_SCRIPT: GDScript = preload("res://src/water/water_mesh.gd")
 const ARENA_SCRIPT: GDScript = preload("res://src/arena/arena.gd")
 const GAME_BALL_SCRIPT: GDScript = preload("res://src/ball/game_ball.gd")
 const BALL_MARKER_SCRIPT: GDScript = preload("res://src/ball/ball_marker.gd")
+const AUDIO_MANAGER_SCRIPT: GDScript = preload("res://src/audio/audio_manager.gd")
 const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd")
@@ -22,6 +23,7 @@ const WATER_SEGMENTS: Vector2i = Vector2i(240, 195)
 
 var _camera: Camera3D
 var _water: MeshInstance3D
+var _audio: Node
 var _arena: Node3D
 var _ball: RigidBody3D
 var _ball_marker: Node3D
@@ -35,6 +37,7 @@ var _simulation_time: float = 0.0
 
 func _ready() -> void:
 	_create_environment()
+	_create_audio()
 	_create_water()
 	_create_arena()
 	_create_ball()
@@ -83,6 +86,14 @@ func _create_environment() -> void:
 	environment.name = "CoastalEnvironment"
 	environment.set_script(COASTAL_ENVIRONMENT_SCRIPT)
 	add_child(environment)
+
+
+func _create_audio() -> void:
+	_audio = Node.new()
+	_audio.name = "AudioManager"
+	_audio.set_script(AUDIO_MANAGER_SCRIPT)
+	add_child(_audio)
+	_audio.call("play_music", AudioManager.Event.MUSIC, -20.0)
 
 
 func _create_water() -> void:

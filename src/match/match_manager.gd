@@ -42,6 +42,7 @@ var _overtime_elapsed: float = 0.0
 var _last_scoring_team: int = TEAM_A
 var _winner: int = -1
 var _sudden_death_goal: bool = false
+var _last_countdown_second: int = -1
 
 
 ## Wires the match to the arena and its participants, then starts the kickoff.
@@ -70,6 +71,7 @@ func setup(
 		_arena.force_kickoff()
 
 	_phase_timer = maxf(initial_countdown_sec, 0.0)
+	_last_countdown_second = -1
 	_set_phase(Phase.COUNTDOWN)
 	_set_controls(false)
 	score_changed.emit(_score_a, _score_b)
@@ -79,9 +81,14 @@ func _process(delta: float) -> void:
 	match _phase:
 		Phase.COUNTDOWN:
 			_phase_timer = maxf(_phase_timer - delta, 0.0)
+			var second: int = int(ceil(_phase_timer))
+			if second > 0 and second != _last_countdown_second:
+				_last_countdown_second = second
+				_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
 				_set_controls(true)
+				_play_cue(AudioManager.Event.COUNTDOWN_GO, -6.0)
 		Phase.PLAYING:
 			_time_remaining = maxf(_time_remaining - delta, 0.0)
 			if _time_remaining <= 0.0:
@@ -160,6 +167,7 @@ func _on_arena_goal(goal_index: int) -> void:
 
 	goal_scored.emit(scoring_team)
 	score_changed.emit(_score_a, _score_b)
+	_play_cue(AudioManager.Event.GOAL, -4.0)
 	_phase_timer = maxf(goal_pause_sec, 0.0)
 	_set_controls(false)
 	_set_phase(Phase.GOAL_SCORED)
@@ -171,6 +179,7 @@ func _handle_time_expired() -> void:
 		_overtime_elapsed = 0.0
 		_sudden_death_goal = false
 		_set_phase(Phase.OVERTIME)
+		_play_cue(AudioManager.Event.OVERTIME, -6.0)
 	else:
 		_end_match(TEAM_A if _score_a > _score_b else TEAM_B)
 
@@ -179,6 +188,7 @@ func _begin_kickoff_countdown() -> void:
 	if _arena != null:
 		_arena.force_kickoff()
 	_phase_timer = maxf(kickoff_countdown_sec, 0.0)
+	_last_countdown_second = -1
 	_set_controls(false)
 	_set_phase(Phase.COUNTDOWN)
 
@@ -189,6 +199,13 @@ func _end_match(winner_team: int) -> void:
 	_set_controls(false)
 	_set_phase(Phase.ENDED)
 	match_ended.emit(winner_team)
+	_play_cue(AudioManager.Event.MATCH_END, -4.0)
+
+
+func _play_cue(event: AudioManager.Event, volume_db: float = -6.0) -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		audio.play_ui(event, volume_db, 1.0)
 
 
 func _set_controls(enabled: bool) -> void:
