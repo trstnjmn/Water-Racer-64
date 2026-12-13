@@ -8,8 +8,12 @@ extends RigidBody3D
 ## with the jet-ski are handled by normal rigid-body contact restitution.
 
 const BUOYANCY_PROBE_SCRIPT: GDScript = preload("res://src/water/buoyancy_probe.gd")
+const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 const BALL_RADIUS: float = 1.5
 const BALL_DIAMETER: float = 3.0
+const PATCH_BLUE: Color = Color(0.08, 0.20, 0.45)
+const PATCH_ORANGE: Color = Color(0.70, 0.24, 0.08)
+const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 
 @export var ball_mass: float = 0.12
 @export var restitution: float = 0.85
@@ -158,6 +162,9 @@ func _build_collision_shape() -> void:
 
 
 func _build_visuals() -> void:
+	if MODEL_LOADER.attach(self, "water_ball.glb", BALL_DIAMETER, -BALL_RADIUS) != null:
+		return
+
 	var ball: MeshInstance3D = MeshInstance3D.new()
 	ball.name = "BallMesh"
 	var sphere: SphereMesh = SphereMesh.new()
@@ -166,7 +173,7 @@ func _build_visuals() -> void:
 	sphere.radial_segments = 24
 	sphere.rings = 12
 	ball.mesh = sphere
-	ball.material_override = _make_material(Color(0.96, 0.96, 0.92), 0.5)
+	ball.material_override = _make_material(BALL_WHITE, 0.45)
 	add_child(ball)
 
 	var patch_directions: Array[Vector3] = [
@@ -177,16 +184,23 @@ func _build_visuals() -> void:
 		Vector3(0.0, 0.0, 1.0),
 		Vector3(0.0, 0.0, -1.0),
 	]
-	var patch_material: StandardMaterial3D = _make_material(Color(0.07, 0.08, 0.1), 0.6)
-	for direction: Vector3 in patch_directions:
+	for index: int in range(patch_directions.size()):
+		var direction: Vector3 = patch_directions[index]
+		var patch_color: Color = PATCH_BLUE if index % 2 == 0 else PATCH_ORANGE
+		var normal: Vector3 = direction.normalized()
+		var helper: Vector3 = Vector3.UP if absf(normal.y) < 0.9 else Vector3.RIGHT
+		var right_axis: Vector3 = helper.cross(normal).normalized()
+		var up_axis: Vector3 = normal.cross(right_axis).normalized()
 		var patch: MeshInstance3D = MeshInstance3D.new()
 		var patch_mesh: SphereMesh = SphereMesh.new()
-		patch_mesh.radius = 0.39
-		patch_mesh.height = 0.78
+		patch_mesh.radius = 0.46
+		patch_mesh.height = 0.92
+		patch_mesh.radial_segments = 10
+		patch_mesh.rings = 5
 		patch.mesh = patch_mesh
-		patch.position = direction.normalized() * (BALL_RADIUS - 0.135)
-		patch.scale = Vector3(1.0, 1.0, 0.35)
-		patch.material_override = patch_material
+		patch.basis = Basis(right_axis, up_axis, normal).scaled(Vector3(1.0, 1.0, 0.34))
+		patch.position = normal * (BALL_RADIUS - 0.155)
+		patch.material_override = _make_material(patch_color, 0.55)
 		add_child(patch)
 
 

@@ -15,8 +15,9 @@ const LARGE_RADIUS: float = 2.4
 const FLOAT_HEIGHT: float = 0.35
 const TRIGGER_RADIUS_SCALE: float = 1.45
 const TRIGGER_HEIGHT: float = 4.0
-const SMALL_ACTIVE_COLOR: Color = Color(0.25, 0.85, 1.0)
-const LARGE_ACTIVE_COLOR: Color = Color(1.0, 0.72, 0.15)
+const SMALL_ACTIVE_COLOR: Color = Color(0.30, 0.95, 1.0)
+const LARGE_ACTIVE_COLOR: Color = Color(1.0, 0.72, 0.10)
+const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 
 @export var large_pad: bool = false
 @export var small_boost_percent: float = 12.0
@@ -108,11 +109,22 @@ func _build_visuals() -> void:
 	add_child(_cooldown_root)
 
 	var active_color: Color = LARGE_ACTIVE_COLOR if large_pad else SMALL_ACTIVE_COLOR
-	var active_material: StandardMaterial3D = _make_emissive_material(active_color, 2.4)
-	_active_root.add_child(_make_disc(active_material, _radius, 0.16))
-	var active_ring: MeshInstance3D = _make_ring(active_material, _radius * 0.72, _radius)
-	active_ring.position.y = 0.08
-	_active_root.add_child(active_ring)
+	var active_material: StandardMaterial3D = _make_emissive_material(active_color, 2.6)
+	var core_material: StandardMaterial3D = _make_emissive_material(
+		active_color.lerp(Color.WHITE, 0.55), 3.4
+	)
+
+	if MODEL_LOADER.attach(_active_root, "boost_buoy.glb", _radius * 2.0, -0.25) == null:
+		_active_root.add_child(_make_disc(active_material, _radius, 0.16))
+		var active_ring: MeshInstance3D = _make_ring(active_material, _radius * 0.72, _radius)
+		active_ring.position.y = 0.08
+		_active_root.add_child(active_ring)
+		var core: MeshInstance3D = _make_disc(core_material, _radius * 0.34, 0.26)
+		core.position.y = 0.10
+		_active_root.add_child(core)
+
+	var beam: MeshInstance3D = _make_beam(active_material)
+	_active_root.add_child(beam)
 
 	var dim_material: StandardMaterial3D = _make_dim_material()
 	_cooldown_root.add_child(_make_disc(dim_material, _radius, 0.12))
@@ -143,6 +155,31 @@ func _make_ring(material: StandardMaterial3D, inner_radius: float, outer_radius:
 	mesh.ring_segments = 8
 	visual.mesh = mesh
 	visual.material_override = material
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return visual
+
+
+## Soft vertical column so buoys stay visible across the pitch and from the air.
+func _make_beam(source: StandardMaterial3D) -> MeshInstance3D:
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(source.albedo_color.r, source.albedo_color.g, source.albedo_color.b, 0.28)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.emission_enabled = true
+	material.emission = source.albedo_color
+	material.emission_energy_multiplier = 1.2
+
+	var visual: MeshInstance3D = MeshInstance3D.new()
+	var mesh: CylinderMesh = CylinderMesh.new()
+	mesh.top_radius = 0.10
+	mesh.bottom_radius = 0.24
+	mesh.height = 5.5
+	mesh.radial_segments = 7
+	mesh.rings = 1
+	visual.mesh = mesh
+	visual.material_override = material
+	visual.position.y = 2.8
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return visual
 

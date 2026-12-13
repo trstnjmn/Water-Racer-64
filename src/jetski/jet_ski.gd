@@ -21,6 +21,7 @@ extends RigidBody3D
 signal boost_changed(percent: float)
 
 const BUOYANCY_PROBE_SCRIPT: GDScript = preload("res://src/water/buoyancy_probe.gd")
+const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 const HULL_SIZE: Vector3 = Vector3(0.95, 0.5, 2.5)
 const HULL_HALF_HEIGHT: float = 0.25
 const AIR_ROLL_LEFT_ACTION: StringName = &"air_roll_left"
@@ -821,13 +822,42 @@ func _build_collision_shape() -> void:
 
 
 func _build_visuals() -> void:
+	if MODEL_LOADER.attach(self, "jetski.glb", HULL_SIZE.z + 0.4, -HULL_HALF_HEIGHT) != null:
+		return
+
+	var accent: Color = hull_color.lerp(Color.WHITE, 0.45)
+	var hull_material: StandardMaterial3D = _make_material(hull_color, 0.32)
+	hull_material.metallic = 0.15
+	var accent_material: StandardMaterial3D = _make_material(accent, 0.3)
 	var hull: MeshInstance3D = MeshInstance3D.new()
 	hull.name = "Hull"
 	var hull_mesh: BoxMesh = BoxMesh.new()
 	hull_mesh.size = Vector3(0.9, 0.42, 2.4)
 	hull.mesh = hull_mesh
-	hull.material_override = _make_material(hull_color, 0.4)
+	hull.material_override = hull_material
 	add_child(hull)
+
+	# Faceted bow wedge in front of the box hull.
+	var bow: MeshInstance3D = MeshInstance3D.new()
+	bow.name = "Bow"
+	var bow_mesh: PrismMesh = PrismMesh.new()
+	bow_mesh.size = Vector3(0.9, 0.55, 0.42)
+	bow_mesh.left_to_right = 0.5
+	bow.mesh = bow_mesh
+	bow.material_override = hull_material
+	bow.position = Vector3(0.0, -0.02, -1.42)
+	bow.rotation.x = -PI * 0.5
+	add_child(bow)
+
+	for side: int in [-1, 1]:
+		var stripe: MeshInstance3D = MeshInstance3D.new()
+		stripe.name = "TeamStripe"
+		var stripe_mesh: BoxMesh = BoxMesh.new()
+		stripe_mesh.size = Vector3(0.04, 0.10, 2.1)
+		stripe.mesh = stripe_mesh
+		stripe.material_override = accent_material
+		stripe.position = Vector3(float(side) * 0.46, 0.04, -0.05)
+		add_child(stripe)
 
 	var hood: MeshInstance3D = MeshInstance3D.new()
 	hood.name = "Hood"
@@ -864,6 +894,60 @@ func _build_visuals() -> void:
 	handlebar.position = Vector3(0.0, 0.7, -0.55)
 	handlebar.material_override = _make_material(Color(0.12, 0.12, 0.14), 0.5)
 	add_child(handlebar)
+
+	_build_rider(accent)
+
+
+## Simple low-poly rider with a team-coloured life vest so the two hulls read as
+## distinct players from any camera angle.
+func _build_rider(accent: Color) -> void:
+	var wetsuit: StandardMaterial3D = _make_material(Color(0.10, 0.14, 0.22), 0.6)
+	var body: MeshInstance3D = MeshInstance3D.new()
+	body.name = "RiderBody"
+	var body_mesh: CylinderMesh = CylinderMesh.new()
+	body_mesh.top_radius = 0.15
+	body_mesh.bottom_radius = 0.21
+	body_mesh.height = 0.55
+	body_mesh.radial_segments = 7
+	body_mesh.rings = 1
+	body.mesh = body_mesh
+	body.material_override = wetsuit
+	body.position = Vector3(0.0, 0.68, 0.16)
+	body.rotation.x = -0.22
+	add_child(body)
+
+	var vest: MeshInstance3D = MeshInstance3D.new()
+	vest.name = "RiderVest"
+	var vest_mesh: BoxMesh = BoxMesh.new()
+	vest_mesh.size = Vector3(0.36, 0.30, 0.30)
+	vest.mesh = vest_mesh
+	vest.material_override = _make_material(accent, 0.5)
+	vest.position = Vector3(0.0, 0.73, 0.13)
+	vest.rotation.x = -0.22
+	add_child(vest)
+
+	var head: MeshInstance3D = MeshInstance3D.new()
+	head.name = "RiderHead"
+	var head_mesh: SphereMesh = SphereMesh.new()
+	head_mesh.radius = 0.16
+	head_mesh.height = 0.34
+	head_mesh.radial_segments = 8
+	head_mesh.rings = 5
+	head.mesh = head_mesh
+	head.material_override = _make_material(Color(0.86, 0.67, 0.52), 0.6)
+	head.position = Vector3(0.0, 1.03, 0.06)
+	add_child(head)
+
+	for side: int in [-1, 1]:
+		var arm: MeshInstance3D = MeshInstance3D.new()
+		arm.name = "RiderArm"
+		var arm_mesh: BoxMesh = BoxMesh.new()
+		arm_mesh.size = Vector3(0.09, 0.09, 0.52)
+		arm.mesh = arm_mesh
+		arm.material_override = wetsuit
+		arm.position = Vector3(float(side) * 0.19, 0.80, -0.18)
+		arm.rotation.x = 0.28
+		add_child(arm)
 
 
 func _build_probes() -> void:

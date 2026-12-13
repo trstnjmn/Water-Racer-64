@@ -14,11 +14,19 @@ signal goal_scored(goal_index: int)
 signal kickoff_started
 
 const BOOST_PAD_SCRIPT: GDScript = preload("res://src/arena/boost_pad.gd")
+const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 
 const FIELD_LENGTH: float = 100.0
 const FIELD_WIDTH: float = 65.0
 const HALF_LENGTH: float = FIELD_LENGTH * 0.5
 const HALF_WIDTH: float = FIELD_WIDTH * 0.5
+
+## Bright arcade team palette: Team A blue/cyan, Team B orange/red.
+const TEAM_BLUE: Color = Color(0.10, 0.55, 1.0)
+const TEAM_CYAN: Color = Color(0.35, 0.95, 1.0)
+const TEAM_ORANGE: Color = Color(1.0, 0.40, 0.08)
+const TEAM_RED: Color = Color(1.0, 0.22, 0.16)
+const TRIM_WHITE: Color = Color(0.96, 0.98, 1.0)
 
 ## Chamfer size of the 45° corner walls.
 const CHAMFER: float = 8.0
@@ -67,9 +75,9 @@ var _boost_pads: Array[Node3D] = []
 var _wall_material: PhysicsMaterial
 var _glass_material: StandardMaterial3D
 var _frame_material: StandardMaterial3D
-var _band_material: StandardMaterial3D
 var _blue_material: StandardMaterial3D
 var _orange_material: StandardMaterial3D
+var _net_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -182,23 +190,28 @@ func _build_materials() -> void:
 	_wall_material.friction = wall_friction
 
 	_glass_material = StandardMaterial3D.new()
-	_glass_material.albedo_color = Color(0.55, 0.78, 0.92, 0.16)
+	_glass_material.albedo_color = Color(0.62, 0.88, 1.0, 0.15)
 	_glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_glass_material.roughness = 0.08
-	_glass_material.metallic = 0.15
+	_glass_material.roughness = 0.06
+	_glass_material.metallic = 0.10
 	_glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_glass_material.emission_enabled = true
-	_glass_material.emission = Color(0.35, 0.65, 0.85)
-	_glass_material.emission_energy_multiplier = 0.15
+	_glass_material.emission = Color(0.45, 0.85, 1.0)
+	_glass_material.emission_energy_multiplier = 0.12
 
 	_frame_material = StandardMaterial3D.new()
-	_frame_material.albedo_color = Color(0.09, 0.12, 0.16)
-	_frame_material.metallic = 0.7
-	_frame_material.roughness = 0.35
+	_frame_material.albedo_color = TRIM_WHITE
+	_frame_material.metallic = 0.35
+	_frame_material.roughness = 0.30
 
-	_band_material = _make_emissive_material(Color(0.16, 0.72, 1.0), 1.6)
-	_blue_material = _make_emissive_material(Color(0.2, 0.5, 1.0), 2.0)
-	_orange_material = _make_emissive_material(Color(1.0, 0.5, 0.15), 2.0)
+	_blue_material = _make_emissive_material(TEAM_BLUE, 1.8)
+	_orange_material = _make_emissive_material(TEAM_ORANGE, 1.8)
+
+	_net_material = StandardMaterial3D.new()
+	_net_material.albedo_color = Color(0.96, 0.99, 1.0, 0.45)
+	_net_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_net_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_net_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 
 func _make_emissive_material(color: Color, energy: float) -> StandardMaterial3D:
@@ -317,6 +330,8 @@ func _build_goals() -> void:
 
 		var team_material: StandardMaterial3D = _blue_material if goal_index == 0 else _orange_material
 		_add_goal_frame(side, team_material)
+		_add_goal_line(side, team_material)
+		_add_goal_net(side)
 		_add_goal_area(goal_index, side)
 
 
@@ -354,37 +369,101 @@ func _add_wall(
 		true
 	)
 
-	var band_height: float = 0.3
-	_add_box_visual(
-		body,
-		Vector3(wall_size.x + 0.08, band_height, wall_size.z + 0.02),
-		_band_material,
-		Vector3(0.0, WALL_BAND_Y - WALL_CENTER_Y, 0.0),
-		false
-	)
+	_add_wall_bands(body, wall_size)
+
+
+## Team-coloured band at the water line: the half towards +Z glows orange,
+## the half towards -Z glows blue, so each team's end reads instantly.
+func _add_wall_bands(body: StaticBody3D, wall_size: Vector3) -> void:
+	var band_height: float = 0.34
+	var band_y: float = WALL_BAND_Y - WALL_CENTER_Y
+	var along_z: bool = wall_size.z >= wall_size.x
+	var span: float = wall_size.z if along_z else wall_size.x
+	var half_span: float = span * 0.5
+	for side: int in [-1, 1]:
+		var offset: Vector3 = (
+			Vector3(0.0, 0.0, half_span * 0.5 * float(side))
+			if along_z
+			else Vector3(half_span * 0.5 * float(side), 0.0, 0.0)
+		)
+		var world_z: float = body.to_global(offset).z
+		var material: StandardMaterial3D = _orange_material if world_z > 0.0 else _blue_material
+		var band_size: Vector3 = (
+			Vector3(wall_size.x + 0.10, band_height, half_span)
+			if along_z
+			else Vector3(half_span, band_height, wall_size.z + 0.10)
+		)
+		_add_box_visual(body, band_size, material, Vector3(offset.x, band_y, offset.z), false)
 
 
 func _add_goal_frame(side: int, material: StandardMaterial3D) -> void:
-	var frame_depth: float = 0.5
 	var post_height: float = GOAL_TOP - GOAL_BOTTOM
-	var post_z: float = float(side) * (HALF_LENGTH + frame_depth * 0.5)
+	var post_z: float = float(side) * (HALF_LENGTH + 0.25)
+
+	var pivot: Node3D = Node3D.new()
+	pivot.name = "GoalFrame%d" % (0 if side < 0 else 1)
+	pivot.position = Vector3(0.0, GOAL_BOTTOM, post_z)
+	pivot.rotation.y = 0.0 if side < 0 else PI
+	add_child(pivot)
+
+	if MODEL_LOADER.attach(pivot, "goal_frame.glb", GOAL_WIDTH, 0.0) != null:
+		return
 
 	for x_sign: int in [-1, 1]:
 		_add_box_visual(
-			self,
-			Vector3(0.45, post_height, frame_depth),
+			pivot,
+			Vector3(0.6, post_height, 0.6),
 			material,
-			Vector3(float(x_sign) * GOAL_WIDTH * 0.5, (GOAL_TOP + GOAL_BOTTOM) * 0.5, post_z),
+			Vector3(float(x_sign) * GOAL_WIDTH * 0.5, post_height * 0.5, 0.0),
 			true
 		)
 
 	_add_box_visual(
-		self,
-		Vector3(GOAL_WIDTH + 0.45, 0.45, frame_depth),
+		pivot,
+		Vector3(GOAL_WIDTH + 0.6, 0.6, 0.6),
 		material,
-		Vector3(0.0, GOAL_TOP, post_z),
+		Vector3(0.0, post_height, 0.0),
 		true
 	)
+
+
+## Glowing line across the goal mouth at water level so the target reads from
+## across the pitch.
+func _add_goal_line(side: int, material: StandardMaterial3D) -> void:
+	_add_box_visual(
+		self,
+		Vector3(GOAL_WIDTH, 0.10, 0.45),
+		material,
+		Vector3(0.0, 0.12, float(side) * (HALF_LENGTH + 0.22)),
+		false
+	)
+
+
+## Simple white net across the back of the recess.
+func _add_goal_net(side: int) -> void:
+	var net_z: float = float(side) * (HALF_LENGTH + GOAL_DEPTH - 0.30)
+	var net_height: float = GOAL_TOP - GOAL_BOTTOM
+	var net_center_y: float = (GOAL_TOP + GOAL_BOTTOM) * 0.5
+	var columns: int = 11
+	var rows: int = 6
+	for index: int in range(columns):
+		var x: float = -GOAL_WIDTH * 0.5 + GOAL_WIDTH * float(index) / float(columns - 1)
+		_add_box_visual(
+			self,
+			Vector3(0.055, net_height, 0.055),
+			_net_material,
+			Vector3(x, net_center_y, net_z),
+			false
+		)
+	for index: int in range(rows):
+		var y: float = GOAL_BOTTOM + net_height * float(index) / float(rows - 1)
+		_add_box_visual(
+			self,
+			Vector3(GOAL_WIDTH, 0.055, 0.055),
+			_net_material,
+			Vector3(0.0, y, net_z),
+			false
+		)
 
 
 func _add_goal_area(goal_index: int, side: int) -> void:

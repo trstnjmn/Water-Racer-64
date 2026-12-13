@@ -12,7 +12,12 @@ const JET_SKI_SCRIPT: GDScript = preload("res://src/jetski/jet_ski.gd")
 const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
 const MATCH_MANAGER_SCRIPT: GDScript = preload("res://src/match/match_manager.gd")
 const MATCH_HUD_SCRIPT: GDScript = preload("res://src/ui/match_hud.gd")
+const COASTAL_ENVIRONMENT_SCRIPT: GDScript = preload("res://src/environment/coastal_environment.gd")
 const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd")
+
+## Open ocean beyond the pitch so the camera sees water to the horizon.
+const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
+const WATER_SEGMENTS: Vector2i = Vector2i(150, 120)
 
 var _camera: Camera3D
 var _water: MeshInstance3D
@@ -28,7 +33,6 @@ var _simulation_time: float = 0.0
 
 func _ready() -> void:
 	_create_environment()
-	_create_sun()
 	_create_water()
 	_create_arena()
 	_create_ball()
@@ -70,38 +74,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _create_environment() -> void:
-	var sky_material: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.19, 0.42, 0.68)
-	sky_material.sky_horizon_color = Color(0.72, 0.83, 0.90)
-	sky_material.ground_bottom_color = Color(0.04, 0.12, 0.18)
-	sky_material.ground_horizon_color = Color(0.55, 0.70, 0.78)
-
-	var sky: Sky = Sky.new()
-	sky.sky_material = sky_material
-
-	var environment: Environment = Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_energy = 0.45
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.62, 0.78, 0.88)
-	environment.fog_density = 0.004
-
-	var world_environment: WorldEnvironment = WorldEnvironment.new()
-	world_environment.environment = environment
-	add_child(world_environment)
-
-
-func _create_sun() -> void:
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.85)
-	sun.light_energy = 1.6
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 250.0
-	add_child(sun)
+	var environment: Node3D = Node3D.new()
+	environment.name = "CoastalEnvironment"
+	environment.set_script(COASTAL_ENVIRONMENT_SCRIPT)
+	add_child(environment)
 
 
 func _create_water() -> void:
@@ -109,6 +85,8 @@ func _create_water() -> void:
 	_water.name = "Water"
 	_water.set_script(WATER_MESH_SCRIPT)
 	_water.set("animate", false)
+	_water.set("water_size", WATER_SIZE)
+	_water.set("mesh_segments", WATER_SEGMENTS)
 	add_child(_water)
 
 
@@ -131,7 +109,7 @@ func _create_jet_ski() -> void:
 	_jet_ski = RigidBody3D.new()
 	_jet_ski.name = "JetSki"
 	_jet_ski.set_script(JET_SKI_SCRIPT)
-	_jet_ski.set("hull_color", Color(0.2, 0.55, 1.0))
+	_jet_ski.set("hull_color", Color(0.10, 0.55, 1.0))
 	_jet_ski.position = Vector3(0.0, 1.2, -12.0)
 	_jet_ski.rotation.y = PI
 	add_child(_jet_ski)
@@ -142,7 +120,7 @@ func _create_opponent_jet_ski() -> void:
 	_opponent_ski.name = "OpponentJetSki"
 	_opponent_ski.set_script(JET_SKI_SCRIPT)
 	_opponent_ski.set("is_player_controlled", false)
-	_opponent_ski.set("hull_color", Color(1.0, 0.45, 0.12))
+	_opponent_ski.set("hull_color", Color(1.0, 0.40, 0.08))
 	_opponent_ski.position = Vector3(0.0, 1.2, 12.0)
 	add_child(_opponent_ski)
 
