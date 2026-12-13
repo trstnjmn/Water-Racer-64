@@ -76,26 +76,6 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
-@export_group("Wake")
-## Whether the moving hull leaves a wake on the shared wave field.
-@export var wake_enabled: bool = true
-## Minimum speed before a wake impulse is spawned.
-@export var wake_min_speed: float = 4.0
-## Base height of a wake crest.
-@export var wake_amplitude: float = 0.15
-## Radius the wake ring can travel within.
-@export var wake_radius: float = 9.0
-## Wavelength of the wake crests.
-@export var wake_wavelength: float = 4.6
-## Expansion speed of the wake ring.
-@export var wake_speed: float = 4.2
-## How long a wake crest lives before it fades out.
-@export var wake_lifetime_sec: float = 1.7
-## How long the white foam trail behind the hull stays visible.
-@export var wake_trail_sec: float = 1.5
-## World width of the foam trail right behind the hull.
-@export var wake_trail_width: float = 0.55
-
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
 @export var air_jump_forward_impulse: float = 1.2
@@ -153,8 +133,6 @@ var simulation_time: float = 0.0
 var controls: JetSkiControls = JetSkiControls.new()
 
 var _boost_charge: float = 0.0
-var _wake_timer: float = 0.0
-var _wake_sample_timer: float = 0.0
 var _boost_visual_time: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
@@ -182,12 +160,6 @@ var _probes: Array[Node3D] = []
 var _boost_flame: MeshInstance3D
 var _boost_core: MeshInstance3D
 var _boost_glow: OmniLight3D
-var _trail_mesh: ImmediateMesh
-var _trail_points: Array[Vector3] = []
-var _trail_ages: PackedFloat32Array = PackedFloat32Array()
-var _trail_strength: PackedFloat32Array = PackedFloat32Array()
-var _trail_speed: PackedFloat32Array = PackedFloat32Array()
-var _spray: CPUParticles3D
 
 
 func _ready() -> void:
@@ -208,8 +180,6 @@ func _ready() -> void:
 	_build_visuals()
 	_build_probes()
 	_build_boost_effects()
-	_build_wake_trail()
-	_build_rooster_tail()
 
 
 ## Keeps the jet-ski and its probes on the same clock as the rendered water.
@@ -268,16 +238,7 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_was_in_water = false
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
-	_wake_timer = 0.0
-	_wake_sample_timer = 0.0
 	_boost_visual_time = 0.0
-	_trail_points.clear()
-	_trail_ages.clear()
-	_trail_strength.clear()
-	_trail_speed.clear()
-	_rebuild_wake_trail()
-	if _spray != null:
-		_spray.emitting = false
 	_set_boost_visuals(false)
 	reset_physics_interpolation()
 
@@ -368,8 +329,6 @@ func _physics_process(delta: float) -> void:
 		angular_velocity = Vector3.ZERO
 
 	_update_boost_effects(delta, boost_active)
-	_update_wake(delta, local_forward, forward_speed, water_contact)
-	_update_rooster_tail(forward_speed, water_contact, boost_active)
 
 	_was_in_water = in_water
 
@@ -1324,254 +1283,6 @@ func _update_boost_effects(delta: float, active: bool) -> void:
 	_boost_flame.scale = Vector3(width, flicker, width)
 	_boost_core.scale = Vector3(1.0, 0.85 + 0.25 * sin(_boost_visual_time * 61.0), 1.0)
 	_boost_glow.light_energy = 1.9 * maxf(flicker, 0.4)
-
-
-## Leaves a short-lived wake crest in the wave field and draws a white foam
-## trail on the water while the hull planes fast enough.
-func _update_wake(
-	delta: float,
-	forward: Vector3,
-	forward_speed: float,
-	water_contact: float
-) -> void:
-	var speed: float = absf(forward_speed)
-	var planing: bool = water_contact > 0.15 and speed >= wake_min_speed
-	_wake_sample_timer = maxf(_wake_sample_timer - delta, 0.0)
-
-	if planing and _wake_sample_timer <= 0.0:
-		_wake_sample_timer = 0.055
-		var origin: Vector3 = global_position - forward * 1.15
-		_trail_points.append(Vector3(origin.x, 0.0, origin.z))
-		_trail_ages.append(0.0)
-		_trail_strength.append(clampf((speed - wake_min_speed) / 10.0, 0.35, 1.0))
-		_trail_speed.append(speed)
-		while _trail_points.size() > 28:
-			_trail_points.remove_at(0)
-			_trail_ages.remove_at(0)
-			_trail_strength.remove_at(0)
-			_trail_speed.remove_at(0)
-
-	for index: int in range(_trail_ages.size()):
-		_trail_ages[index] += delta
-	while _trail_ages.size() > 0 and _trail_ages[0] > wake_trail_sec:
-		_trail_points.remove_at(0)
-		_trail_ages.remove_at(0)
-		_trail_strength.remove_at(0)
-		_trail_speed.remove_at(0)
-	_rebuild_wake_trail()
-
-	if not wake_enabled or _wave_manager == null:
-		return
-	if not _wave_manager.has_method("register_dynamic_impulse"):
-		return
-	if not planing or _wake_timer > 0.0:
-		return
-
-	var intensity: float = clampf((speed - wake_min_speed) / 12.0, 0.0, 1.0)
-	_wake_timer = clampf(0.40 - intensity * 0.18, 0.16, 0.40)
-	_wave_manager.call(
-		"register_dynamic_impulse",
-		global_position - forward * 1.1,
-		wake_amplitude * (0.55 + 0.45 * intensity),
-		wake_radius,
-		wake_wavelength,
-		wake_speed,
-		wake_lifetime_sec,
-		Vector2(-forward.x, -forward.z),
-		simulation_time
-	)
-
-
-func _build_wake_trail() -> void:
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	_trail_mesh = ImmediateMesh.new()
-	var trail: MeshInstance3D = MeshInstance3D.new()
-	trail.name = "WakeTrail"
-	trail.mesh = _trail_mesh
-	trail.material_override = material
-	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(trail)
-
-
-## Rebuilds the wake as a centre wash plus two diverging Kelvin-style arms, all
-## glued to the wave surface and faded with age.
-func _rebuild_wake_trail() -> void:
-	if _trail_mesh == null:
-		return
-	_trail_mesh.clear_surfaces()
-	if _trail_points.size() < 2:
-		return
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index: int in range(_trail_points.size() - 1):
-		var point_a: Vector3 = _trail_points[index]
-		var point_b: Vector3 = _trail_points[index + 1]
-		var heading: Vector3 = point_b - point_a
-		heading.y = 0.0
-		if heading.length_squared() < 0.0001:
-			continue
-		heading = heading.normalized()
-		var side: Vector3 = Vector3(-heading.z, 0.0, heading.x)
-		var age_a: float = _trail_ages[index]
-		var age_b: float = _trail_ages[index + 1]
-		var fade_a: float = clampf(1.0 - age_a / maxf(wake_trail_sec, 0.01), 0.0, 1.0)
-		var fade_b: float = clampf(1.0 - age_b / maxf(wake_trail_sec, 0.01), 0.0, 1.0)
-		var strength_a: float = _trail_strength[index]
-		var strength_b: float = _trail_strength[index + 1]
-		var speed_a: float = _trail_speed[index]
-		var speed_b: float = _trail_speed[index + 1]
-
-		# Turbulent prop wash straight behind the pump.
-		var wash_a: float = 0.34 + age_a * 0.55
-		var wash_b: float = 0.34 + age_b * 0.55
-		_add_wake_band(
-			point_a, point_b, side,
-			-wash_a, wash_a, -wash_b, wash_b,
-			fade_a * 0.55 * strength_a, fade_b * 0.55 * strength_b
-		)
-
-		# Kelvin arms: roughly 19.5 degrees away from the track, so the V opens at
-		# about 0.35 m sideways per metre travelled.
-		var arm_a: float = minf(0.35 * speed_a * age_a, 12.0)
-		var arm_b: float = minf(0.35 * speed_b * age_b, 12.0)
-		var edge_a: float = 0.22 + age_a * 0.28
-		var edge_b: float = 0.22 + age_b * 0.28
-		_add_wake_band(
-			point_a, point_b, side,
-			arm_a - edge_a, arm_a + edge_a,
-			arm_b - edge_b, arm_b + edge_b,
-			fade_a * 0.42 * strength_a, fade_b * 0.42 * strength_b
-		)
-		_add_wake_band(
-			point_a, point_b, side,
-			-(arm_a + edge_a), -(arm_a - edge_a),
-			-(arm_b + edge_b), -(arm_b - edge_b),
-			fade_a * 0.42 * strength_a, fade_b * 0.42 * strength_b
-		)
-	_trail_mesh.surface_end()
-
-
-func _add_wake_band(
-	point_a: Vector3,
-	point_b: Vector3,
-	side: Vector3,
-	inner_a: float,
-	outer_a: float,
-	inner_b: float,
-	outer_b: float,
-	alpha_a: float,
-	alpha_b: float
-) -> void:
-	var ia: Vector3 = _trail_surface_point(point_a + side * inner_a)
-	var oa: Vector3 = _trail_surface_point(point_a + side * outer_a)
-	var ib: Vector3 = _trail_surface_point(point_b + side * inner_b)
-	var ob: Vector3 = _trail_surface_point(point_b + side * outer_b)
-	_add_trail_vertex(ia, alpha_a)
-	_add_trail_vertex(oa, alpha_a)
-	_add_trail_vertex(ob, alpha_b)
-	_add_trail_vertex(ia, alpha_a)
-	_add_trail_vertex(ob, alpha_b)
-	_add_trail_vertex(ib, alpha_b)
-
-
-func _trail_surface_point(point: Vector3) -> Vector3:
-	var water_height: float = _sample_water_height(point, simulation_time)
-	return Vector3(point.x, water_height + 0.06, point.z)
-
-
-func _add_trail_vertex(point: Vector3, alpha: float) -> void:
-	_trail_mesh.surface_set_color(Color(0.88, 0.97, 1.0, alpha))
-	_trail_mesh.surface_add_vertex(point)
-
-
-## Pressurised water jet out of the pump nozzle. Visible whenever the hull is
-## under power on the water, and noticeably longer and wider while boosting.
-func _build_rooster_tail() -> void:
-	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_texture = _make_spray_texture()
-	material.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var quad: QuadMesh = QuadMesh.new()
-	quad.size = Vector2(0.55, 0.55)
-	quad.material = material
-
-	var ramp: Gradient = Gradient.new()
-	ramp.colors = PackedColorArray([
-		Color(0.96, 0.99, 1.0, 0.95),
-		Color(0.90, 0.97, 1.0, 0.55),
-		Color(0.88, 0.96, 1.0, 0.0),
-	])
-	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-
-	_spray = CPUParticles3D.new()
-	_spray.name = "RoosterTail"
-	_spray.amount = 56
-	_spray.lifetime = 0.62
-	_spray.local_coords = false
-	_spray.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-	_spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	_spray.emission_sphere_radius = 0.10
-	_spray.direction = Vector3(0.0, 0.30, 1.0)
-	_spray.spread = 12.0
-	_spray.initial_velocity_min = 5.0
-	_spray.initial_velocity_max = 8.0
-	_spray.gravity = Vector3(0.0, -9.8, 0.0)
-	_spray.scale_amount_min = 0.16
-	_spray.scale_amount_max = 0.28
-	_spray.color = Color(1.0, 1.0, 1.0, 1.0)
-	_spray.color_ramp = ramp
-	_spray.mesh = quad
-	_spray.position = Vector3(0.0, 0.12, 1.40)
-	_spray.emitting = false
-	add_child(_spray)
-
-
-func _update_rooster_tail(
-	forward_speed: float,
-	water_contact: float,
-	boosting: bool
-) -> void:
-	if _spray == null:
-		return
-	var speed: float = absf(forward_speed)
-	var under_power: bool = controls.throttle > 0.05 or boosting or speed > 1.5
-	var active: bool = water_contact > 0.12 and under_power
-	_spray.emitting = active
-	if not active:
-		return
-	var intensity: float = clampf(speed / 16.0, 0.0, 1.0)
-	if boosting:
-		intensity = clampf(intensity + 0.65, 0.0, 1.55)
-	_spray.initial_velocity_min = 5.0 + intensity * 6.5
-	_spray.initial_velocity_max = 8.0 + intensity * 9.5
-	_spray.scale_amount_max = 0.28 + intensity * 0.22
-	_spray.spread = 11.0 + intensity * 9.0
-	_spray.direction = Vector3(0.0, 0.28 + intensity * 0.22, 1.0)
-
-
-## Soft round sprite for the spray particles.
-func _make_spray_texture() -> ImageTexture:
-	var resolution: int = 32
-	var image: Image = Image.create(resolution, resolution, false, Image.FORMAT_RGBA8)
-	for y: int in range(resolution):
-		for x: int in range(resolution):
-			var u: float = (float(x) + 0.5) / float(resolution) * 2.0 - 1.0
-			var v: float = (float(y) + 0.5) / float(resolution) * 2.0 - 1.0
-			var distance: float = sqrt(u * u + v * v)
-			var alpha: float = clampf(1.0 - distance, 0.0, 1.0)
-			alpha = alpha * alpha
-			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, alpha))
-	return ImageTexture.create_from_image(image)
 
 
 func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
