@@ -76,6 +76,22 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
+@export_group("Wake")
+## Whether the moving hull pushes real wake rings into the wave field.
+@export var wake_enabled: bool = true
+## Speed at which the hull starts leaving a wake.
+@export var wake_min_speed: float = 4.0
+## Base crest height of one wake ring.
+@export var wake_amplitude: float = 0.18
+## Reach of a wake ring in metres.
+@export var wake_radius: float = 8.5
+## Distance between wake crests.
+@export var wake_wavelength: float = 3.6
+## Expansion speed of the wake ring.
+@export var wake_speed: float = 3.4
+## Lifetime of one wake ring.
+@export var wake_lifetime_sec: float = 1.6
+
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
 @export var air_jump_forward_impulse: float = 1.2
@@ -128,11 +144,15 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## [method set_simulation_time]; otherwise the ski advances its own clock.
 var simulation_time: float = 0.0
 
+## Shared wake bridge; when set, the hull pushes real rings into the wave field.
+var wake_field: Node
+
 ## Commands consumed by [method _physics_process]. The player path fills this
 ## from the input map; AI controllers write into it directly.
 var controls: JetSkiControls = JetSkiControls.new()
 
 var _boost_charge: float = 0.0
+var _wake_timer: float = 0.0
 var _boost_visual_time: float = 0.0
 var _jump_cooldown: float = 0.0
 var _air_jump_charges: int = 0
@@ -189,6 +209,11 @@ func set_simulation_time(time_sec: float) -> void:
 	_sync_probe_time()
 
 
+## Wires the hull to the shared wake field.
+func set_wake_field(field: Node) -> void:
+	wake_field = field
+
+
 ## Locks or unlocks player input. While locked, throttle, steering, jump, flips
 ## and boost are ignored, but buoyancy and self-righting stay active so the hull
 ## still settles on the water and the kickoff pose looks natural.
@@ -238,6 +263,7 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_was_in_water = false
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
+	_wake_timer = 0.0
 	_boost_visual_time = 0.0
 	_set_boost_visuals(false)
 	reset_physics_interpolation()
@@ -329,6 +355,7 @@ func _physics_process(delta: float) -> void:
 		angular_velocity = Vector3.ZERO
 
 	_update_boost_effects(delta, boost_active)
+	_update_wake(delta, local_forward, forward_speed, water_contact)
 
 	_was_in_water = in_water
 
@@ -1195,6 +1222,40 @@ func _build_probes() -> void:
 		probe.normal_influence = 0.2
 		add_child(probe)
 		_probes.append(probe)
+
+
+## Pushes a real wake ring into the shared wave field while the hull planes. The
+## ring is registered for buoyancy and mirrored into the water shader, so the
+## rendered surface rises with it.
+func _update_wake(
+	delta: float,
+	forward: Vector3,
+	forward_speed: float,
+	water_contact: float
+) -> void:
+	_wake_timer = maxf(_wake_timer - delta, 0.0)
+	if not wake_enabled or wake_field == null:
+		return
+	if not wake_field.has_method("spawn_impulse"):
+		return
+
+	var speed: float = absf(forward_speed)
+	if water_contact < 0.15 or speed < wake_min_speed or _wake_timer > 0.0:
+		return
+
+	var intensity: float = clampf((speed - wake_min_speed) / 12.0, 0.0, 1.0)
+	_wake_timer = clampf(0.34 - intensity * 0.12, 0.20, 0.34)
+	wake_field.call(
+		"spawn_impulse",
+		global_position - forward * 1.1,
+		wake_amplitude * (0.55 + 0.45 * intensity),
+		wake_radius,
+		wake_wavelength,
+		wake_speed,
+		wake_lifetime_sec,
+		Vector2(-forward.x, -forward.z),
+		simulation_time
+	)
 
 
 ## Twin boost flames plus a light at the jet nozzle. Hidden until the tank is
