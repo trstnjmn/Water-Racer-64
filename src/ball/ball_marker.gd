@@ -77,7 +77,9 @@ func _process(delta: float) -> void:
 
 
 func _update_pose() -> void:
-	if _target == null:
+	# Hide the ground circle while the ball is parked out of play during the
+	# kickoff countdown, otherwise a lone ring sits in the centre of the pitch.
+	if _target == null or not _target.visible:
 		visible = false
 		return
 	visible = true

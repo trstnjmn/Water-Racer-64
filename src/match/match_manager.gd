@@ -68,7 +68,7 @@ func setup(
 		_arena.set_auto_kickoff(false)
 		if not _arena.goal_scored.is_connected(_on_arena_goal):
 			_arena.goal_scored.connect(_on_arena_goal)
-		_arena.force_kickoff()
+		_arena.force_kickoff(false)
 
 	_phase_timer = maxf(initial_countdown_sec, 0.0)
 	_last_countdown_second = -1
@@ -87,6 +87,8 @@ func _process(delta: float) -> void:
 				_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
+				if _arena != null:
+					_arena.drop_ball_for_kickoff()
 				_set_controls(true)
 				_play_cue(AudioManager.Event.COUNTDOWN_GO, -6.0)
 		Phase.PLAYING:
@@ -186,7 +188,7 @@ func _handle_time_expired() -> void:
 
 func _begin_kickoff_countdown() -> void:
 	if _arena != null:
-		_arena.force_kickoff()
+		_arena.force_kickoff(false)
 	_phase_timer = maxf(kickoff_countdown_sec, 0.0)
 	_last_countdown_second = -1
 	_set_controls(false)

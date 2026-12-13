@@ -53,7 +53,11 @@ const GOAL_TRIGGER_DEPTH: float = 2.0
 ## goal pause plus kickoff countdown itself.
 @export var auto_kickoff: bool = true
 @export var kickoff_delay: float = 0.8
-@export var ball_kickoff_position: Vector3 = Vector3(0.0, 2.2, 0.0)
+## Kickoff ball is hidden and frozen during the countdown, then dropped from
+## above into a random point inside this central circle when play starts.
+@export var kickoff_drop_radius: float = 12.0
+@export var kickoff_drop_height: float = 14.0
+@export var ball_countdown_position: Vector3 = Vector3(0.0, 30.0, 0.0)
 ## The player spawns in the blue (Team A) half and attacks the orange goal.
 @export var jet_ski_kickoff_position: Vector3 = Vector3(0.0, 1.2, -12.0)
 @export var jet_ski_kickoff_yaw: float = PI
@@ -133,11 +137,52 @@ func set_participants(
 	_opponent_ski = opponent_ski
 
 
-## Resets ball and jet-ski immediately, skipping any pending kickoff delay.
-func force_kickoff() -> void:
+## Resets ball and jet-skis immediately, skipping any pending kickoff delay.
+## With [param drop_immediately] false the ball stays parked until the match
+## countdown ends and [method drop_ball_for_kickoff] is called.
+func force_kickoff(drop_immediately: bool = true) -> void:
 	_kickoff_pending = false
 	_kickoff_timer = 0.0
 	_perform_kickoff()
+	if drop_immediately:
+		drop_ball_for_kickoff()
+
+
+## Drops the ball from above into a random point of the central circle. Uses
+## sqrt(randf()) so points are spread evenly over the area, not clumped in the
+## middle, and unfreezes the body so it falls under gravity.
+func drop_ball_for_kickoff() -> void:
+	if _ball == null:
+		return
+	var angle: float = randf() * TAU
+	var radius: float = kickoff_drop_radius * sqrt(randf())
+	var drop_position: Vector3 = Vector3(
+		cos(angle) * radius, kickoff_drop_height, sin(angle) * radius
+	)
+	if _ball is GameBall:
+		(_ball as GameBall).reset_state(drop_position)
+	else:
+		_ball.global_position = drop_position
+		_ball.linear_velocity = Vector3.ZERO
+		_ball.angular_velocity = Vector3.ZERO
+		_ball.sleeping = false
+	_ball.freeze = false
+	_ball.visible = true
+
+
+## Hides and freezes the ball out of play while the kickoff countdown runs.
+func _park_ball_for_countdown() -> void:
+	if _ball == null:
+		return
+	if _ball is GameBall:
+		(_ball as GameBall).reset_state(ball_countdown_position)
+	else:
+		_ball.global_position = ball_countdown_position
+		_ball.linear_velocity = Vector3.ZERO
+		_ball.angular_velocity = Vector3.ZERO
+		_ball.sleeping = false
+	_ball.freeze = true
+	_ball.visible = false
 
 
 func get_goal_zone_count() -> int:
@@ -511,14 +556,7 @@ func _on_goal_body_entered(body: Node3D, goal_index: int) -> void:
 
 
 func _perform_kickoff() -> void:
-	if _ball != null:
-		if _ball is GameBall:
-			(_ball as GameBall).reset_state(ball_kickoff_position)
-		else:
-			_ball.global_position = ball_kickoff_position
-			_ball.linear_velocity = Vector3.ZERO
-			_ball.angular_velocity = Vector3.ZERO
-			_ball.sleeping = false
+	_park_ball_for_countdown()
 
 	if _jet_ski != null:
 		_reset_jet_ski(_jet_ski, jet_ski_kickoff_position, jet_ski_kickoff_yaw)
