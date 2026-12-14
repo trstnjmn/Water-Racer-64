@@ -90,7 +90,8 @@ func _ready() -> void:
 	_create_opponent_jet_ski()
 	_create_extra_players()
 	_create_camera()
-	_create_dev_camera()
+	if OS.is_debug_build():
+		_create_dev_camera()
 	_bind_arena()
 	_create_match()
 	_create_bot()
@@ -101,14 +102,16 @@ func _ready() -> void:
 	_create_menus()
 	_create_overlay_screens()
 	_create_gimmick_manager()
-	_create_dev_panel()
+	if OS.is_debug_build():
+		_create_dev_panel()
 	_create_environment_manager()
 	if _hud != null and _environment_manager != null:
 		_hud.call("set_environment", _environment_manager)
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
-	print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc pause, R kickoff reset. Boost pads float on the waves.")
+	if OS.is_debug_build():
+		print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc pause, R kickoff reset. Boost pads float on the waves.")
 
 
 func _process(delta: float) -> void:
@@ -144,7 +147,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
 			return
-		if key.physical_keycode == KEY_R and _match_active and _arena != null:
+		if OS.is_debug_build() and key.physical_keycode == KEY_R and _match_active and _arena != null:
 			_arena.call("force_kickoff")
 
 
@@ -694,7 +697,8 @@ func _bind_arena() -> void:
 
 
 func _on_goal_scored(goal_index: int) -> void:
-	print("Sandbox: goal event on side ", goal_index)
+	if OS.is_debug_build():
+		print("Sandbox: goal event on side ", goal_index)
 
 
 ## The ball is hidden and frozen during COUNTDOWN, so the camera must not look

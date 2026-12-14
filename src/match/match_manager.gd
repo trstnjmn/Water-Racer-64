@@ -317,4 +317,5 @@ func _set_controls(enabled: bool) -> void:
 func _set_phase(phase: int) -> void:
 	_phase = phase
 	phase_changed.emit(phase)
-	print("Match phase: ", get_phase_name())
+	if OS.is_debug_build():
+		print("Match phase: ", get_phase_name())
