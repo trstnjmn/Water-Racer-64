@@ -39,7 +39,7 @@ func setup(settings: MatchSettings) -> void:
 func _process(_delta: float) -> void:
 	# Nach dem Schließen einer Unterseite darf nie ein „focus-loses" Menü
 	# zurückbleiben — sonst wirken Tastatur und Gamepad tot.
-	if not visible or OptionsScreen.is_open:
+	if not visible or OptionsScreen.is_open or UpdateDialog.is_open:
 		return
 	var owner: Control = get_viewport().gui_get_focus_owner()
 	if owner == null or not is_ancestor_of(owner):

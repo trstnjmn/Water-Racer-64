@@ -4,7 +4,10 @@ extends CanvasLayer
 
 signal dismissed
 
+static var is_open: bool = false
+
 var _checker: UpdateChecker
+var _release_url: String = ""
 var _panel: WlPanel
 var _version_label: Label
 var _notes_label: Label
@@ -37,7 +40,22 @@ func show_update(version: String, notes: String) -> void:
 	_download_button.disabled = false
 	_open_button.disabled = true
 	visible = true
+	is_open = true
 	_download_button.grab_focus()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		_close()
+		event.set_input_as_handled()
+
+
+func _close() -> void:
+	visible = false
+	is_open = false
+	dismissed.emit()
 
 
 func _clean_notes(notes: String) -> String:
@@ -54,12 +72,14 @@ func _clean_notes(notes: String) -> String:
 	return "\n".join(lines) if not lines.is_empty() else "Keine Beschreibung vorhanden."
 
 
-func _on_update_available(version: String, notes: String, _url: String) -> void:
+func _on_update_available(version: String, notes: String, url: String) -> void:
+	_release_url = url
 	show_update(version, notes)
 
 
 func _on_no_update() -> void:
 	visible = false
+	is_open = false
 
 
 func _on_download_finished(path: String) -> void:
@@ -166,10 +186,14 @@ func _on_open_pressed() -> void:
 
 
 func _on_release_pressed() -> void:
-	if _checker != null:
-		_checker.open_release()
+	var url: String = _release_url if not _release_url.is_empty() else UpdateChecker.RELEASES_URL
+	DisplayServer.clipboard_set(url)
+	_status_label.text = "URL kopiert: %s" % url
+	var error: int = OS.shell_open(url)
+	if error != OK:
+		OS.execute("xdg-open", [url])
+		_status_label.text = "Browser evtl. blockiert — URL wurde kopiert: %s" % url
 
 
 func _on_later_pressed() -> void:
-	visible = false
-	dismissed.emit()
+	_close()
