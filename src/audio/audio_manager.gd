@@ -440,38 +440,48 @@ func _to_wav(samples: PackedFloat32Array, looping: bool) -> AudioStreamWAV:
 
 
 func _synth_engine() -> AudioStreamWAV:
-	# Warm marine exhaust: a harmonic stack on the firing frequency (no buzzy
-	# saw), a slow putt-putt swell, a soft thump per cylinder firing and a rough
-	# water churn. Every layer has an integer number of cycles per second, so the
-	# loop is periodic by construction and has no seam click.
-	var firing_hz: float = 45.0
-	var lfo_hz: float = 9.0
-	var churn_frequencies: PackedFloat32Array = PackedFloat32Array([
-		3.0, 5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 89.0,
-	])
-	var churn_phases: PackedFloat32Array = PackedFloat32Array()
-	churn_phases.resize(churn_frequencies.size())
-	for index: int in range(churn_phases.size()):
-		churn_phases[index] = _rng.randf_range(0.0, TAU)
-
+	# Dunkler, dicker Twin-Zylinder (Harley-Charakter): tiefe Zündfrequenz,
+	# starke Grundwelle, ungleichmäßiger Doppel-Schlag und viel gefiltertes
+	# Rumpeln. Alle Frequenzen sind ganzzahlige Vielfache von 0,5 Hz, damit die
+	# 2-Sekunden-Schleife ohne Klick nahtlos bleibt.
+	var firing_hz: float = 24.0
+	var sub_hz: float = 12.0
+	var lfo_hz: float = 3.0
 	var rendered: PackedFloat32Array = _new_buffer(2.0)
 	var smoothed: float = 0.0
+	var noise_1: float = 0.0
+	var noise_2: float = 0.0
+
 	for index: int in range(rendered.size()):
 		var t: float = float(index) / float(MIX_RATE)
 		var cycle: float = fmod(t * firing_hz, 1.0)
+
+		# Grundton mit wenigen, stark gedämpften Obertönen — kein scharfes Sägezahn.
 		var tone: float = 0.0
-		for harmonic: int in range(1, 7):
-			var amplitude: float = 1.0 / pow(float(harmonic), 1.35)
+		for harmonic: int in range(1, 6):
+			var amplitude: float = 1.0 / pow(float(harmonic), 2.1)
 			tone += sin(TAU * firing_hz * float(harmonic) * t) * amplitude
-		tone *= 0.30
-		var lfo: float = 0.72 + 0.28 * sin(TAU * lfo_hz * t)
-		var thump: float = exp(-cycle * 9.0) * sin(TAU * 62.0 * t) * 0.16
-		var churn: float = 0.0
-		for churn_index: int in range(churn_frequencies.size()):
-			churn += sin(TAU * churn_frequencies[churn_index] * t + churn_phases[churn_index]) * 0.16
-		churn *= 0.55
-		var value: float = tone * lfo + thump + churn
-		smoothed = lerpf(smoothed, value, 0.24)
+		tone *= 0.5
+
+		# Zwei ungleichmäßige Zündungen pro Umdrehung: "potato-potato".
+		var second: float = cycle - 0.35
+		if second < 0.0:
+			second += 1.0
+		var thump: float = (
+			exp(-cycle * 11.0) * 0.42
+			+ exp(-second * 15.0) * 0.24
+		) * sin(TAU * 52.0 * t)
+
+		var sub: float = sin(TAU * sub_hz * t) * 0.32
+		var lfo: float = 0.86 + 0.14 * sin(TAU * lfo_hz * t)
+
+		# Zweistufig tiefpassgefiltertes Rauschen = dunkles Motor-Rumpeln.
+		noise_1 = lerpf(noise_1, _rng.randf_range(-1.0, 1.0), 0.05)
+		noise_2 = lerpf(noise_2, noise_1, 0.11)
+		var rumble: float = noise_2 * 0.5
+
+		var value: float = (tone + sub + thump) * lfo + rumble
+		smoothed = lerpf(smoothed, value, 0.42)
 		rendered[index] = smoothed
 
 	var loop_length: int = rendered.size() / 2
@@ -480,7 +490,7 @@ func _synth_engine() -> AudioStreamWAV:
 	for index: int in range(loop_length):
 		samples[index] = rendered[loop_length + index]
 
-	_normalize(samples, 0.55)
+	_normalize(samples, 0.62)
 	return _to_wav(samples, true)
 
 

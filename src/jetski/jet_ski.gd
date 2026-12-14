@@ -1819,8 +1819,9 @@ func _update_audio(
 	var speed_norm: float = clampf(speed / 22.0, 0.0, 1.0)
 	var throttle: float = clampf(controls.throttle, 0.0, 1.0)
 	var wet: bool = water_contact > 0.05
-	_engine_player.volume_db = lerpf(-30.0, -11.0, maxf(throttle * 0.85, speed_norm * 0.9))
-	_engine_player.pitch_scale = clampf(0.85 + speed_norm * 0.52 + throttle * 0.08, 0.75, 1.6)
+	_engine_player.volume_db = lerpf(-26.0, -10.0, maxf(throttle * 0.85, speed_norm * 0.9))
+	# Tiefer bleiben statt in die Höhe zu schrauben: eher Harley als Kreissäge.
+	_engine_player.pitch_scale = clampf(0.72 + speed_norm * 0.38 + throttle * 0.05, 0.65, 1.25)
 
 	var drift: float = _drift_ratio(forward, speed)
 	var carve_gain: float = 0.0
