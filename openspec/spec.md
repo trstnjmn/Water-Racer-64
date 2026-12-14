@@ -1,4 +1,3 @@
-cat << 'EOF' > openspec/spec.md
 # OpenSpec – Wave League
 
 ## 1. Purpose & Agent Rules
