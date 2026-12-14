@@ -31,15 +31,15 @@ const WAVE_MANAGER_PATH: String = "/root/WaveManager"
 @export var cross_wave_speed: float = 10.0
 @export var cross_wave_lifetime_sec: float = 11.0
 @export var impulse_interval_sec: float = 1.1
-@export var impulse_start_progress: float = 0.08
+@export var impulse_start_progress: float = 0.15
 @export var impulse_end_progress: float = 0.95
 
 @export_group("Horn")
 ## Short lead before the ship reaches the pitch, plus a cooldown so it never
 ## honks continuously.
-@export var horn_lead_progress: float = 0.06
+@export var horn_lead_progress: float = 0.0
 @export var horn_cooldown_sec: float = 14.0
-@export var horn_volume_db: float = -4.0
+@export var horn_volume_db: float = -2.0
 
 var simulation_time: float = 0.0
 
@@ -134,7 +134,7 @@ func _update_horn(progress: float) -> void:
 	_last_horn_time = simulation_time
 	var audio: AudioManager = AudioManager.instance
 	if audio != null:
-		audio.play_one_shot(AudioManager.Event.SHIP_HORN, global_position, horn_volume_db, 1.0)
+		audio.play_horn(horn_volume_db)
 
 
 func _update_impulses(progress: float) -> void:

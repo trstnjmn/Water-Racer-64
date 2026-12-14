@@ -42,6 +42,7 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _pool_index: int = 0
 var _music_player: AudioStreamPlayer
 var _ui_player: AudioStreamPlayer
+var _horn_player: AudioStreamPlayer
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -64,6 +65,9 @@ func _exit_tree() -> void:
 	if _ui_player != null:
 		_ui_player.stop()
 		_ui_player.stream = null
+	if _horn_player != null:
+		_horn_player.stop()
+		_horn_player.stream = null
 	_streams.clear()
 	if instance == self:
 		instance = null
@@ -126,6 +130,21 @@ func play_ui(
 	_ui_player.volume_db = volume_db
 	_ui_player.pitch_scale = clampf(pitch_scale, 0.3, 3.0)
 	_ui_player.play()
+
+
+## Non-positional ship horn. A distant warning must stay audible regardless of
+## how far offshore the ship is, so this deliberately bypasses the positional
+## one-shot pool (and its inverse-distance attenuation). It also gets its own
+## player so countdown / goal cues are not interrupted.
+func play_horn(volume_db: float = -2.0) -> void:
+	if _horn_player == null:
+		_horn_player = AudioStreamPlayer.new()
+		_horn_player.name = "ShipHorn"
+		_horn_player.bus = SFX_BUS_NAME
+		add_child(_horn_player)
+	_horn_player.stream = _streams.get(Event.SHIP_HORN) as AudioStream
+	_horn_player.volume_db = volume_db
+	_horn_player.play()
 
 
 ## Starts (or restarts) the non-positional music/ambience loop.
@@ -363,13 +382,15 @@ func _synth_horn() -> AudioStreamWAV:
 	for index: int in range(samples.size()):
 		var t: float = float(index) / float(samples.size())
 		var envelope: float = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.74, 1.0, t))
-		var base: float = 110.0
+		# ~160 Hz fundamental: audible on small speakers while still reading as a
+		# foghorn, with upper partials carrying the "horn" character.
+		var base: float = 160.0
 		var tone: float = (
 			sin(TAU * base * float(index) / float(MIX_RATE)) * 0.5
 			+ sin(TAU * base * 1.5 * float(index) / float(MIX_RATE)) * 0.3
 			+ sin(TAU * base * 2.0 * float(index) / float(MIX_RATE)) * 0.15
 		)
-		samples[index] = tone * envelope * 0.5
+		samples[index] = tone * envelope * 0.62
 	return _to_wav(samples, false)
 
 
