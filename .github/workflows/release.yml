@@ -65,6 +65,12 @@ jobs:
           Categories=Game;
           EOF
           cp build/appdir/usr/share/applications/wave-league.desktop build/appdir/wave-league.desktop
+          cat > build/appdir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/WaveLeague" "$@"
+          EOF
+          chmod +x build/appdir/AppRun
           curl -fsSL -o /tmp/appimagetool \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool
