@@ -92,6 +92,11 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var water_pitch_rate: float = 1.1
 @export var water_pitch_stiffness: float = 220.0
 @export var max_water_pitch_torque: float = 420.0
+## Passive pitch leveling on the water when no lean is requested. This is the
+## main fix for the bow/stern wobble that buoyancy alone does not damp enough.
+@export var water_pitch_level_stiffness: float = 260.0
+@export var water_pitch_level_damping: float = 120.0
+@export var max_water_pitch_level_torque: float = 520.0
 @export var jump_speed: float = 6.5
 ## Holding jump after takeoff keeps adding lift for this long.
 @export var jump_hold_sec: float = 0.20
@@ -496,6 +501,7 @@ func _physics_process(delta: float) -> void:
 		if _controls_enabled:
 			_apply_steering(local_up, local_forward, forward_speed, water_contact, controls.handbrake)
 			_apply_water_pitch_lean(local_right, forward_speed, water_contact)
+			_apply_water_pitch_stability(local_forward, local_right, water_contact)
 		_apply_self_righting(delta, local_up, local_forward, local_right, water_contact)
 	else:
 		_self_right_timer = 0.0
@@ -881,6 +887,27 @@ func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_c
 		error * water_pitch_stiffness,
 		-max_water_pitch_torque,
 		max_water_pitch_torque
+	)
+	apply_torque(local_right * torque * water_contact)
+
+
+## Hält die Nase auf dem Wasser etwa waagerecht, solange der Spieler nicht
+## aktiv mit Lean pitcht. Springen, Flip und Landung sind ausgenommen.
+func _apply_water_pitch_stability(
+	local_forward: Vector3,
+	local_right: Vector3,
+	water_contact: float
+) -> void:
+	if water_contact <= 0.0 or absf(controls.lean) > 0.05:
+		return
+	if _jump_hold_timer > 0.0 or _flip_active or _landing_rebound_timer > 0.0:
+		return
+	var pitch_angle: float = asin(clampf(local_forward.y, -1.0, 1.0))
+	var pitch_rate: float = angular_velocity.dot(local_right)
+	var torque: float = clampf(
+		-pitch_angle * water_pitch_level_stiffness - pitch_rate * water_pitch_level_damping,
+		-max_water_pitch_level_torque,
+		max_water_pitch_level_torque
 	)
 	apply_torque(local_right * torque * water_contact)
 
