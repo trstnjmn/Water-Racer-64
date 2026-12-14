@@ -125,12 +125,6 @@ var _sliders: Dictionary = {}
 var _value_labels: Dictionary = {}
 var _original_labels: Dictionary = {}
 var _original_values: Dictionary = {}
-var _favorites: Dictionary = {}
-var _favorites_box: VBoxContainer = null
-var _favorite_value_labels: Dictionary = {}
-var _favorite_sliders: Dictionary = {}
-var _favorite_stars: Dictionary = {}
-const FAVORITES_PATH: String = "user://wave_league_physics_favorites.json"
 var _status: Label = null
 var _save_dialog: FileDialog = null
 
@@ -281,13 +275,6 @@ func _build() -> void:
 	rows.add_theme_constant_override("separation", 4)
 	scroll.add_child(rows)
 
-	_load_favorites()
-	_favorites_box = VBoxContainer.new()
-	_favorites_box.name = "Favorites"
-	_favorites_box.add_theme_constant_override("separation", 2)
-	rows.add_child(_favorites_box)
-	_rebuild_favorites()
-
 	var groups: Dictionary = {}
 	for src: String in ["jetski", "jetski_probe", "ball", "ball_probe"]:
 		var group_box: VBoxContainer = VBoxContainer.new()
@@ -374,13 +361,6 @@ func _build() -> void:
 		reset_button.pressed.connect(_on_reset_value.bind(path))
 		row.add_child(reset_button)
 
-		var star: WlButton = WlButton.new()
-		star.text = "★" if _favorites.has(path) else "☆"
-		star.custom_minimum_size = Vector2(38.0, 26.0)
-		star.pressed.connect(_on_toggle_favorite.bind(path))
-		_favorite_stars[path] = star
-		row.add_child(star)
-
 		var desc: Label = Label.new()
 		desc.text = String(param.get("desc", ""))
 		desc.add_theme_font_override("font", WlType.font_mono())
@@ -414,9 +394,6 @@ func _on_value_changed(value: float, path: String) -> void:
 	var main_slider: HSlider = _sliders[path] as HSlider
 	if main_slider != null:
 		main_slider.set_value_no_signal(value)
-	if _favorite_sliders.has(path):
-		var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
-		favorite_slider.set_value_no_signal(value)
 	_update_value_label(path)
 	if _status != null:
 		_status.text = "Live geändert: " + path
@@ -427,122 +404,6 @@ func _update_value_label(path: String) -> void:
 	if _value_labels.has(path):
 		var label: Label = _value_labels[path] as Label
 		label.text = text
-	if _favorite_value_labels.has(path):
-		var favorite_label: Label = _favorite_value_labels[path] as Label
-		favorite_label.text = text
-
-
-func _load_favorites() -> void:
-	if not FileAccess.file_exists(FAVORITES_PATH):
-		return
-	var file: FileAccess = FileAccess.open(FAVORITES_PATH, FileAccess.READ)
-	if file == null:
-		return
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
-	file.close()
-	if parsed is Dictionary:
-		for key: Variant in (parsed as Dictionary).keys():
-			if bool((parsed as Dictionary)[key]):
-				_favorites[String(key)] = true
-
-
-func _save_favorites() -> void:
-	var file: FileAccess = FileAccess.open(FAVORITES_PATH, FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string(JSON.stringify(_favorites))
-	file.close()
-
-
-func _on_toggle_favorite(path: String) -> void:
-	if _favorites.has(path):
-		_favorites.erase(path)
-	else:
-		_favorites[path] = true
-	_save_favorites()
-	if _favorite_stars.has(path):
-		var star: Button = _favorite_stars[path] as Button
-		star.text = "★" if _favorites.has(path) else "☆"
-	_rebuild_favorites()
-
-
-func _rebuild_favorites() -> void:
-	if _favorites_box == null:
-		return
-	for child: Node in _favorites_box.get_children():
-		_favorites_box.remove_child(child)
-		child.queue_free()
-	_favorite_value_labels.clear()
-	_favorite_sliders.clear()
-	var title: Label = Label.new()
-	title.text = "FAVORITEN"
-	title.add_theme_font_override("font", WlType.font_display())
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", WlPalette.YELLOW)
-	_favorites_box.add_child(title)
-	if _favorites.is_empty():
-		var hint: Label = Label.new()
-		hint.text = "★ neben einem Parameter setzen, um ihn hier oben zu sehen"
-		hint.add_theme_font_override("font", WlType.font_mono())
-		hint.add_theme_font_size_override("font_size", 11)
-		hint.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-		_favorites_box.add_child(hint)
-		return
-	for param: Dictionary in PARAMS:
-		var path: String = String(param["path"])
-		if not _favorites.has(path):
-			continue
-		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var label: Label = Label.new()
-		label.text = String(param["label"])
-		label.custom_minimum_size = Vector2(200.0, 0.0)
-		label.add_theme_font_override("font", WlType.font_mono())
-		label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-		label.add_theme_color_override("font_color", WlPalette.TEXT)
-		row.add_child(label)
-		var target: Label = Label.new()
-		target.text = _target_name(String(param["src"]))
-		target.custom_minimum_size = Vector2(90.0, 0.0)
-		target.add_theme_font_override("font", WlType.font_mono())
-		target.add_theme_font_size_override("font_size", 11)
-		target.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-		row.add_child(target)
-		var favorite_slider: HSlider = HSlider.new()
-		favorite_slider.min_value = float(param["min"])
-		favorite_slider.max_value = float(param["max"])
-		favorite_slider.step = float(param["step"])
-		favorite_slider.custom_minimum_size = Vector2(160.0, 22.0)
-		favorite_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		favorite_slider.value_changed.connect(_on_value_changed.bind(path))
-		_favorite_sliders[path] = favorite_slider
-		row.add_child(favorite_slider)
-		var value: Label = Label.new()
-		value.custom_minimum_size = Vector2(80.0, 0.0)
-		value.add_theme_font_override("font", WlType.font_mono())
-		value.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-		value.add_theme_color_override("font_color", WlPalette.YELLOW)
-		_favorite_value_labels[path] = value
-		_update_value_label(path)
-		row.add_child(value)
-		var original: Label = Label.new()
-		original.text = "orig %0.3f" % float(_original_values.get(path, float(param["default"])))
-		original.custom_minimum_size = Vector2(80.0, 0.0)
-		original.add_theme_font_override("font", WlType.font_mono())
-		original.add_theme_font_size_override("font_size", 11)
-		original.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-		row.add_child(original)
-		var reset: WlButton = WlButton.new()
-		reset.text = "↺"
-		reset.custom_minimum_size = Vector2(38.0, 26.0)
-		reset.pressed.connect(_on_reset_value.bind(path))
-		row.add_child(reset)
-		var star: WlButton = WlButton.new()
-		star.text = "★"
-		star.custom_minimum_size = Vector2(38.0, 26.0)
-		star.pressed.connect(_on_toggle_favorite.bind(path))
-		row.add_child(star)
-		_favorites_box.add_child(row)
 
 
 func _refresh_values() -> void:
@@ -557,14 +418,10 @@ func _refresh_values() -> void:
 		var value: float = PhysicsTuning.get_value(path, original)
 		var slider: HSlider = _sliders[path] as HSlider
 		slider.set_value_no_signal(value)
-		if _favorite_sliders.has(path):
-			var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
-			favorite_slider.set_value_no_signal(value)
 		_update_value_label(path)
 		if _original_labels.has(path):
 			var original_label: Label = _original_labels[path] as Label
 			original_label.text = "orig %0.3f" % original
-	_rebuild_favorites()
 
 
 func _on_reset_value(path: String) -> void:
@@ -576,9 +433,6 @@ func _on_reset_value(path: String) -> void:
 	var slider: HSlider = _sliders[path] as HSlider
 	if slider != null:
 		slider.set_value_no_signal(original)
-	if _favorite_sliders.has(path):
-		var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
-		favorite_slider.set_value_no_signal(original)
 	_update_value_label(path)
 	if _status != null:
 		_status.text = "Zurückgesetzt: %s = %0.3f" % [path, original]
