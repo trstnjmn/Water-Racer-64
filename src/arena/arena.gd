@@ -22,11 +22,12 @@ const HALF_LENGTH: float = FIELD_LENGTH * 0.5
 const HALF_WIDTH: float = FIELD_WIDTH * 0.5
 
 ## Bright arcade team palette: Team A blue/cyan, Team B orange/red.
-const TEAM_BLUE: Color = Color(0.10, 0.55, 1.0)
-const TEAM_CYAN: Color = Color(0.35, 0.95, 1.0)
-const TEAM_ORANGE: Color = Color(1.0, 0.40, 0.08)
-const TEAM_RED: Color = Color(1.0, 0.22, 0.16)
-const TRIM_WHITE: Color = Color(0.96, 0.98, 1.0)
+## Blueprint-Palette (D05): gleiche Farbsemantik wie UI und HUD.
+const TEAM_BLUE: Color = WlPalette.TEAM_A
+const TEAM_CYAN: Color = WlPalette.CYAN_SOFT
+const TEAM_ORANGE: Color = WlPalette.TEAM_B
+const TEAM_RED: Color = WlPalette.ORANGE
+const TRIM_WHITE: Color = WlPalette.TEXT
 
 ## Chamfer size of the 45° corner walls.
 const CHAMFER: float = 8.0
@@ -240,25 +241,28 @@ func _build_materials() -> void:
 	_wall_material.friction = wall_friction
 
 	_glass_material = StandardMaterial3D.new()
-	_glass_material.albedo_color = Color(0.62, 0.88, 1.0, 0.15)
+	_glass_material.albedo_color = WlPalette.alpha(WlPalette.CYAN, 0.12)
 	_glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass_material.roughness = 0.06
 	_glass_material.metallic = 0.10
 	_glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_glass_material.emission_enabled = true
-	_glass_material.emission = Color(0.45, 0.85, 1.0)
-	_glass_material.emission_energy_multiplier = 0.12
+	_glass_material.emission = WlPalette.CYAN
+	_glass_material.emission_energy_multiplier = 0.18
 
 	_frame_material = StandardMaterial3D.new()
-	_frame_material.albedo_color = TRIM_WHITE
-	_frame_material.metallic = 0.35
-	_frame_material.roughness = 0.30
+	_frame_material.albedo_color = WlPalette.CYAN_SOFT
+	_frame_material.metallic = 0.30
+	_frame_material.roughness = 0.25
+	_frame_material.emission_enabled = true
+	_frame_material.emission = WlPalette.CYAN
+	_frame_material.emission_energy_multiplier = 0.35
 
 	_blue_material = _make_emissive_material(TEAM_BLUE, 1.8)
 	_orange_material = _make_emissive_material(TEAM_ORANGE, 1.8)
 
 	_net_material = StandardMaterial3D.new()
-	_net_material.albedo_color = Color(0.96, 0.99, 1.0, 0.45)
+	_net_material.albedo_color = WlPalette.alpha(WlPalette.CYAN_SOFT, 0.45)
 	_net_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_net_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_net_material.cull_mode = BaseMaterial3D.CULL_DISABLED

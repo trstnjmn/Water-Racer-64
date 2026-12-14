@@ -3,8 +3,8 @@
 > **Quelle:** `Wave_League_Masterplan.pdf` (14 Folien). Dieses Dokument ist die
 > verbindliche Umsetzung der dort gezeigten Bildsprache für Menüs, Overlays und HUD.
 >
-> **Geltungsbereich:** alle Dateien unter `src/ui/`. In-World-Arena, Wasser und
-> Gimmicks sind bewusst ausgenommen (späterer Task `WL-D05`).
+> **Geltungsbereich:** alle Dateien unter `src/ui/` sowie die In-World-Materialien
+> von Arena, Wasser, Boost-Pads und Gimmicks (`D05`).
 
 ---
 
@@ -176,3 +176,16 @@ sollten `WlType.Variation` nutzen statt eigener `font_size`-Overrides.
 
 **Lokalisierung:** alle Strings stehen als deutsche `const` am Dateikopf;
 eine EN-Tabelle ist Teil von `WL-013` und hier nicht enthalten.
+
+---
+
+## 9. In-World (D05)
+
+| Bereich | Umsetzung |
+|---|---|
+| Arena | Glas cyan getönt, Frame emittierend cyan, Netze cyan, Tore in Teamfarben aus `WlPalette` |
+| Wasser | Navy-/Cyan-Farben aus der Palette, leichte Glow-Kante auf hohen Wellenkämmen im Shader — **keine Änderung an der Wellenmathematik** |
+| Boost-Pads | Klein = Cyan, groß = Gelb, Cooldown = gedimmtes Text-Muted |
+| Gimmicks | Dezenter Emissions-Glow über `GimmickBase.material()`, Farben bleiben lesbar |
+
+Physik, Kollisionen, Wellenquellen und Gameplay-Verhalten sind unverändert.
