@@ -9,6 +9,7 @@ var _panel: WlPanel
 var _title: Label
 var _icon: WlIcon
 var _banner: WlPanel
+var _flash: GoalFlash
 
 
 func _ready() -> void:
@@ -24,6 +25,12 @@ func _build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = WlType.build_theme()
 	add_child(root)
+
+	_flash = GoalFlash.new()
+	_flash.name = "GoalFlash"
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -91,6 +98,9 @@ func show_goal(team: int) -> void:
 	_panel.accent = color
 	_icon.tint = color
 	_time_left = VISIBLE_SEC
+	if _flash != null:
+		_flash.tint = color
+		_flash.strength = 1.0
 	visible = true
 
 
@@ -103,5 +113,29 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_time_left -= delta / maxf(Engine.time_scale, 0.01)
+	if _flash != null:
+		_flash.strength = clampf(_time_left / VISIBLE_SEC, 0.0, 1.0)
+		_flash.queue_redraw()
 	if _time_left <= 0.0:
 		hide_goal()
+
+
+class GoalFlash extends Control:
+	var tint: Color = WlPalette.CYAN
+	var strength: float = 0.0
+
+
+	func _draw() -> void:
+		if strength <= 0.0:
+			return
+		var s: Vector2 = size
+		var center: Vector2 = s * 0.5
+		var radius: float = maxf(s.x, s.y) * 0.6
+		for index: int in 5:
+			var t: float = float(index) / 4.0
+			var r: float = radius * (1.0 - t * 0.55)
+			draw_circle(center, r, WlPalette.alpha(tint, 0.035 * strength * (1.0 - t * 0.6)), true)
+		draw_line(
+			Vector2(0.0, s.y * 0.5), Vector2(s.x, s.y * 0.5),
+			WlPalette.alpha(tint, 0.16 * strength), 2.0, true
+		)
