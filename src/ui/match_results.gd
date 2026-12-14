@@ -23,6 +23,7 @@ var _panel: WlPanel
 var _winner_label: Label
 var _score_label: Label
 var _info_label: Label
+var _stats_label: Label
 var _rematch_button: Button
 
 
@@ -98,6 +99,38 @@ func _refresh() -> void:
 	_info_label.text = "%s   ·   %s" % [_mode_label(), _duration_label()]
 	if not rules_text.is_empty():
 		_info_label.text += "\n" + rules_text
+	if _stats_label != null:
+		_stats_label.text = _stats_text()
+
+
+func _stats_text() -> String:
+	var lines: Array[String] = []
+	var all_stats: Array = _match.get_stats()
+	for team: int in [MatchManager.TEAM_A, MatchManager.TEAM_B]:
+		var totals: Dictionary = _match.get_team_totals(team)
+		var team_name: String = "BLAU" if team == MatchManager.TEAM_A else "ORANGE"
+		lines.append("%s  ⚽%d  Schüsse %d  Paraden %d  Ball %.0fs" % [
+			team_name, int(totals["goals"]), int(totals["shots"]),
+			int(totals["saves"]), float(totals["possession_sec"])
+		])
+		for stat: MatchManager.PlayerStats in all_stats:
+			if stat.team != team:
+				continue
+			lines.append("  %s   %dT  %dS  %dP  %.0fm/s  Boost %.1fs" % [
+				stat.label, stat.goals, stat.shots, stat.saves,
+				stat.top_speed, stat.boost_used_sec
+			])
+		lines.append("")
+	var mvp: MatchManager.PlayerStats = null
+	var best_score: int = -1
+	for stat: MatchManager.PlayerStats in all_stats:
+		var score: int = stat.goals * 3 + stat.shots + stat.saves
+		if score > best_score:
+			best_score = score
+			mvp = stat
+	if mvp != null and best_score > 0:
+		lines.append("MVP: %s  —  %d Punkte" % [mvp.label, best_score])
+	return "\n".join(lines)
 
 
 func _mode_label() -> String:
@@ -164,6 +197,13 @@ func _build_ui() -> void:
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	content.add_child(_info_label)
+
+	_stats_label = _make_label("", 13)
+	_stats_label.name = "Stats"
+	_stats_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+	_stats_label.custom_minimum_size = Vector2(0.0, 120.0)
+	_stats_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	content.add_child(_stats_label)
 
 	content.add_child(HSeparator.new())
 

@@ -32,6 +32,22 @@ enum Mode {
 
 const TEAM_A: int = 0
 const TEAM_B: int = 1
+const POSSESSION_WINDOW_SEC: float = 2.5
+const SHOT_MIN_SPEED: float = 6.0
+const SAVE_ZONE_LENGTH: float = 30.0
+
+## Statistik pro Teilnehmer. Bleibt über Goal-Pausen erhalten und wird nur bei
+## setup()/restart() zurückgesetzt.
+class PlayerStats extends RefCounted:
+	var ski: JetSki = null
+	var label: String = ""
+	var team: int = TEAM_A
+	var goals: int = 0
+	var shots: int = 0
+	var saves: int = 0
+	var possession_sec: float = 0.0
+	var top_speed: float = 0.0
+	var boost_used_sec: float = 0.0
 
 @export_range(60.0, 600.0, 1.0) var match_duration_sec: float = 180.0
 @export var initial_countdown_sec: float = 3.0
@@ -57,6 +73,13 @@ var _winner: int = -1
 var _sudden_death_goal: bool = false
 var _pending_end_winner: int = -1
 var _last_countdown_second: int = -1
+
+var _stats: Array[PlayerStats] = []
+var _last_touch_ski: JetSki = null
+var _last_touch_elapsed: float = POSSESSION_WINDOW_SEC
+var _last_shooter: JetSki = null
+var _last_shooter_team: int = TEAM_A
+var _last_shooter_elapsed: float = 99.0
 var _mode: int = Mode.ONE_V_ONE
 ## The menu owns this: the clock must not run before a match was started and
 ## must stop again while the main menu is shown.
@@ -82,6 +105,10 @@ func setup(
 	_winner = -1
 	_sudden_death_goal = false
 	_pending_end_winner = -1
+	_reset_stats()
+
+	if _ball != null and not _ball.ball_touched.is_connected(_on_ball_touched):
+		_ball.connect("ball_touched", Callable(self, "_on_ball_touched"))
 
 	if _arena != null:
 		_arena.set_auto_kickoff(false)
@@ -201,6 +228,9 @@ func _process(delta: float) -> void:
 		Phase.ENDED:
 			pass
 
+	if _phase == Phase.PLAYING or _phase == Phase.OVERTIME:
+		_sample_stats(delta)
+
 
 func get_phase() -> int:
 	return _phase
@@ -264,6 +294,92 @@ func set_rules(limit: int, mercy_diff: int) -> void:
 	mercy_goal_diff = clampi(mercy_diff, 0, 20)
 
 
+func _reset_stats() -> void:
+	_stats.clear()
+	for team: int in [TEAM_A, TEAM_B]:
+		var participants: Array[JetSki] = _team_a if team == TEAM_A else _team_b
+		var prefix: String = "A" if team == TEAM_A else "B"
+		for index: int in range(participants.size()):
+			var stat: PlayerStats = PlayerStats.new()
+			stat.ski = participants[index]
+			stat.team = team
+			stat.label = "%s%d" % [prefix, index + 1]
+			_stats.append(stat)
+	_last_touch_ski = null
+	_last_touch_elapsed = POSSESSION_WINDOW_SEC
+	_last_shooter = null
+	_last_shooter_team = TEAM_A
+	_last_shooter_elapsed = 99.0
+
+
+func _find_stats(ski: JetSki) -> PlayerStats:
+	for stat: PlayerStats in _stats:
+		if stat.ski == ski:
+			return stat
+	return null
+
+
+## Ballkontakt aus GameBall: Schüsse, Ballbesitz und Paraden.
+func _on_ball_touched(ski_node: Node3D, ball_velocity: Vector3, position: Vector3) -> void:
+	if not (ski_node is JetSki) or (_phase != Phase.PLAYING and _phase != Phase.OVERTIME):
+		return
+	var shooter: JetSki = ski_node as JetSki
+	var stat: PlayerStats = _find_stats(shooter)
+	if stat == null:
+		return
+	_last_touch_ski = shooter
+	_last_touch_elapsed = 0.0
+
+	var attack_z: float = -SAVE_ZONE_LENGTH if stat.team == TEAM_A else SAVE_ZONE_LENGTH
+	var to_attack: Vector3 = Vector3(0.0, 0.0, attack_z) - position
+	if to_attack.length_squared() > 0.01 and ball_velocity.dot(to_attack.normalized()) > SHOT_MIN_SPEED:
+		stat.shots += 1
+		_last_shooter = shooter
+		_last_shooter_team = stat.team
+		_last_shooter_elapsed = 0.0
+
+	var own_z: float = SAVE_ZONE_LENGTH if stat.team == TEAM_A else -SAVE_ZONE_LENGTH
+	var to_own: Vector3 = Vector3(0.0, 0.0, own_z) - position
+	if (
+		absf(position.z) > SAVE_ZONE_LENGTH * 0.5
+		and to_own.length_squared() > 0.01
+		and ball_velocity.dot(to_own.normalized()) > SHOT_MIN_SPEED
+	):
+		stat.saves += 1
+
+
+func _sample_stats(delta: float) -> void:
+	_last_touch_elapsed += delta
+	_last_shooter_elapsed += delta
+	if _last_touch_ski != null and _last_touch_elapsed <= POSSESSION_WINDOW_SEC:
+		var touch_stat: PlayerStats = _find_stats(_last_touch_ski)
+		if touch_stat != null:
+			touch_stat.possession_sec += delta
+	for stat: PlayerStats in _stats:
+		if not is_instance_valid(stat.ski):
+			continue
+		stat.top_speed = maxf(stat.top_speed, stat.ski.linear_velocity.length())
+		var controls: JetSkiControls = stat.ski.get("controls") as JetSkiControls
+		if controls != null and controls.boost:
+			stat.boost_used_sec += delta
+
+
+func get_stats() -> Array[PlayerStats]:
+	return _stats
+
+
+func get_team_totals(team: int) -> Dictionary:
+	var result: Dictionary = {"goals": 0, "shots": 0, "saves": 0, "possession_sec": 0.0}
+	for stat: PlayerStats in _stats:
+		if stat.team != team:
+			continue
+		result["goals"] = int(result["goals"]) + stat.goals
+		result["shots"] = int(result["shots"]) + stat.shots
+		result["saves"] = int(result["saves"]) + stat.saves
+		result["possession_sec"] = float(result["possession_sec"]) + stat.possession_sec
+	return result
+
+
 # --- Dev panel triggers ---------------------------------------------------
 
 ## Scores for [param scoring_team]. Only effective in PLAYING / OVERTIME, the
@@ -299,6 +415,17 @@ func _on_arena_goal(goal_index: int) -> void:
 		_score_b += 1
 	_last_scoring_team = scoring_team
 	_sudden_death_goal = _phase == Phase.OVERTIME
+
+	# Tor dem letzten Schützen zuschreiben, sonst dem letzten Ballkontakt.
+	var scorer: PlayerStats = null
+	if _last_shooter_team == scoring_team and _last_shooter_elapsed <= 8.0:
+		scorer = _find_stats(_last_shooter)
+	if scorer == null and _last_touch_ski != null:
+		var touch: PlayerStats = _find_stats(_last_touch_ski)
+		if touch != null and touch.team == scoring_team:
+			scorer = touch
+	if scorer != null:
+		scorer.goals += 1
 
 	goal_scored.emit(scoring_team)
 	score_changed.emit(_score_a, _score_b)

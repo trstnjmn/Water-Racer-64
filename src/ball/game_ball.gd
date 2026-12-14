@@ -1,6 +1,10 @@
 class_name GameBall
 extends RigidBody3D
 ## First playable Wave League ball prototype.
+
+## Gemeldet bei jedem Jetski-Kontakt. MatchManager nutzt es als einzige
+## Datenquelle für Tore, Schüsse, Paraden und Ballbesitz (WL-007).
+signal ball_touched(ski: Node3D, ball_velocity: Vector3, position: Vector3)
 ##
 ## A buoyant rigid sphere that follows the shared Gerstner wave field through
 ## BuoyancyProbe points, with extra water drag and a speed cap so it stays a
@@ -124,6 +128,7 @@ func _apply_deep_water_lift() -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if not (body is JetSki):
 		return
+	ball_touched.emit(body, linear_velocity, global_position)
 	var audio: AudioManager = AudioManager.instance
 	if audio == null:
 		return
