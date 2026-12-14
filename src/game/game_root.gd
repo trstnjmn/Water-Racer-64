@@ -36,7 +36,7 @@ const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay
 const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
 const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd")
 const PHYSICS_TUNE_PANEL_SCRIPT: GDScript = preload("res://src/dev/physics_tune_panel.gd")
-const PHYSICS_DEBUG_SCRIPT: GDScript = preload("res://src/debug/physics_debug.gd")
+const PHYSICS_DEBUG_PATH: String = "res://src/debug/physics_debug.gd"
 const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd")
 const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
 
@@ -229,7 +229,10 @@ func _create_dev_panel() -> void:
 		_gimmick_manager,
 		self
 	)
-	_physics_debug = PHYSICS_DEBUG_SCRIPT.new() as Node
+	var debug_script: GDScript = load(PHYSICS_DEBUG_PATH) as GDScript
+	if debug_script == null:
+		return
+	_physics_debug = debug_script.new() as Node
 	_physics_debug.name = "PhysicsDebug"
 	add_child(_physics_debug)
 	_physics_debug.call("setup", self)
