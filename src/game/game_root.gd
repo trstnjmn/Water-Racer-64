@@ -512,6 +512,7 @@ func _on_match_goal(scoring_team: int) -> void:
 		_goal_celebration.call("show_goal", scoring_team)
 	if _audio != null:
 		_audio.call("play_crowd", 1.8)
+		_audio.call("duck_music", -8.0, 0.9)
 		_audio.call("play_ui", AudioManager.Event.VOICE_GOAL, -4.0)
 
 

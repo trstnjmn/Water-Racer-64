@@ -83,6 +83,7 @@ var _crowd_player: AudioStreamPlayer
 var _crowd_tween: Tween
 var _music_track_current: int = -1
 var _music_fade_tween: Tween
+var _music_duck_tween: Tween
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -118,6 +119,8 @@ func _exit_tree() -> void:
 		_crowd_tween.kill()
 	if _music_fade_tween != null and _music_fade_tween.is_valid():
 		_music_fade_tween.kill()
+	if _music_duck_tween != null and _music_duck_tween.is_valid():
+		_music_duck_tween.kill()
 	_streams.clear()
 	if instance == self:
 		instance = null
@@ -266,6 +269,22 @@ func play_music_track(track: int, fade_sec: float = 0.8) -> void:
 
 func current_music_track() -> int:
 	return _music_track_current
+
+
+## Duckt den Music-Bus kurz (Torfeier/Goal-Cam), ohne die Lautstärke-Einstellung
+## dauerhaft zu verändern.
+func duck_music(amount_db: float = -8.0, hold_sec: float = 0.9) -> void:
+	var index: int = AudioServer.get_bus_index(String(MUSIC_BUS_NAME))
+	if index < 0:
+		return
+	if _music_duck_tween != null and _music_duck_tween.is_valid():
+		_music_duck_tween.kill()
+	var base_db: float = AudioServer.get_bus_volume_db(index)
+	var setter: Callable = func(value: float) -> void: AudioServer.set_bus_volume_db(index, value)
+	_music_duck_tween = create_tween()
+	_music_duck_tween.tween_method(setter, base_db, base_db + amount_db, 0.12)
+	_music_duck_tween.tween_interval(maxf(0.0, hold_sec))
+	_music_duck_tween.tween_method(setter, base_db + amount_db, base_db, 0.45)
 
 
 ## Kurzer People-/Jubel-Loop unter der Torfeier.
