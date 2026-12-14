@@ -18,6 +18,8 @@ var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
 var _dev_overlay: CheckButton
+var _reduce_motion: CheckButton
+var _ui_sound: CheckButton
 var _gimmick_checks: Array[CheckButton] = []
 var _sliders: Dictionary = {}
 
@@ -87,6 +89,18 @@ func _ready() -> void:
 	_dev_overlay.toggled.connect(_on_dev_overlay_toggled)
 	root.add_child(_dev_overlay)
 
+	_reduce_motion = CheckButton.new()
+	_reduce_motion.name = "ReduceMotion"
+	_reduce_motion.text = "Bewegung reduzieren"
+	_reduce_motion.toggled.connect(_on_reduce_motion_toggled)
+	root.add_child(_reduce_motion)
+
+	_ui_sound = CheckButton.new()
+	_ui_sound.name = "UiSound"
+	_ui_sound.text = "Menü-Töne"
+	_ui_sound.toggled.connect(_on_ui_sound_toggled)
+	root.add_child(_ui_sound)
+
 	root.add_child(_make_label("GIMMICKS  (einzeln schaltbar)", 13))
 	for index: int in range(GimmickManager.COUNT):
 		var check: CheckButton = CheckButton.new()
@@ -132,6 +146,8 @@ func _refresh() -> void:
 	_local_players.select(clampi(_settings.local_players - 2, 0, 2))
 	_fill_bots.set_pressed_no_signal(_settings.fill_bots)
 	_dev_overlay.set_pressed_no_signal(_settings.dev_overlay_enabled)
+	_reduce_motion.set_pressed_no_signal(_settings.reduce_motion)
+	_ui_sound.set_pressed_no_signal(_settings.ui_sound_enabled)
 	for index: int in range(_gimmick_checks.size()):
 		_gimmick_checks[index].set_pressed_no_signal(_settings.is_gimmick_enabled(index))
 	for bus: StringName in _sliders:
@@ -206,6 +222,18 @@ func _on_dev_overlay_toggled(enabled: bool) -> void:
 	if _settings == null:
 		return
 	_settings.set_dev_overlay(enabled)
+
+
+func _on_reduce_motion_toggled(enabled: bool) -> void:
+	if _settings == null:
+		return
+	_settings.set_reduce_motion(enabled)
+
+
+func _on_ui_sound_toggled(enabled: bool) -> void:
+	if _settings == null:
+		return
+	_settings.set_ui_sound(enabled)
 
 
 func _on_gimmick_toggled(enabled: bool, index: int) -> void:

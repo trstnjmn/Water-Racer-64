@@ -24,6 +24,9 @@ extends Control
 		show_waves = new_value
 		queue_redraw()
 
+## Globaler Motion-Schalter (reduce_motion aus MatchSettings).
+static var motion_enabled: bool = true
+
 var _time: float = 0.0
 
 
@@ -33,7 +36,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_visible_in_tree():
+	if not motion_enabled or not is_visible_in_tree():
 		return
 	_time += delta * wave_speed
 	queue_redraw()

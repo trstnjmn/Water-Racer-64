@@ -35,6 +35,9 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
+## Accessibility / Präsentation (D06).
+@export var reduce_motion: bool = false
+@export var ui_sound_enabled: bool = true
 
 
 func set_mode(value: int) -> void:
@@ -126,6 +129,22 @@ func set_gimmick(index: int, enabled: bool) -> void:
 	settings_changed.emit()
 
 
+func set_reduce_motion(enabled: bool) -> void:
+	if reduce_motion == enabled:
+		return
+	reduce_motion = enabled
+	settings_changed.emit()
+	apply_all()
+
+
+func set_ui_sound(enabled: bool) -> void:
+	if ui_sound_enabled == enabled:
+		return
+	ui_sound_enabled = enabled
+	settings_changed.emit()
+	apply_all()
+
+
 func set_volume(bus: StringName, value: float) -> void:
 	var clamped: float = clampf(value, 0.0, 1.0)
 	match bus:
@@ -163,6 +182,8 @@ func duration_index() -> int:
 ## the game is paused or before the match scene is fully wired.
 func apply_all(camera: MatchCamera = null) -> void:
 	apply_audio()
+	BlueprintBackdrop.motion_enabled = not reduce_motion
+	WlUiAudio.enabled = ui_sound_enabled
 	if camera != null:
 		camera.set_ball_cam_enabled(ball_cam_default)
 

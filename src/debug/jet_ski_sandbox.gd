@@ -33,6 +33,7 @@ const SPLIT_SCREEN_SCRIPT: GDScript = preload("res://src/ui/split_screen.gd")
 const COUNTDOWN_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/countdown_overlay.gd")
 const GOAL_CELEBRATION_SCRIPT: GDScript = preload("res://src/ui/goal_celebration.gd")
 const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay.gd")
+const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -68,6 +69,7 @@ var _split_screen: SplitScreen
 var _countdown: CanvasLayer
 var _goal_celebration: CanvasLayer
 var _training_overlay: CanvasLayer
+var _transition: CanvasLayer
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
@@ -418,6 +420,10 @@ func _create_overlay_screens() -> void:
 
 	_match_manager.connect("goal_scored", _on_match_goal)
 
+	_transition = TRANSITION_OVERLAY_SCRIPT.new()
+	_transition.name = "TransitionOverlay"
+	add_child(_transition)
+
 
 func _on_match_goal(scoring_team: int) -> void:
 	if _goal_celebration != null:
@@ -522,6 +528,8 @@ func start_local_split() -> void:
 
 
 func _start_match() -> void:
+	if _transition != null:
+		_transition.call("wipe")
 	_apply_mode(_settings.mode)
 	var sunset: bool = _settings.time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING
 	var track: int = AudioManager.MusicTrack.MATCH_SUNSET if sunset else AudioManager.MusicTrack.MATCH_SUNNY
@@ -582,6 +590,8 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
+	if _transition != null:
+		_transition.call("wipe")
 	if _audio != null:
 		_audio.call("play_music_track", AudioManager.MusicTrack.TITLE, 0.8)
 	_pause_menu.set_match_active(false)

@@ -159,3 +159,20 @@ nur auf ausdrückliche Anweisung.
 **Regel:** keine UI-Datei definiert eigene `Color(...)`-Konstanten. Alle
 Farben kommen aus `WlPalette`, alle Fonts aus `WlType`, alle Icons aus
 `WlIcons`. Statische Typisierung und Code-First bleiben verbindlich.
+
+---
+
+## 8. Motion & Accessibility (D06)
+
+| Setting | Wirkung |
+|---|---|
+| `reduce_motion` | deaktiviert animierte Raster-Wellen (`BlueprintBackdrop.motion_enabled`) und Wellen-Wipes (`TransitionOverlay`) |
+| `ui_sound_enabled` | schaltet Fokus-/Klick-Töne in `WlButton` über `WlUiAudio` stumm |
+| Music/SFX/Master | bleiben getrennte Audio-Busse; `AudioManager.play_music_track()` blendet zwischen Zuständen |
+
+**Schriftgröße:** vollständige Live-Skalierung (`font_scale`) ist noch offen
+(`WL-014`); aktuell kommen die festen Größen aus `WlType`. Neue Screens
+sollten `WlType.Variation` nutzen statt eigener `font_size`-Overrides.
+
+**Lokalisierung:** alle Strings stehen als deutsche `const` am Dateikopf;
+eine EN-Tabelle ist Teil von `WL-013` und hier nicht enthalten.

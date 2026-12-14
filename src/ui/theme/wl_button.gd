@@ -44,7 +44,13 @@ func _init() -> void:
 	add_theme_color_override("font_focus_color", WlPalette.CYAN_SOFT)
 	add_theme_color_override("font_disabled_color", WlPalette.TEXT_MUTED)
 
+	focus_entered.connect(_on_focus_entered)
+	pressed.connect(WlUiAudio.play_press)
 	_apply()
+
+
+func _on_focus_entered() -> void:
+	WlUiAudio.play_focus()
 
 
 func _make_style() -> WlFrameStyle:
