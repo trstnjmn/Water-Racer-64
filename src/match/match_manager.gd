@@ -142,16 +142,18 @@ func _process(delta: float) -> void:
 			var second: int = int(ceil(_phase_timer))
 			if second > 0 and second != _last_countdown_second:
 				_last_countdown_second = second
-				_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
+				# Der alte Piepton wird durch die Voice-Clips ersetzt. Solange
+				# keine Dateien liegen, liefert AudioManager Synth-Fallbacks.
 				var voice: int = _voice_for_second(second)
 				if voice >= 0:
 					_play_cue(voice as AudioManager.Event, -4.0)
+				else:
+					_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
 				if _arena != null:
 					_arena.drop_ball_for_kickoff()
 				_set_controls(true)
-				_play_cue(AudioManager.Event.COUNTDOWN_GO, -6.0)
 				_play_cue(AudioManager.Event.VOICE_GO, -4.0)
 		Phase.PLAYING:
 			if not is_unlimited():
