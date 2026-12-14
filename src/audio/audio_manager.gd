@@ -39,6 +39,7 @@ enum Event {
 	VOICE_WIN,
 	VOICE_LOSE,
 	VOICE_WRONG_WAY,
+	VOICE_STARTUP,
 }
 
 ## Zustandsbasierte Music-Tracks aus dem Wave-Race-64-Platzhalter-Set.
@@ -52,13 +53,17 @@ enum MusicTrack {
 	RESULTS_WIN,
 	RESULTS_LOSE,
 	SPLIT_RESULTS,
+	MATCH_LOOP,
 }
 
 const MUSIC_TRACK_FILES: Array[String] = [
 	"title_theme", "options", "watercraft_select", "dolphin_park",
 	"sunny_beach", "sunset_bay", "place_1st", "place_2nd", "vs_finish",
+	"match_loop",
 ]
 const MUSIC_VOLUME_DB: float = -20.0
+## Stimmen ca. 30 % leiser (0.7 linear ~ -3.1 dB), zentral fuer alle Voice-Cues.
+const VOICE_VOLUME_LINEAR: float = 0.7
 
 const VOICE_DIRECTORY: String = "res://assets/audio/voices/"
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
@@ -80,14 +85,20 @@ var _ui_player: AudioStreamPlayer
 var _horn_player: AudioStreamPlayer
 var _ambience_player: AudioStreamPlayer
 var _crowd_player: AudioStreamPlayer
-var _crowd_tween: Tween
+var _crowd_timer: Timer
 var _music_track_current: int = -1
+var _music_playlist: Array[int] = []
+var _music_playlist_index: int = 0
 var _music_fade_tween: Tween
 var _music_duck_tween: Tween
+var _music_duck_base_db: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	# Tweens/Timer dieses Knotens duerfen bei get_tree().paused nicht einfrieren:
+	# sonst bleiben Music-Fade, Ducking und Crowd-Stop haengen.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	instance = self
 	add_to_group(&"audio_manager")
 	_rng.seed = 7717
@@ -115,12 +126,15 @@ func _exit_tree() -> void:
 	if _crowd_player != null:
 		_crowd_player.stop()
 		_crowd_player.stream = null
-	if _crowd_tween != null and _crowd_tween.is_valid():
-		_crowd_tween.kill()
+	if _crowd_timer != null:
+		_crowd_timer.stop()
 	if _music_fade_tween != null and _music_fade_tween.is_valid():
 		_music_fade_tween.kill()
 	if _music_duck_tween != null and _music_duck_tween.is_valid():
 		_music_duck_tween.kill()
+		var index: int = AudioServer.get_bus_index(String(MUSIC_BUS_NAME))
+		if index >= 0:
+			AudioServer.set_bus_volume_db(index, _music_duck_base_db)
 	_streams.clear()
 	if instance == self:
 		instance = null
@@ -137,9 +151,11 @@ func play_loop(
 	parent: Node3D,
 	volume_db: float = -14.0
 ) -> AudioStreamPlayer3D:
+	var stream: AudioStream = _streams.get(event) as AudioStream
+	_enable_loop(stream)
 	var player: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
 	player.name = "AudioLoop"
-	player.stream = _streams.get(event) as AudioStream
+	player.stream = stream
 	player.volume_db = volume_db
 	player.bus = SFX_BUS_NAME
 	player.unit_size = 7.0
@@ -148,6 +164,16 @@ func play_loop(
 	parent.add_child(player)
 	player.play()
 	return player
+
+
+## Importierte Ogg/MP3-Loops haben loop=false in der .import-Datei; das zur
+## Laufzeit zu setzen aendert kein Asset, verhindert aber den 10.7-s-Stopp des
+## Motorsounds. Synth-Fallbacks (AudioStreamWAV) sind bereits LOOP_FORWARD.
+func _enable_loop(stream: AudioStream) -> void:
+	if stream is AudioStreamOggVorbis:
+		(stream as AudioStreamOggVorbis).loop = true
+	elif stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = true
 
 
 ## Plays a pooled positional one-shot.
@@ -180,9 +206,22 @@ func play_ui(
 		_ui_player.bus = SFX_BUS_NAME
 		add_child(_ui_player)
 	_ui_player.stream = _streams.get(event) as AudioStream
-	_ui_player.volume_db = volume_db
+	var gain_db: float = volume_db
+	if _is_voice_event(event):
+		gain_db += linear_to_db(VOICE_VOLUME_LINEAR)
+	_ui_player.volume_db = gain_db
 	_ui_player.pitch_scale = clampf(pitch_scale, 0.3, 3.0)
 	_ui_player.play()
+
+
+## Alle Voice-Events liegen am Ende des Enums und werden gemeinsam gedämpft.
+func _is_voice_event(event: Event) -> bool:
+	return int(event) >= int(Event.VOICE_COUNT_3)
+
+
+## Einmaliger Ansager beim Spielstart ("Wave Race").
+func play_startup_voice() -> void:
+	play_ui(Event.VOICE_STARTUP, -4.0, 1.0)
 
 
 ## Non-positional ship horn. A distant warning must stay audible regardless of
@@ -225,69 +264,111 @@ func play_horn(volume_db: float = -2.0) -> void:
 	_horn_player.play()
 
 
-## Starts (or restarts) the non-positional music/ambience loop.
-func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
+## Einziger Aufbauort des Music-Players, inkl. Rotation bei Track-Ende.
+func _ensure_music_player() -> AudioStreamPlayer:
 	if _music_player == null:
 		_music_player = AudioStreamPlayer.new()
 		_music_player.name = "Music"
 		_music_player.bus = MUSIC_BUS_NAME
 		add_child(_music_player)
-	_music_player.stream = _streams.get(event) as AudioStream
-	_music_player.volume_db = volume_db
-	_music_player.play()
+		_music_player.finished.connect(_on_music_finished)
+	return _music_player
 
 
-## Spielt einen zustandsbasierten Music-Track mit sanftem Fade-in.
-## Ein bereits laufender Track wird nicht neu gestartet.
+## Starts (or restarts) the non-positional music/ambience stream.
+func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
+	var player: AudioStreamPlayer = _ensure_music_player()
+	player.stream = _streams.get(event) as AudioStream
+	player.volume_db = volume_db
+	player.play()
+
+
+## Playlist pro Spielzustand: wenn ein Track endet, wechselt die Musik zum
+## naechsten Titel statt in Stille zu laufen.
+func _playlist_for(track: int) -> Array[int]:
+	match track:
+		MusicTrack.TITLE, MusicTrack.OPTIONS, MusicTrack.MODE_SELECT:
+			return [MusicTrack.TITLE, MusicTrack.OPTIONS, MusicTrack.MODE_SELECT]
+		MusicTrack.TRAINING:
+			return [MusicTrack.TRAINING, MusicTrack.MATCH_SUNNY]
+		MusicTrack.MATCH_SUNNY:
+			return [MusicTrack.MATCH_SUNNY, MusicTrack.MATCH_LOOP]
+		MusicTrack.MATCH_SUNSET:
+			return [MusicTrack.MATCH_SUNSET, MusicTrack.MATCH_LOOP]
+		_:
+			return [track]
+
+
+## Spielt einen zustandsbasierten Music-Track mit sanftem Fade-in und setzt die
+## Playlist fuer diesen Zustand. Ein bereits laufender Track wird nicht neu gestartet.
 func play_music_track(track: int, fade_sec: float = 0.8) -> void:
 	var index: int = clampi(track, 0, MUSIC_TRACK_FILES.size() - 1)
 	if index == _music_track_current and _music_player != null and _music_player.playing:
 		return
+	_music_playlist = _playlist_for(index)
+	_music_playlist_index = maxi(_music_playlist.find(index), 0)
+	_start_track(index, fade_sec)
+
+
+func _start_track(index: int, fade_sec: float) -> void:
 	var path: String = MUSIC_DIRECTORY + MUSIC_TRACK_FILES[index] + ".ogg"
 	if not ResourceLoader.exists(path):
 		return
 	var stream: AudioStream = load(path) as AudioStream
 	if stream == null:
 		return
-	if _music_player == null:
-		_music_player = AudioStreamPlayer.new()
-		_music_player.name = "Music"
-		_music_player.bus = MUSIC_BUS_NAME
-		add_child(_music_player)
+	var player: AudioStreamPlayer = _ensure_music_player()
 	_music_track_current = index
-	_music_player.stream = stream
-	_music_player.play()
+	player.stream = stream
+	player.play()
 	if fade_sec <= 0.0:
-		_music_player.volume_db = MUSIC_VOLUME_DB
+		player.volume_db = MUSIC_VOLUME_DB
 		return
-	_music_player.volume_db = -60.0
+	player.volume_db = -60.0
 	if _music_fade_tween != null and _music_fade_tween.is_valid():
 		_music_fade_tween.kill()
 	_music_fade_tween = create_tween()
-	_music_fade_tween.tween_property(_music_player, "volume_db", MUSIC_VOLUME_DB, fade_sec)
+	_music_fade_tween.tween_property(player, "volume_db", MUSIC_VOLUME_DB, fade_sec)
+
+
+func _on_music_finished() -> void:
+	if _music_playlist.is_empty():
+		if _music_track_current >= 0:
+			_start_track(_music_track_current, 0.8)
+		else:
+			play_music()
+		return
+	_music_playlist_index = (_music_playlist_index + 1) % _music_playlist.size()
+	_start_track(_music_playlist[_music_playlist_index], 0.8)
 
 
 func current_music_track() -> int:
 	return _music_track_current
 
 
-## Duckt den Music-Bus kurz (Torfeier/Goal-Cam), ohne die Lautstärke-Einstellung
-## dauerhaft zu verändern.
+## Duckt den Music-Bus kurz (Torfeier/Goal-Cam). Ein laufender Duck wird
+## zuerst auf seinen Ursprungswert zurueckgesetzt, damit sich die Daempfung
+## bei mehreren Toren nicht aufsummiert (Musik wurde sonst dauerhaft leiser).
 func duck_music(amount_db: float = -8.0, hold_sec: float = 0.9) -> void:
 	var index: int = AudioServer.get_bus_index(String(MUSIC_BUS_NAME))
 	if index < 0:
 		return
 	if _music_duck_tween != null and _music_duck_tween.is_valid():
 		_music_duck_tween.kill()
+		AudioServer.set_bus_volume_db(index, _music_duck_base_db)
 	var base_db: float = AudioServer.get_bus_volume_db(index)
+	_music_duck_base_db = base_db
+	var ducked_db: float = base_db + minf(amount_db, 0.0)
 	var setter: Callable = func(value: float) -> void: AudioServer.set_bus_volume_db(index, value)
 	_music_duck_tween = create_tween()
-	_music_duck_tween.tween_method(setter, base_db, base_db + amount_db, 0.12)
+	_music_duck_tween.tween_method(setter, base_db, ducked_db, 0.12)
 	_music_duck_tween.tween_interval(maxf(0.0, hold_sec))
-	_music_duck_tween.tween_method(setter, base_db + amount_db, base_db, 0.45)
+	_music_duck_tween.tween_method(setter, ducked_db, base_db, 0.45)
 
 
-## Kurzer People-/Jubel-Loop unter der Torfeier.
+## Kurzer People-/Jubel-Loop unter der Torfeier. Der Timer laeuft mit
+## PROCESS_MODE_ALWAYS und ignoriert time_scale, damit der Loop auch beim
+## Pausieren waehrend der Torfeier zuverlaessig gestoppt wird.
 func play_crowd(duration_sec: float = 1.8) -> void:
 	if _crowd_player == null:
 		_crowd_player = AudioStreamPlayer.new()
@@ -297,14 +378,23 @@ func play_crowd(duration_sec: float = 1.8) -> void:
 	var stream: AudioStream = _streams.get(Event.CROWD) as AudioStream
 	if stream == null:
 		return
+	if _crowd_timer == null:
+		_crowd_timer = Timer.new()
+		_crowd_timer.name = "CrowdTimer"
+		_crowd_timer.one_shot = true
+		_crowd_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		_crowd_timer.ignore_time_scale = true
+		add_child(_crowd_timer)
+		_crowd_timer.timeout.connect(_on_crowd_timeout)
 	_crowd_player.stream = stream
 	_crowd_player.volume_db = -14.0
 	_crowd_player.play()
-	if _crowd_tween != null and _crowd_tween.is_valid():
-		_crowd_tween.kill()
-	_crowd_tween = create_tween()
-	_crowd_tween.tween_interval(maxf(0.1, duration_sec))
-	_crowd_tween.tween_callback(_crowd_player.stop)
+	_crowd_timer.start(maxf(0.1, duration_sec))
+
+
+func _on_crowd_timeout() -> void:
+	if _crowd_player != null:
+		_crowd_player.stop()
 
 
 func _take_player() -> AudioStreamPlayer3D:
@@ -354,11 +444,17 @@ func set_bus_volume(bus_name: StringName, linear: float) -> void:
 	if index < 0:
 		return
 	var clamped: float = clampf(linear, 0.0, 1.0)
+	# Eine explizite Lautstaerke-Einstellung gewinnt gegen einen laufenden Duck,
+	# sonst schreibt dessen Tween den alten base_db zurueck.
+	if bus_name == MUSIC_BUS_NAME and _music_duck_tween != null and _music_duck_tween.is_valid():
+		_music_duck_tween.kill()
 	if clamped <= 0.001:
 		AudioServer.set_bus_mute(index, true)
 		return
 	AudioServer.set_bus_mute(index, false)
 	AudioServer.set_bus_volume_db(index, linear_to_db(clamped))
+	if bus_name == MUSIC_BUS_NAME:
+		_music_duck_base_db = linear_to_db(clamped)
 
 
 func _build_streams() -> void:
@@ -394,6 +490,9 @@ func _build_streams() -> void:
 	_streams[Event.VOICE_WIN] = _load_or_build("voice_win", VOICE_DIRECTORY, _synth_beep(784.0, 0.32))
 	_streams[Event.VOICE_LOSE] = _load_or_build("voice_lose", VOICE_DIRECTORY, _synth_beep(392.0, 0.32))
 	_streams[Event.VOICE_WRONG_WAY] = _load_or_build("voice_wrong_way", VOICE_DIRECTORY, _synth_beep(330.0, 0.24))
+	_streams[Event.VOICE_STARTUP] = _load_or_build(
+		"wave-race-64-announcer-16000hz-01-wave-race", VOICE_DIRECTORY, _synth_beep(880.0, 0.24)
+	)
 
 
 func _load_or_build(

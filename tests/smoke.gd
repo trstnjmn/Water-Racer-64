@@ -29,6 +29,7 @@ func _init() -> void:
 	await _test_live_localization()
 	await _test_whale_collider()
 	await _test_ducks()
+	await _test_audio()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -237,6 +238,68 @@ func _test_ducks() -> void:
 	manager.queue_free()
 
 
+## Audio: Loops, Playlist-Rotation, Voice-Daempfung, Ducking, Crowd-Stop.
+func _test_audio() -> void:
+	var audio: AudioManager = AudioManager.new()
+	root.add_child(audio)
+	await process_frame
+	var parent: Node3D = Node3D.new()
+	root.add_child(parent)
+	var engine: AudioStreamPlayer3D = audio.call("play_loop", AudioManager.Event.ENGINE, parent, -30.0) as AudioStreamPlayer3D
+	var engine_stream: AudioStreamOggVorbis = engine.stream as AudioStreamOggVorbis
+	_check(engine_stream != null and engine_stream.loop, "audio: engine stream loops (no 10.7s stop)")
+	var startup: AudioStream = (audio.get("_streams") as Dictionary).get(AudioManager.Event.VOICE_STARTUP) as AudioStream
+	_check(startup is AudioStreamMP3 and startup.get_length() > 0.5, "audio: startup voice loaded")
+
+	audio.call("play_ui", AudioManager.Event.GOAL, -4.0, 1.0)
+	var ui: AudioStreamPlayer = audio.get("_ui_player") as AudioStreamPlayer
+	var sfx_db: float = ui.volume_db
+	audio.call("play_ui", AudioManager.Event.VOICE_COUNT_1, -4.0, 1.0)
+	_check(
+		ui.volume_db < sfx_db - 2.5 and ui.volume_db > sfx_db - 4.0,
+		"audio: voices ~30% quieter than SFX cues"
+	)
+
+	audio.call("play_music_track", AudioManager.MusicTrack.TITLE, 0.0)
+	var playlist: Array = audio.get("_music_playlist") as Array
+	_check(playlist == [0, 1, 2], "audio: menu playlist rotates")
+	audio.call("_on_music_finished")
+	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.OPTIONS, "audio: next track on finish")
+	audio.call("_on_music_finished")
+	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.MODE_SELECT, "audio: third track")
+	audio.call("_on_music_finished")
+	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.TITLE, "audio: playlist wraps")
+	audio.call("play_music_track", AudioManager.MusicTrack.MATCH_SUNNY, 0.0)
+	var match_list: Array = audio.get("_music_playlist") as Array
+	_check(match_list == [AudioManager.MusicTrack.MATCH_SUNNY, AudioManager.MusicTrack.MATCH_LOOP], "audio: match playlist")
+
+	var bus: int = AudioServer.get_bus_index(String(AudioManager.MUSIC_BUS_NAME))
+	var base: float = AudioServer.get_bus_volume_db(bus)
+	for i: int in range(4):
+		audio.call("duck_music", -8.0, 0.9)
+	var duck: Tween = audio.get("_music_duck_tween") as Tween
+	if duck != null and duck.is_valid():
+		duck.custom_step(3.0)
+	_check(
+		absf(AudioServer.get_bus_volume_db(bus) - base) < 0.5,
+		"audio: repeated ducking does not dim the music bus"
+	)
+
+	audio.call("play_crowd", 0.3)
+	var crowd_timer: Timer = audio.get("_crowd_timer") as Timer
+	_check(
+		crowd_timer != null and crowd_timer.process_mode == Node.PROCESS_MODE_ALWAYS
+		and crowd_timer.ignore_time_scale,
+		"audio: crowd stop timer survives pause/time_scale"
+	)
+	audio.call("_on_crowd_timeout")
+	var crowd: AudioStreamPlayer = audio.get("_crowd_player") as AudioStreamPlayer
+	_check(not crowd.playing, "audio: crowd loop stops")
+	audio.queue_free()
+	parent.queue_free()
+	await process_frame
+
+
 func _test_ui() -> void:
 	for path: String in [
 		"res://src/ui/main_menu.gd",
@@ -256,3 +319,11 @@ func _test_ui() -> void:
 func _test_files() -> void:
 	_check(FileAccess.file_exists("res://export_presets.cfg"), "build: export presets")
 	_check(FileAccess.file_exists("res://src/game/main.tscn"), "build: production scene")
+	var presets: String = FileAccess.get_file_as_string("res://export_presets.cfg")
+	_check(not presets.contains("assets/audio/voices/*.mp3"), "build: startup voice not export-excluded")
+	_check(
+		FileAccess.file_exists(
+			"res://assets/audio/voices/wave-race-64-announcer-16000hz-01-wave-race.mp3"
+		),
+		"build: startup voice asset present"
+	)

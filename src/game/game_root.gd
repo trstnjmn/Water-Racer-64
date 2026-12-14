@@ -103,6 +103,7 @@ func _ready() -> void:
 	_create_environment()
 	_create_wave_ship()
 	_create_audio()
+	_audio.call("play_startup_voice")
 	_create_water()
 	_create_arena()
 	_create_ball()
