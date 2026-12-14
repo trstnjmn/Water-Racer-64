@@ -58,9 +58,17 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		hide_options()
-		back_requested.emit()
+		# Erst nach diesem Frame schließen: sonst sieht PauseMenu im selben
+		# Frame is_open = false und schaltet die Pause zusätzlich um.
 		event.set_input_as_handled()
+		call_deferred("_close_via_cancel")
+
+
+func _close_via_cancel() -> void:
+	if not visible:
+		return
+	hide_options()
+	back_requested.emit()
 
 
 func _build() -> void:

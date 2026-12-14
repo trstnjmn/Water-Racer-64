@@ -424,9 +424,9 @@ func _hide_options() -> void:
 	if _options_screen != null:
 		_options_screen.call("hide_options")
 	if _pause_menu != null and _pause_menu.visible:
-		_pause_menu.call("refocus")
+		_pause_menu.call_deferred("refocus")
 	elif _main_menu != null and _main_menu.visible:
-		_main_menu.call("refocus")
+		_main_menu.call_deferred("refocus")
 
 
 func _create_overlay_screens() -> void:

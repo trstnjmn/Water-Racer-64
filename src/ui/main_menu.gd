@@ -37,6 +37,16 @@ func setup(settings: MatchSettings) -> void:
 	_mode_select.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
 
 
+func _process(_delta: float) -> void:
+	# Nach dem Schließen einer Unterseite darf nie ein „focus-loses" Menü
+	# zurückbleiben — sonst wirken Tastatur und Gamepad tot.
+	if not visible or OptionsScreen.is_open:
+		return
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	if owner == null or not is_ancestor_of(owner):
+		_start_button.grab_focus()
+
+
 func show_menu(can_resume: bool) -> void:
 	visible = true
 	_resume_button.disabled = not can_resume
