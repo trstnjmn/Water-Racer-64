@@ -27,6 +27,13 @@ var _camera: Camera3D
 var _scoreboard: Scoreboard
 var _gauge: BoostGauge
 var _ball_pointer: BallPointer
+var _radar: HudRadar
+var _markers: HudTeamMarkers
+var _arena: Node3D
+var _environment: Node
+var _participants: Array[JetSki] = []
+var _weather_icon: WlIcon
+var _last_weather_key: int = -999
 
 
 func _ready() -> void:
@@ -37,13 +44,29 @@ func setup(
 	match_manager: MatchManager,
 	jet_ski: JetSki,
 	ball: Node3D = null,
-	camera: Camera3D = null
+	camera: Camera3D = null,
+	participants: Array[JetSki] = [],
+	arena: Node3D = null,
+	environment: Node = null
 ) -> void:
 	_match = match_manager
 	_jet_ski = jet_ski
 	_ball = ball
 	_camera = camera
+	_arena = arena
+	_participants = participants
+	if environment != null:
+		_environment = environment
+	if _radar != null:
+		_radar.setup(_participants, _ball, _arena)
+	if _markers != null:
+		_markers.setup(_camera, _participants)
 	_refresh()
+
+
+## Environment wird im Sandbox erst nach dem HUD erzeugt.
+func set_environment(environment: Node) -> void:
+	_environment = environment
 
 
 func _process(_delta: float) -> void:
@@ -86,6 +109,34 @@ func _build_ui() -> void:
 	_gauge.offset_bottom = -22.0
 	root.add_child(_gauge)
 
+	_radar = HudRadar.new()
+	_radar.name = "Radar"
+	_radar.anchor_left = 0.0
+	_radar.anchor_top = 1.0
+	_radar.anchor_right = 0.0
+	_radar.anchor_bottom = 1.0
+	_radar.offset_left = 20.0
+	_radar.offset_top = -_radar.custom_minimum_size.y - 20.0
+	_radar.offset_right = 20.0 + _radar.custom_minimum_size.x
+	_radar.offset_bottom = -20.0
+	root.add_child(_radar)
+
+	_weather_icon = WlIcon.new()
+	_weather_icon.name = "WeatherIcon"
+	_weather_icon.icon = WlIcons.Icon.SUN
+	_weather_icon.side = 26.0
+	_weather_icon.anchor_left = 0.0
+	_weather_icon.anchor_top = 1.0
+	_weather_icon.offset_left = 22.0
+	_weather_icon.offset_top = -_radar.custom_minimum_size.y - 52.0
+	_weather_icon.offset_right = 48.0
+	_weather_icon.offset_bottom = -_radar.custom_minimum_size.y - 26.0
+	root.add_child(_weather_icon)
+
+	_markers = HudTeamMarkers.new()
+	_markers.name = "TeamMarkers"
+	_markers.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_markers)
 
 
 func _refresh() -> void:
@@ -107,6 +158,34 @@ func _refresh() -> void:
 
 	if _ball_pointer != null:
 		_ball_pointer.update_pointer(_ball, _camera)
+	if _radar != null:
+		_radar.update_positions()
+	if _markers != null:
+		_markers.update_markers()
+	_update_weather_icon()
+
+
+func _update_weather_icon() -> void:
+	if _environment == null or _weather_icon == null:
+		return
+	var time_of_day: int = int(_environment.call("get_time_of_day"))
+	var weather: int = int(_environment.call("get_weather"))
+	var key: int = time_of_day * 10 + weather
+	if key == _last_weather_key:
+		return
+	_last_weather_key = key
+	var icon: int = WlIcons.Icon.SUN
+	var tint: Color = WlPalette.CYAN
+	if weather == EnvironmentManager.Weather.STORM:
+		icon = WlIcons.Icon.STORM
+		tint = WlPalette.ORANGE
+	elif weather == EnvironmentManager.Weather.RAIN:
+		icon = WlIcons.Icon.RAIN
+	elif time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING:
+		icon = WlIcons.Icon.MOON
+		tint = WlPalette.ORANGE_SOFT
+	_weather_icon.icon = icon
+	_weather_icon.tint = tint
 
 
 func _get_phase_text() -> String:

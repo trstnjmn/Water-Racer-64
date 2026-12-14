@@ -103,6 +103,8 @@ func _ready() -> void:
 	_create_gimmick_manager()
 	_create_dev_panel()
 	_create_environment_manager()
+	if _hud != null and _environment_manager != null:
+		_hud.call("set_environment", _environment_manager)
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
@@ -390,7 +392,10 @@ func _create_hud() -> void:
 	_hud.name = "MatchHUD"
 	_hud.set_script(MATCH_HUD_SCRIPT)
 	add_child(_hud)
-	_hud.call("setup", _match_manager, _jet_ski, _ball, _camera)
+	_hud.call(
+		"setup", _match_manager, _jet_ski, _ball, _camera,
+		_all_skis, _arena
+	)
 
 
 func _create_menus() -> void:
@@ -541,7 +546,10 @@ func _apply_mode(mode: int) -> void:
 	var focus_ski: RigidBody3D = _opponent_ski if bot_vs_bot else _jet_ski
 	_camera.call("set_targets", focus_ski, _ball)
 	_camera.call("snap_to_target")
-	_hud.call("setup", _match_manager, focus_ski, _ball, _camera)
+	_hud.call(
+		"setup", _match_manager, focus_ski, _ball, _camera,
+		_all_skis, _arena
+	)
 
 
 ## Enables [member MatchSettings.local_players] human slots; remaining slots
