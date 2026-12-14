@@ -121,23 +121,23 @@ Größe: `S` ≤ halber Tag · `M` 1–2 Tage · `L` 3–5 Tage · `XL` > 1 Woch
 |---|---|---|---|---|
 | WL-006 | Match-Regeln (Tor-Limit, Mercy, Timeout) | M | WL-005 | DONE |
 | WL-007 | Match-Statistiken + Results-Daten | M | WL-001 | DONE |
-| WL-008 | Goal-Cam, Zeitlupe, Tor-Feier | M | WL-001, WL-007 | TODO |
-| WL-009 | Training: Drills, Onboarding, Steuerungs-Overlay | M | WL-002 | TODO |
+| WL-008 | Goal-Cam, Zeitlupe, Tor-Feier | M | WL-001, WL-007 | DONE |
+| WL-009 | Training: Drills, Onboarding, Steuerungs-Overlay | M | WL-002 | DONE |
 | WL-010 | HUD-Ausbau (Minimap, Team-Marker, Pad-Status) | M | WL-005 | DONE |
-| WL-011 | Grafik-, Kamera- und Controller-Optionen | M | WL-002 | TODO |
-| WL-012 | Input-Remapping + Persistenz | M | WL-002 | TODO |
-| WL-013 | Lokalisierung DE/EN | M | – | TODO |
-| WL-014 | Accessibility-Basics | S | WL-013 | TODO |
+| WL-011 | Grafik-, Kamera- und Controller-Optionen | M | WL-002 | DONE |
+| WL-012 | Input-Remapping + Persistenz | M | WL-002 | DONE |
+| WL-013 | Lokalisierung DE/EN | M | – | DONE |
+| WL-014 | Accessibility-Basics | S | WL-013 | DONE |
 
 ### P2 – Ausbau / Plattform
 
 | ID | Task | Größe | Hängt ab von | Status |
 |---|---|---|---|---|
-| WL-015 | Splitscreen 2 Spieler | L | WL-005 | TODO |
-| WL-016 | 2v2 mit Bot-Teamkollege + Rollen | M | WL-005, WL-006 | TODO |
-| WL-017 | Audio-Content & dynamischer Mix | M | – | TODO |
-| WL-018 | VFX-/Präsentations-Politur | M | WL-008 | TODO |
-| WL-019 | Test-Harness + CI (headless Smoke-Tests) | M | WL-003 | TODO |
+| WL-015 | Splitscreen 2 Spieler | L | WL-005 | DONE |
+| WL-016 | 2v2 mit Bot-Teamkollege + Rollen | M | WL-005, WL-006 | DONE |
+| WL-017 | Audio-Content & dynamischer Mix | M | – | DONE |
+| WL-018 | VFX-/Präsentations-Politur | M | WL-008 | DONE |
+| WL-019 | Test-Harness + CI (headless Smoke-Tests) | M | WL-003 | DONE |
 | WL-020 | Progression/Unlocks/Achievements (lokal) | L | WL-002, WL-007 | TODO |
 | WL-021 | Online-Multiplayer | XL | WL-015 | IDEA (Produktentscheidung) |
 | WL-022 | Doku-/Repo-Hygiene (README, Spec-Artefakt, Architektur) | S | – | TODO |
