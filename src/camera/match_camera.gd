@@ -168,12 +168,25 @@ func _update_yaw(delta: float) -> void:
 func _get_heading_yaw() -> float:
 	var heading: Vector3 = -_jet_ski.global_transform.basis.z
 	heading.y = 0.0
-	if heading.length_squared() < 0.04:
-		heading = _stable_forward
-	else:
-		heading = heading.normalized()
-		_stable_forward = heading
+	# Beim Flip/Kentern zeigt der Rumpf kurz nach hinten. Der Cache darf dann
+	# NICHT aktualisiert werden, sonst schwenkt die Kamera kurz mit um 180°.
+	if _attitude_unstable() or heading.length_squared() < 0.04:
+		return _yaw_from_forward(_stable_forward)
+	heading = heading.normalized()
+	_stable_forward = heading
 	return _yaw_from_forward(heading)
+
+
+func _attitude_unstable() -> bool:
+	var up_dot: float = _jet_ski.global_transform.basis.y.normalized().dot(Vector3.UP)
+	if up_dot < 0.55:
+		return true
+	if _jet_ski is JetSki:
+		if bool(_jet_ski.get("_flip_active")):
+			return true
+		if float(_jet_ski.get("_jump_hold_timer")) > 0.0:
+			return true
+	return false
 
 
 func _get_ball_yaw() -> float:

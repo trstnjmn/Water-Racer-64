@@ -92,6 +92,9 @@ var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
 var _cover: CoverSplash
 var _startup_voice_timer: Timer
+## Cover/Intro behält seine Startmusik; danach spielt das Hauptmenü options.ogg.
+var _startup_cover_pending: bool = true
+var _music_before_options: int = -1
 var _update_checked: bool = false
 var _settings_save_timer: Timer
 var _goal_slowmo_timer: float = 0.0
@@ -516,13 +519,20 @@ func _create_menus() -> void:
 
 
 func _show_options() -> void:
-	if _options_screen != null:
-		_options_screen.call("show_options")
+	if _options_screen == null:
+		return
+	_music_before_options = AudioManager.instance.current_music_track() if AudioManager.instance != null else -1
+	_options_screen.call("show_options")
+	if _audio != null:
+		_audio.call("play_music_track", AudioManager.MusicTrack.OPTIONS, 0.8)
 
 
 func _hide_options() -> void:
 	if _options_screen != null:
 		_options_screen.call("hide_options")
+	if _audio != null and _music_before_options >= 0:
+		_audio.call("play_music_track", _music_before_options, 0.8)
+		_music_before_options = -1
 	if _pause_menu != null and _pause_menu.visible:
 		_pause_menu.call_deferred("refocus")
 	elif _main_menu != null and _main_menu.visible:
@@ -562,6 +572,10 @@ func _on_cover_dismissed() -> void:
 	# Schnell gestartet: Ansager nicht mehr mitten ins Match spielen lassen.
 	if _startup_voice_timer != null:
 		_startup_voice_timer.stop()
+	_startup_cover_pending = false
+	# Intro-Musik endet mit dem Cover; ab Hauptmenü läuft options.ogg.
+	if _audio != null:
+		_audio.call("play_music_track", AudioManager.MusicTrack.OPTIONS, 0.8)
 	if _main_menu != null:
 		_main_menu.call_deferred("refocus")
 
@@ -714,10 +728,7 @@ func _build_teams(mode: int) -> Dictionary:
 ## stay active. Camera/HUD follow the team-B bot as the spectator focus.
 func _apply_mode(mode: int) -> void:
 	var split: bool = mode == MatchManager.Mode.LOCAL_SPLIT
-	# Kulisse ist im Split nicht sichtbar (4 Viewports) und kostet dort nur
-	# Draw-Calls; Beleuchtung und Sky bleiben aktiv.
-	if is_instance_valid(_coast):
-		_coast.call("set_decor_visible", not split)
+	_update_decor_visibility()
 	if split:
 		_apply_split_players()
 		var teams: Dictionary = _build_teams(mode)
@@ -797,6 +808,17 @@ func _apply_two_v_two(mode: int) -> void:
 
 ## Enables [member MatchSettings.local_players] human slots; remaining slots
 ## are either bot-driven or parked, depending on fill_bots.
+## Kulisse bleibt bei 1–2 Views (auch 2-Spieler-Split und 2v2) sichtbar.
+## Erst ab 3 geteilten Views wird sie aus Performance-Grunden ausgeblendet;
+## Beleuchtung und Sky bleiben in jedem Fall aktiv.
+func _update_decor_visibility() -> void:
+	if not is_instance_valid(_coast):
+		return
+	var split: bool = _settings.mode == MatchManager.Mode.LOCAL_SPLIT
+	var players: int = clampi(_settings.local_players, 2, 4)
+	_coast.call("set_decor_visible", not split or players <= 2)
+
+
 func _apply_split_players() -> void:
 	var count: int = clampi(_settings.local_players, 2, 4)
 	if int(_split_screen.get("_player_count")) != count:
@@ -807,6 +829,7 @@ func _apply_split_players() -> void:
 		ski.call("set_parked", not (is_player or (_settings.fill_bots and index < 4)))
 		ski.set("is_player_controlled", is_player)
 		ski.call("set_player_input", index, -1 if index == 0 else index)
+	_update_decor_visibility()
 
 
 func start_local_split() -> void:
@@ -818,6 +841,7 @@ func _start_match() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_simulation_running = true
+	_startup_cover_pending = false
 	if _startup_voice_timer != null:
 		_startup_voice_timer.stop()
 	_goal_slowmo_timer = 0.0
@@ -832,11 +856,8 @@ func _start_match() -> void:
 	if _gimmick_manager != null:
 		_gimmick_manager.call("apply_state")
 	_match_manager.call("set_rules", _settings.goal_limit, _settings.mercy_goal_diff)
-	var sunset: bool = _settings.time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING
-	var track: int = AudioManager.MusicTrack.MATCH_SUNSET if sunset else AudioManager.MusicTrack.MATCH_SUNNY
-	if _settings.mode == MatchManager.Mode.TRAINING:
-		track = AudioManager.MusicTrack.TRAINING
-	_audio.call("play_music_track", track, 0.8)
+	# Waehrend des Matches nie Title/Options: zufaellige Match-Songs.
+	_audio.call("play_random_match_track", 0.8)
 	_match_manager.call("set_match_duration", _settings.duration_sec)
 	_match_manager.call("restart")
 	_settings.apply_all(_camera as MatchCamera)
@@ -913,7 +934,11 @@ func _show_main_menu() -> void:
 	if _transition != null:
 		_transition.call("wipe")
 	if _audio != null:
-		_audio.call("play_music_track", AudioManager.MusicTrack.TITLE, 0.8)
+		var menu_track: int = (
+			AudioManager.MusicTrack.TITLE if _startup_cover_pending
+			else AudioManager.MusicTrack.OPTIONS
+		)
+		_audio.call("play_music_track", menu_track, 0.8)
 	_pause_menu.set_match_active(false)
 	if _countdown != null:
 		_countdown.call("hide_overlay")
@@ -1040,15 +1065,7 @@ func _on_match_ended(_winner: int) -> void:
 	if _gimmick_manager != null:
 		_gimmick_manager.reset()
 	if _audio != null:
-		var result_track: int = (
-			AudioManager.MusicTrack.SPLIT_RESULTS
-			if _settings.mode == MatchManager.Mode.LOCAL_SPLIT
-			else (
-				AudioManager.MusicTrack.RESULTS_WIN if _winner == MatchManager.TEAM_A
-				else AudioManager.MusicTrack.RESULTS_LOSE
-			)
-		)
-		_audio.call("play_music_track", result_track, 0.8)
+		_audio.call("play_music_track", AudioManager.MusicTrack.SPLIT_RESULTS, 0.8)
 		_audio.call(
 			"play_ui",
 			AudioManager.Event.VOICE_WIN if _winner == MatchManager.TEAM_A

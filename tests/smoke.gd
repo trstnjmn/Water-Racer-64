@@ -35,6 +35,10 @@ func _init() -> void:
 	await _test_transition()
 	await _test_coast_decor()
 	await _test_animations()
+	await _test_training_ui()
+	await _test_goal_celebration()
+	await _test_camera_flip()
+	await _test_countdown_ui()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -315,6 +319,20 @@ func _test_audio() -> void:
 	_check(whale is AudioStreamMP3 and whale.get_length() > 3.0, "audio: authored whale sound loaded")
 	var quack: AudioStream = streams.get(AudioManager.Event.DUCK_QUACK) as AudioStream
 	_check(quack is AudioStreamMP3 and quack.get_length() > 0.1, "audio: authored duck quack loaded")
+	audio.call("play_random_match_track", 0.0)
+	var match_playlist: Array = audio.get("_music_playlist") as Array
+	_check(
+		match_playlist.size() == 3
+		and match_playlist.has(AudioManager.MusicTrack.TRAINING)
+		and match_playlist.has(AudioManager.MusicTrack.MATCH_SUNNY)
+		and match_playlist.has(AudioManager.MusicTrack.MATCH_SUNSET),
+		"audio: three match songs shuffled"
+	)
+	var current_match: int = int(audio.call("current_music_track"))
+	_check(
+		ResourceLoader.exists(audio.call("_track_path", current_match) as String),
+		"audio: match folder track resolves"
+	)
 
 	audio.call("play_ui", AudioManager.Event.GOAL, -4.0, 1.0)
 	var ui: AudioStreamPlayer = audio.get("_ui_player") as AudioStreamPlayer
@@ -326,17 +344,13 @@ func _test_audio() -> void:
 	)
 
 	audio.call("play_music_track", AudioManager.MusicTrack.TITLE, 0.0)
-	var playlist: Array = audio.get("_music_playlist") as Array
-	_check(playlist == [0, 1, 2], "audio: menu playlist rotates")
+	_check((audio.get("_music_playlist") as Array) == [AudioManager.MusicTrack.TITLE], "audio: intro keeps title track")
+	audio.call("play_music_track", AudioManager.MusicTrack.OPTIONS, 0.0)
+	_check((audio.get("_music_playlist") as Array) == [AudioManager.MusicTrack.OPTIONS], "audio: options stays options")
 	audio.call("_on_music_finished")
-	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.OPTIONS, "audio: next track on finish")
-	audio.call("_on_music_finished")
-	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.MODE_SELECT, "audio: third track")
-	audio.call("_on_music_finished")
-	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.TITLE, "audio: playlist wraps")
+	_check(int(audio.call("current_music_track")) == AudioManager.MusicTrack.OPTIONS, "audio: options replays on finish")
 	audio.call("play_music_track", AudioManager.MusicTrack.MATCH_SUNNY, 0.0)
-	var match_list: Array = audio.get("_music_playlist") as Array
-	_check(match_list == [AudioManager.MusicTrack.MATCH_SUNNY, AudioManager.MusicTrack.MATCH_LOOP], "audio: match playlist")
+	_check((audio.get("_music_playlist") as Array) == [AudioManager.MusicTrack.MATCH_SUNNY], "audio: match track keeps its song")
 
 	var bus: int = AudioServer.get_bus_index(String(AudioManager.MUSIC_BUS_NAME))
 	var base: float = AudioServer.get_bus_volume_db(bus)
@@ -516,12 +530,37 @@ func _test_coast_decor() -> void:
 	)
 	coast.call("set_decor_visible", false)
 	_check(not decor.visible and world != null, "coast: decor hidden, lighting stays")
+	coast.call("set_decor_visible", true)
+
+	var weather_manager: Node = Node.new()
+	weather_manager.set_script(load("res://src/environment/environment_manager.gd") as GDScript)
+	root.add_child(weather_manager)
+	await process_frame
+	weather_manager.call("setup", coast, null, null, null)
+	var world_env: WorldEnvironment = coast.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	weather_manager.call("set_weather", 1)
+	var rain_brightness: float = world_env.environment.adjustment_brightness
+	weather_manager.call("set_weather", 2)
+	var storm_brightness: float = world_env.environment.adjustment_brightness
+	_check(
+		absf(rain_brightness - storm_brightness) < 0.1,
+		"weather: storm water stays close to rain brightness"
+	)
+	weather_manager.queue_free()
 	coast.queue_free()
 	await process_frame
 
 
 ## Prozedurales Pivot-Rig des Fahrers: Lenken und Lean verformen nur das Visual.
 func _test_animations() -> void:
+	var title: Control = (load("res://src/ui/title_screen.gd") as GDScript).new() as Control
+	root.add_child(title)
+	await process_frame
+	var logo: TextureRect = title.get("_logo") as TextureRect
+	_check(logo != null and logo.texture != null, "anim: game logo used in main menu")
+	title.queue_free()
+	await process_frame
+
 	var viewer_scene: PackedScene = load("res://src/debug/model_viewer.tscn") as PackedScene
 	_check(viewer_scene != null, "viewer: debug scene loadable")
 	var ski: JetSki = JetSki.new()
@@ -558,6 +597,103 @@ func _test_animations() -> void:
 		rig.call("swim", 0.2, 1.0)
 		_check(absf(skeleton.get_bone_pose_rotation(1).x) > 0.01, "anim: dolphin fluke beats")
 	dolphin.queue_free()
+	await process_frame
+
+
+## Trainingslegende: Controller-Belegung und Ausblenden per H/Button.
+func _test_training_ui() -> void:
+	TrainingOverlay.help_visible = true
+	var script: GDScript = load("res://src/ui/training_overlay.gd") as GDScript
+	var overlay: CanvasLayer = script.new() as CanvasLayer
+	root.add_child(overlay)
+	await process_frame
+	overlay.call("set_training_visible", true)
+	_check(bool(overlay.visible), "training: legend visible by default")
+	var labels: Array[Node] = overlay.find_children("*", "Label", true, false)
+	var has_pad_legend: bool = false
+	for label: Node in labels:
+		if (label as Label).text == "RT / LT":
+			has_pad_legend = true
+	_check(has_pad_legend, "training: controller legend shown")
+	overlay.call("toggle_help")
+	_check(not bool(overlay.visible), "training: legend hideable")
+	overlay.call("set_training_visible", true)
+	_check(not bool(overlay.visible), "training: stays hidden until toggled back")
+	overlay.call("toggle_help")
+	_check(bool(overlay.visible), "training: toggles back on")
+	TrainingOverlay.help_visible = true
+	overlay.queue_free()
+	await process_frame
+
+
+## Torfeier zeigt nur GOAL! und das getroffene Team.
+## Car-Cam darf beim Flip nicht kurz nach hinten schwenken.
+func _test_camera_flip() -> void:
+	var ski: JetSki = JetSki.new()
+	root.add_child(ski)
+	var camera_script: GDScript = load("res://src/camera/match_camera.gd") as GDScript
+	var camera: Camera3D = camera_script.new() as Camera3D
+	root.add_child(camera)
+	await process_frame
+	camera.call("set_targets", ski, null)
+	ski.global_rotation = Vector3.ZERO
+	for frame: int in range(10):
+		camera.call("_update_yaw", 1.0 / 60.0)
+	var yaw_before: float = float(camera.get("_cam_yaw"))
+	ski.set("_flip_active", true)
+	ski.global_rotation = Vector3(0.0, PI, 0.0)
+	for frame: int in range(30):
+		camera.call("_update_yaw", 1.0 / 60.0)
+	var yaw_after: float = float(camera.get("_cam_yaw"))
+	_check(absf(yaw_after - yaw_before) < 0.3, "camera: flip does not spin the view")
+	camera.queue_free()
+	ski.queue_free()
+	await process_frame
+
+
+func _test_goal_celebration() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var script: GDScript = load("res://src/ui/goal_celebration.gd") as GDScript
+	var overlay: CanvasLayer = script.new() as CanvasLayer
+	root.add_child(overlay)
+	await process_frame
+	var before_visible: bool = bool(overlay.visible)
+	overlay.call("show_goal", MatchManager.TEAM_A)
+	var title: Label = overlay.get("_title") as Label
+	var team: Label = overlay.get("_team_label") as Label
+	_check(title.text == "GOAL!", "goal: only GOAL headline")
+	_check(team.text == WlI18n.t("results.team_blue"), "goal: scoring team shown")
+	var labels: Array[Node] = overlay.find_children("*", "Label", true, false)
+	var extra_text: bool = false
+	for label: Node in labels:
+		var text: String = (label as Label).text
+		if text == WlI18n.t("goal.sub") or text == WlI18n.t("goal.rule"):
+			extra_text = true
+	_check(not extra_text, "goal: no extra text or rule banner")
+	_check(overlay.find_children("*", "WlIcon", true, false).is_empty(), "goal: no icon")
+	_check(bool(overlay.visible) and not before_visible, "goal: celebration visible")
+	overlay.call("hide_goal")
+	_check(not bool(overlay.visible), "goal: hides again")
+	overlay.queue_free()
+	await process_frame
+
+
+## Countdown zeigt nur die Zahl, kein "KICKOFF" darunter.
+func _test_countdown_ui() -> void:
+	var script: GDScript = load("res://src/ui/countdown_overlay.gd") as GDScript
+	var overlay: CanvasLayer = script.new() as CanvasLayer
+	root.add_child(overlay)
+	await process_frame
+	overlay.call("set_remaining", 3)
+	var labels: Array[Node] = overlay.find_children("*", "Label", true, false)
+	var has_kickoff: bool = false
+	for label: Node in labels:
+		if (label as Label).text.to_upper().contains("KICKOFF"):
+			has_kickoff = true
+	_check(not has_kickoff and labels.size() == 1, "countdown: number only, no KICKOFF text")
+	overlay.call("set_remaining", 0)
+	_check(not bool(overlay.visible), "countdown: hides at zero")
+	overlay.queue_free()
 	await process_frame
 
 

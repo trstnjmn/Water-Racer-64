@@ -1,17 +1,15 @@
 class_name GoalCelebration
 extends CanvasLayer
-## Torfeier mit Teamfarbe, Wireframe-Tor-Icon und gelbem Regelbanner.
+## Torfeier: nur "GOAL!" und das Team, das getroffen hat. Alles andere
+## (Zusatztext, Regelbanner) ist bewusst entfernt.
 
 const VISIBLE_SEC: float = 1.8
 
 var _time_left: float = 0.0
 var _panel: WlPanel
 var _title: Label
-var _icon: WlIcon
-var _banner: WlPanel
+var _team_label: Label
 var _flash: GoalFlash
-var _sub_label: Label
-var _rule_label: Label
 
 
 func _ready() -> void:
@@ -41,72 +39,57 @@ func _build() -> void:
 
 	_panel = WlPanel.new()
 	_panel.name = "GoalPanel"
-	_panel.custom_minimum_size = Vector2(420.0, 0.0)
+	_panel.custom_minimum_size = Vector2(380.0, 0.0)
 	_panel.accent = WlPalette.TEAM_A
 	_panel.bevel = 14.0
 	_panel.padding = 24.0
 	_panel.crosshairs = true
 	center.add_child(_panel)
 
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	_panel.add_child(row)
-
-	_icon = WlIcon.new()
-	_icon.icon = WlIcons.Icon.GOAL
-	_icon.tint = WlPalette.TEAM_A
-	_icon.side = 72.0
-	row.add_child(_icon)
-
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 4)
-	row.add_child(column)
+	column.add_theme_constant_override("separation", 2)
+	_panel.add_child(column)
 
 	_title = Label.new()
 	_title.name = "GoalTitle"
 	_title.text = WlI18n.t("goal.title")
 	_title.add_theme_font_override("font", WlType.font_display())
-	_title.add_theme_font_size_override("font_size", 52)
+	_title.add_theme_font_size_override("font_size", 56)
 	_title.add_theme_color_override("font_color", WlPalette.TEXT)
 	_title.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
 	_title.add_theme_constant_override("outline_size", 8)
 	column.add_child(_title)
 
-	_sub_label = Label.new()
-	_sub_label.text = WlI18n.t("goal.sub")
-	_sub_label.add_theme_font_override("font", WlType.font_mono())
-	_sub_label.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
-	_sub_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	column.add_child(_sub_label)
-
-	_banner = WlPanel.new()
-	_banner.name = "RuleBanner"
-	_banner.accent = WlPalette.YELLOW
-	_banner.fill_color = WlPalette.alpha(WlPalette.YELLOW, 0.92)
-	_banner.inner_line = false
-	_banner.padding = 10.0
-	_banner.bevel = 6.0
-	_rule_label = Label.new()
-	_rule_label.text = WlI18n.t("goal.rule")
-	_rule_label.add_theme_font_override("font", WlType.font_mono())
-	_rule_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-	_rule_label.add_theme_color_override("font_color", WlPalette.NAVY_DEEP)
-	_banner.add_child(_rule_label)
-	column.add_child(_banner)
+	_team_label = Label.new()
+	_team_label.name = "GoalTeam"
+	_team_label.text = ""
+	_team_label.add_theme_font_override("font", WlType.font_display())
+	_team_label.add_theme_font_size_override("font_size", 30)
+	_team_label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
+	_team_label.add_theme_constant_override("outline_size", 6)
+	column.add_child(_team_label)
 
 
 func refresh_localization() -> void:
 	if not is_node_ready():
 		return
 	_title.text = WlI18n.t("goal.title")
-	_sub_label.text = WlI18n.t("goal.sub")
-	_rule_label.text = WlI18n.t("goal.rule")
+	_team_label.text = _team_name(int(_team_label.get_meta("team", MatchManager.TEAM_A)))
+
+
+func _team_name(team: int) -> String:
+	return (
+		WlI18n.t("results.team_blue") if team == MatchManager.TEAM_A
+		else WlI18n.t("results.team_orange")
+	)
 
 
 func show_goal(team: int) -> void:
 	var color: Color = WlPalette.team_color(team)
 	_panel.accent = color
-	_icon.tint = color
+	_team_label.set_meta("team", team)
+	_team_label.text = _team_name(team)
+	_team_label.add_theme_color_override("font_color", color)
 	_time_left = VISIBLE_SEC
 	if _flash != null:
 		_flash.tint = color

@@ -1,20 +1,34 @@
 class_name TrainingOverlay
 extends CanvasLayer
-## Steuerungs-Legende für den Trainingsmodus (WL-009, hier als Overlay).
+## Steuerungs-Legende für den Trainingsmodus (WL-009).
+## Zeigt Tastatur- UND Controller-Belegung und laesst sich per Button oder
+## H / Back ein- und ausblenden.
 
 const ROW_KEYS: Array[String] = [
 	"training.row.throttle", "training.row.steer", "training.row.jump",
-	"training.row.boost", "training.row.ball_cam", "training.row.pause"
+	"training.row.boost", "training.row.ball_cam", "training.row.pause",
+	"training.row.handbrake", "training.row.air_roll"
 ]
-const KEYS: Array[String] = ["W / S", "A / D", "LEERTASTE", "SHIFT", "Y", "ESC"]
+const KEYBOARD: Array[String] = [
+	"W / S", "A / D", "LEERTASTE", "SHIFT", "Y", "ESC", "STRG", "Q / E · Z / V"
+]
+const CONTROLLER: Array[String] = [
+	"RT / LT", "L-STICK", "A", "RB", "Y", "START", "LB", "X / B · D-PAD"
+]
 const ICONS: Array[int] = [
 	WlIcons.Icon.JETSKI, WlIcons.Icon.WAVE, WlIcons.Icon.BOOST,
 	WlIcons.Icon.BOOST, WlIcons.Icon.BALL, WlIcons.Icon.INPUT,
+	WlIcons.Icon.INPUT, WlIcons.Icon.INPUT
 ]
 
 const DRILL_KEYS: Array[String] = [
 	"training.drill.touch", "training.drill.boost", "training.drill.goal"
 ]
+const TOGGLE_ACTION: StringName = &"toggle_training_help"
+
+## Sessionweit gemerkt: einmal ausgeblendet bleibt die Legende auch nach
+## einem Neustart des Trainings weg.
+static var help_visible: bool = true
 
 var _panel: WlPanel
 var _match: MatchManager
@@ -22,13 +36,27 @@ var _row_labels: Array[Label] = []
 var _drill_labels: Array[Label] = []
 var _title_label: Label
 var _drills_title_label: Label
+var _toggle_button: WlButton
+var _training_active: bool = false
 var _last_drill_state: String = ""
 
 
 func _ready() -> void:
 	layer = 21
+	_ensure_toggle_action()
 	_build()
 	visible = false
+
+
+func _ensure_toggle_action() -> void:
+	if not InputMap.has_action(TOGGLE_ACTION):
+		InputMap.add_action(TOGGLE_ACTION)
+		var key: InputEventKey = InputEventKey.new()
+		key.physical_keycode = KEY_H
+		InputMap.action_add_event(TOGGLE_ACTION, key)
+		var back: InputEventJoypadButton = InputEventJoypadButton.new()
+		back.button_index = JOY_BUTTON_BACK
+		InputMap.action_add_event(TOGGLE_ACTION, back)
 
 
 func _build() -> void:
@@ -46,32 +74,49 @@ func _build() -> void:
 	_panel.anchor_right = 0.0
 	_panel.anchor_bottom = 1.0
 	_panel.offset_left = 18.0
-	_panel.offset_top = -360.0
-	_panel.offset_right = 358.0
+	_panel.offset_top = -470.0
+	_panel.offset_right = 520.0
 	_panel.offset_bottom = -18.0
 	_panel.accent = WlPalette.CYAN
-	_panel.padding = 16.0
+	_panel.padding = 14.0
+	_panel.bevel = 8.0
 	_panel.crosshairs = true
 	root.add_child(_panel)
 
 	var column: VBoxContainer = VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 6)
 	_panel.add_child(column)
 
+	var header: HBoxContainer = HBoxContainer.new()
+	column.add_child(header)
 	_title_label = Label.new()
 	_title_label.text = WlI18n.t("training.title")
 	_title_label.add_theme_font_override("font", WlType.font_display())
-	_title_label.add_theme_font_size_override("font_size", 24)
+	_title_label.add_theme_font_size_override("font_size", 22)
 	_title_label.add_theme_color_override("font_color", WlPalette.TEXT)
-	column.add_child(_title_label)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title_label)
+	_toggle_button = WlButton.new()
+	_toggle_button.name = "ToggleHelp"
+	_toggle_button.custom_minimum_size = Vector2(96.0, 26.0)
+	_toggle_button.pressed.connect(toggle_help)
+	header.add_child(_toggle_button)
+	_update_toggle_text()
+
+	var caption: Label = Label.new()
+	caption.text = "TASTATUR / CONTROLLER"
+	caption.add_theme_font_override("font", WlType.font_mono())
+	caption.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	caption.add_theme_color_override("font_color", WlPalette.CYAN_DIM)
+	column.add_child(caption)
 
 	for index: int in ROW_KEYS.size():
 		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
+		row.add_theme_constant_override("separation", 8)
 		var icon: WlIcon = WlIcon.new()
 		icon.icon = ICONS[index]
 		icon.tint = WlPalette.CYAN_DIM
-		icon.side = 24.0
+		icon.side = 20.0
 		row.add_child(icon)
 		var label: Label = Label.new()
 		label.text = WlI18n.t(ROW_KEYS[index])
@@ -81,18 +126,14 @@ func _build() -> void:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
 		_row_labels.append(label)
-		var key: Label = Label.new()
-		key.text = KEYS[index]
-		key.add_theme_font_override("font", WlType.font_mono())
-		key.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-		key.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT)
-		row.add_child(key)
+		row.add_child(_key_label(KEYBOARD[index], WlPalette.TEXT_MUTED))
+		row.add_child(_key_label(CONTROLLER[index], WlPalette.ORANGE_SOFT))
 		column.add_child(row)
 
 	_drills_title_label = Label.new()
 	_drills_title_label.text = WlI18n.t("training.drills")
 	_drills_title_label.add_theme_font_override("font", WlType.font_display())
-	_drills_title_label.add_theme_font_size_override("font_size", 20)
+	_drills_title_label.add_theme_font_size_override("font_size", 18)
 	_drills_title_label.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT)
 	column.add_child(_drills_title_label)
 
@@ -106,6 +147,33 @@ func _build() -> void:
 		_drill_labels.append(label)
 
 
+func _key_label(text: String, color: Color) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_override("font", WlType.font_mono())
+	label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return label
+
+
+func _update_toggle_text() -> void:
+	if _toggle_button != null:
+		_toggle_button.text = WlI18n.t("training.hide" if help_visible else "training.show")
+
+
+func toggle_help() -> void:
+	help_visible = not help_visible
+	visible = _training_active and help_visible
+	_update_toggle_text()
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(TOGGLE_ACTION):
+		toggle_help()
+		event.set_input_as_handled()
+
+
 func setup(match_manager: MatchManager) -> void:
 	_match = match_manager
 
@@ -117,13 +185,15 @@ func refresh_localization() -> void:
 	_drills_title_label.text = WlI18n.t("training.drills")
 	for index: int in range(mini(_row_labels.size(), ROW_KEYS.size())):
 		_row_labels[index].text = WlI18n.t(ROW_KEYS[index])
+	_update_toggle_text()
 	_last_drill_state = ""
 	_update_drills()
 
 
 func set_training_visible(enabled: bool) -> void:
-	visible = enabled
-	if enabled:
+	_training_active = enabled
+	visible = enabled and help_visible
+	if visible:
 		_update_drills()
 
 

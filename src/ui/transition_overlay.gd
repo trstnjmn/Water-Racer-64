@@ -64,6 +64,10 @@ func _draw_wipe(root: Control) -> void:
 		return
 	var s: Vector2 = root.size
 	var reach: float = _reach_for(s.x)
+	# Bei reach ~ 0 wuerden die Zacken (reach - 22) negativ und das Polygon
+	# selbstschneidend -> Triangulation schlaegt fehl.
+	if reach < 30.0:
+		return
 	var points: PackedVector2Array = PackedVector2Array()
 	points.append(Vector2(0.0, 0.0))
 	points.append(Vector2(reach, 0.0))

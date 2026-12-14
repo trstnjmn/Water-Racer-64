@@ -114,7 +114,7 @@ func _test_roster_and_wiring() -> void:
 	_check(team_a.size() == 2 and team_b.size() == 2, "roster: even/odd slot parity")
 	_check(bool(split.call("is_active")), "roster: split layout active")
 	var decor: Node3D = (game.get("_coast") as Node3D).get("_decor") as Node3D
-	_check(decor != null and not decor.visible, "roster: coastal decor hidden in split")
+	_check(decor != null and decor.visible, "roster: coastal decor stays with 2 split players")
 	var cameras: Array = split.get("_cameras") as Array
 	_check(cameras.size() == 2, "roster: 2 views for 2 local players")
 	_check(not paused, "roster: tree unpaused")
@@ -165,6 +165,21 @@ func _test_roster_and_wiring() -> void:
 	await process_frame
 	_check(bool(game.get("_simulation_running")), "menu: restart resumes clock")
 	_check(bool(manager.call("is_running")), "menu: restart resumes match")
+	var match_tracks: Array[int] = [
+		AudioManager.MusicTrack.TRAINING, AudioManager.MusicTrack.MATCH_SUNNY,
+		AudioManager.MusicTrack.MATCH_SUNSET
+	]
+	_check(
+		match_tracks.has(int(audio.call("current_music_track"))),
+		"music: random match song during play"
+	)
+	game.call("_show_options")
+	_check(
+		int(audio.call("current_music_track")) == AudioManager.MusicTrack.OPTIONS,
+		"music: options.ogg in options"
+	)
+	game.call("_hide_options")
+	_check(match_tracks.has(int(audio.call("current_music_track"))), "music: match song restored")
 	_check(
 		(menu_viewports[0] as SubViewport).render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"menu: restart resumes viewport rendering"
@@ -179,6 +194,10 @@ func _test_roster_and_wiring() -> void:
 		var count_a: Array = count_teams["a"] as Array
 		var count_b: Array = count_teams["b"] as Array
 		_check(count_a.size() + count_b.size() == 4, "roster: %d players + fill_bots" % count)
+		_check(
+			not (game.get("_coast") as Node3D).get("_decor").visible,
+			"roster: coastal decor hidden with %d split views" % count
+		)
 
 	settings.set_fill_bots(false)
 	settings.set_local_players(2)
@@ -197,6 +216,12 @@ func _test_roster_and_wiring() -> void:
 
 	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
 	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")
+	manager.call("trigger_end_match", MatchManager.TEAM_A)
+	await process_frame
+	_check(
+		int(audio.call("current_music_track")) == AudioManager.MusicTrack.SPLIT_RESULTS,
+		"music: vs_finish on results"
+	)
 
 	game.queue_free()
 	await process_frame

@@ -68,6 +68,10 @@ const VOICE_VOLUME_LINEAR: float = 0.7
 const VOICE_DIRECTORY: String = "res://assets/audio/voices/"
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
 const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
+## Match-Tracks liegen in einem eigenen Ordner, damit neue Songs einfach
+## ergaenzt werden koennen (siehe MATCH_TRACK_FILES).
+const MATCH_MUSIC_DIRECTORY: String = "res://assets/audio/music/match/"
+const MATCH_TRACK_FILES: Array[String] = ["dolphin_park", "sunny_beach", "sunset_bay"]
 const MIX_RATE: int = 22050
 const POOL_SIZE: int = 12
 const MUFFLED_BUS_NAME: StringName = &"WaterMuffled"
@@ -287,14 +291,16 @@ func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
 ## naechsten Titel statt in Stille zu laufen.
 func _playlist_for(track: int) -> Array[int]:
 	match track:
-		MusicTrack.TITLE, MusicTrack.OPTIONS, MusicTrack.MODE_SELECT:
-			return [MusicTrack.TITLE, MusicTrack.OPTIONS, MusicTrack.MODE_SELECT]
+		MusicTrack.OPTIONS:
+			return [MusicTrack.OPTIONS]
+		MusicTrack.TITLE, MusicTrack.MODE_SELECT:
+			return [MusicTrack.TITLE]
 		MusicTrack.TRAINING:
-			return [MusicTrack.TRAINING, MusicTrack.MATCH_SUNNY]
+			return [MusicTrack.TRAINING]
 		MusicTrack.MATCH_SUNNY:
-			return [MusicTrack.MATCH_SUNNY, MusicTrack.MATCH_LOOP]
+			return [MusicTrack.MATCH_SUNNY]
 		MusicTrack.MATCH_SUNSET:
-			return [MusicTrack.MATCH_SUNSET, MusicTrack.MATCH_LOOP]
+			return [MusicTrack.MATCH_SUNSET]
 		_:
 			return [track]
 
@@ -311,7 +317,7 @@ func play_music_track(track: int, fade_sec: float = 0.8) -> void:
 
 
 func _start_track(index: int, fade_sec: float) -> void:
-	var path: String = MUSIC_DIRECTORY + MUSIC_TRACK_FILES[index] + ".ogg"
+	var path: String = _track_path(index)
 	if not ResourceLoader.exists(path):
 		return
 	var stream: AudioStream = load(path) as AudioStream
@@ -338,8 +344,35 @@ func _on_music_finished() -> void:
 		else:
 			play_music()
 		return
-	_music_playlist_index = (_music_playlist_index + 1) % _music_playlist.size()
+	_music_playlist_index += 1
+	if _music_playlist_index >= _music_playlist.size():
+		if _is_match_track(_music_track_current):
+			play_random_match_track(0.8)
+			return
+		_music_playlist_index = 0
 	_start_track(_music_playlist[_music_playlist_index], 0.8)
+
+
+func _is_match_track(track: int) -> bool:
+	return track == MusicTrack.TRAINING or track == MusicTrack.MATCH_SUNNY or track == MusicTrack.MATCH_SUNSET
+
+
+func _track_path(index: int) -> String:
+	if index == MusicTrack.TRAINING or index == MusicTrack.MATCH_SUNNY or index == MusicTrack.MATCH_SUNSET:
+		return MATCH_MUSIC_DIRECTORY + MUSIC_TRACK_FILES[index] + ".ogg"
+	return MUSIC_DIRECTORY + MUSIC_TRACK_FILES[index] + ".ogg"
+
+
+## Zufaellige, gemischte Reihenfolge der drei Match-Songs. Ein Track wird
+## hoechstens einmal pro Runde gespielt; danach wird neu gemischt.
+func play_random_match_track(fade_sec: float = 0.8) -> void:
+	var playlist: Array[int] = [
+		MusicTrack.TRAINING, MusicTrack.MATCH_SUNNY, MusicTrack.MATCH_SUNSET
+	]
+	playlist.shuffle()
+	_music_playlist = playlist
+	_music_playlist_index = 0
+	_start_track(playlist[0], fade_sec)
 
 
 func current_music_track() -> int:

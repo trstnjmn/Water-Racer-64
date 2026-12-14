@@ -6,7 +6,6 @@ const COUNT: String = "3"
 
 var _root: Control
 var _number: Label
-var _caption: Label
 
 
 func _ready() -> void:
@@ -36,23 +35,6 @@ func _build() -> void:
 	_number.add_theme_constant_override("outline_size", 10)
 	_number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_number)
-
-	_caption = Label.new()
-	_caption.name = "Caption"
-	_caption.text = WlI18n.t("countdown.kickoff")
-	_caption.set_anchors_preset(Control.PRESET_CENTER)
-	_caption.position = Vector2(0.0, 78.0)
-	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caption.add_theme_font_override("font", WlType.font_mono())
-	_caption.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
-	_caption.add_theme_color_override("font_color", WlPalette.YELLOW)
-	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_caption)
-
-
-func refresh_localization() -> void:
-	if _caption != null:
-		_caption.text = WlI18n.t("countdown.kickoff")
 
 
 func set_remaining(seconds: int) -> void:

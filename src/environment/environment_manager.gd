@@ -143,7 +143,9 @@ func _apply_lighting() -> void:
 		Weather.RAIN:
 			tint = 0.55
 		Weather.STORM:
-			tint = 0.85
+			# Kaum dunkler als Regen: Sturm soll rauer wirken, aber das Wasser
+			# lesbar lassen (alter Wert 0.85 liess es fast schwarz werden).
+			tint = 0.65
 		_:
 			tint = 0.0
 
@@ -176,13 +178,18 @@ func _apply_lighting() -> void:
 
 	var overcast_top: Color = Color(0.07, 0.09, 0.13)
 	var overcast_horizon: Color = Color(0.30, 0.34, 0.40)
-	if _weather == Weather.RAIN:
-		overcast_top = Color(0.18, 0.22, 0.28)
-		overcast_horizon = Color(0.55, 0.60, 0.66)
-		fog_color = fog_color.lerp(Color(0.48, 0.54, 0.60), tint)
-		fog_density = lerpf(fog_density, 0.0035, tint)
-		brightness = lerpf(brightness, 0.92, tint)
-		saturation = lerpf(saturation, 0.85, tint)
+	if _weather == Weather.RAIN or _weather == Weather.STORM:
+		var storm: bool = _weather == Weather.STORM
+		# Sturm nutzt dieselbe lesbare Regen-Palette, nur minimal dunkler.
+		overcast_top = Color(0.14, 0.18, 0.24) if storm else Color(0.18, 0.22, 0.28)
+		overcast_horizon = Color(0.48, 0.53, 0.60) if storm else Color(0.55, 0.60, 0.66)
+		fog_color = fog_color.lerp(
+			Color(0.42, 0.48, 0.55) if storm else Color(0.48, 0.54, 0.60), tint
+		)
+		fog_density = lerpf(fog_density, 0.0042 if storm else 0.0035, tint)
+		brightness = lerpf(brightness, 0.90 if storm else 0.92, tint)
+		saturation = lerpf(saturation, 0.82 if storm else 0.85, tint)
+		glow = lerpf(glow, 0.30 if storm else 0.35, tint)
 	else:
 		fog_color = fog_color.lerp(Color(0.28, 0.32, 0.38), tint)
 		fog_density = lerpf(fog_density, 0.0050, tint)
