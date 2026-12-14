@@ -32,6 +32,7 @@ func _init() -> void:
 	await _test_audio()
 	await _test_cover()
 	await _test_water_perf()
+	await _test_transition()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -420,6 +421,40 @@ func _test_water_perf() -> void:
 		"water: quality setting rebuilds the mesh"
 	)
 	water.queue_free()
+	await process_frame
+
+
+## Szenenwechsel-Wipe darf nie bei halber Breite starten und nicht in
+## Zeitlupe haengen bleiben.
+func _test_transition() -> void:
+	var script: GDScript = load("res://src/ui/transition_overlay.gd") as GDScript
+	var overlay: CanvasLayer = script.new() as CanvasLayer
+	root.add_child(overlay)
+	await process_frame
+	overlay.call("wipe")
+	_check(bool(overlay.visible), "transition: wipe visible")
+	overlay.set("_state", 1)  # COVER
+	overlay.set("_progress", 0.0)
+	_check(is_zero_approx(float(overlay.call("_reach_for", 1000.0))), "transition: cover starts at 0 width")
+	overlay.set("_progress", 1.0)
+	_check(
+		is_equal_approx(float(overlay.call("_reach_for", 1000.0)), 1000.0),
+		"transition: cover ends full"
+	)
+	overlay.set("_state", 2)  # UNCOVER
+	overlay.set("_progress", 0.0)
+	_check(
+		is_equal_approx(float(overlay.call("_reach_for", 1000.0)), 1000.0),
+		"transition: uncover starts full"
+	)
+	overlay.set("_progress", 1.0)
+	_check(is_zero_approx(float(overlay.call("_reach_for", 1000.0))), "transition: uncover ends at 0")
+	Engine.time_scale = 0.35
+	overlay.call("wipe")
+	overlay.call("_process", 0.18 * 0.35)
+	_check(int(overlay.get("_state")) == 2, "transition: duration uses real time")
+	Engine.time_scale = 1.0
+	overlay.queue_free()
 	await process_frame
 
 

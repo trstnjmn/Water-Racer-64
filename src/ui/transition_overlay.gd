@@ -38,7 +38,9 @@ func wipe() -> void:
 func _process(delta: float) -> void:
 	if _state == State.IDLE:
 		return
-	_progress += delta / HALF_SEC
+	# Echte Zeit: bei Goal-Slowmo (time_scale < 1) darf der Wipe nicht
+	# mehrere Sekunden auf halbem Bildschirm haengen bleiben.
+	_progress += (delta / maxf(Engine.time_scale, 0.01)) / HALF_SEC
 	if _progress < 1.0:
 		return
 	if _state == State.COVER:
@@ -49,14 +51,19 @@ func _process(delta: float) -> void:
 		visible = false
 
 
+## 0 -> volle Breite beim Zudecken, volle Breite -> 0 beim Aufdecken.
+## Der alte Wipe begann bei 0.5 und liess dadurch kurz die halbe Flaeche
+## verschwinden.
+func _reach_for(width: float) -> float:
+	var progress: float = clampf(_progress, 0.0, 1.0)
+	return width * (progress if _state == State.COVER else 1.0 - progress)
+
+
 func _draw_wipe(root: Control) -> void:
 	if _state == State.IDLE:
 		return
 	var s: Vector2 = root.size
-	var half: float = clampf(_progress, 0.0, 1.0)
-	var reach: float = s.x * (0.5 + 0.5 * half)
-	if _state == State.UNCOVER:
-		reach = s.x * (0.5 - 0.5 * half)
+	var reach: float = _reach_for(s.x)
 	var points: PackedVector2Array = PackedVector2Array()
 	points.append(Vector2(0.0, 0.0))
 	points.append(Vector2(reach, 0.0))
