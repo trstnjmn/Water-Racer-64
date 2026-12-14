@@ -29,6 +29,9 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 @export var gimmick_dolphin_opponent: bool = false
 @export var gimmick_ducks: bool = false
 @export var gimmick_whale: bool = false
+## Local split-screen setup: 2-4 human slots, remaining slots filled by bots.
+@export_range(2, 4, 1) var local_players: int = 2
+@export var fill_bots: bool = true
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -75,6 +78,21 @@ func set_weather(value: int) -> void:
 	if weather == clamped:
 		return
 	weather = clamped
+	settings_changed.emit()
+
+
+func set_local_players(value: int) -> void:
+	var clamped: int = clampi(value, 2, 4)
+	if local_players == clamped:
+		return
+	local_players = clamped
+	settings_changed.emit()
+
+
+func set_fill_bots(value: bool) -> void:
+	if fill_bots == value:
+		return
+	fill_bots = value
 	settings_changed.emit()
 
 

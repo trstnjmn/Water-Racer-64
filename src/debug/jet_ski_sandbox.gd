@@ -29,6 +29,7 @@ const DEV_EVENT_PANEL_SCRIPT: GDScript = preload("res://src/debug/dev_event_pane
 const ENVIRONMENT_MANAGER_SCRIPT: GDScript = preload("res://src/environment/environment_manager.gd")
 const GIMMICK_MANAGER_SCRIPT: GDScript = preload("res://src/gimmicks/gimmick_manager.gd")
 const DEV_FREE_CAMERA_SCRIPT: GDScript = preload("res://src/camera/dev_free_camera.gd")
+const SPLIT_SCREEN_SCRIPT: GDScript = preload("res://src/ui/split_screen.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -60,6 +61,10 @@ var _coast: Node3D
 var _gimmick_manager: GimmickManager
 var _bot_a: Node
 var _dev_cam: DevFreeCamera
+var _split_screen: SplitScreen
+## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
+var _all_skis: Array[JetSki] = []
+var _extra_bots: Array[Node] = []
 
 
 func _ready() -> void:
@@ -72,13 +77,16 @@ func _ready() -> void:
 	_create_ball_marker()
 	_create_jet_ski()
 	_create_opponent_jet_ski()
+	_create_extra_players()
 	_create_camera()
 	_create_dev_camera()
 	_bind_arena()
 	_create_match()
 	_create_bot()
+	_create_extra_bots()
 	_create_hud()
 	_create_settings()
+	_create_split_screen()
 	_create_menus()
 	_create_gimmick_manager()
 	_create_dev_panel()
@@ -113,6 +121,8 @@ func _process(delta: float) -> void:
 		_environment_manager.call("set_simulation_time", _simulation_time)
 	if _gimmick_manager != null:
 		_gimmick_manager.call("set_simulation_time", _simulation_time)
+	if _split_screen != null:
+		_split_screen.call("set_simulation_time", _simulation_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -251,6 +261,8 @@ func _create_jet_ski() -> void:
 	_jet_ski.position = Vector3(0.0, 1.2, -12.0)
 	_jet_ski.rotation.y = PI
 	add_child(_jet_ski)
+	_jet_ski.call("set_player_input", 0, -1)
+	_all_skis.append(_jet_ski as JetSki)
 
 
 func _create_opponent_jet_ski() -> void:
@@ -261,6 +273,48 @@ func _create_opponent_jet_ski() -> void:
 	_opponent_ski.set("hull_color", Color(1.0, 0.40, 0.08))
 	_opponent_ski.position = Vector3(0.0, 1.2, 12.0)
 	add_child(_opponent_ski)
+	_opponent_ski.call("set_player_input", 1, 1)
+	_all_skis.append(_opponent_ski as JetSki)
+
+
+## Slots 3 and 4 use gamepad devices 2 and 3; until a split match starts they
+## stay parked so they never affect training / 1v1 / bot-vs-bot.
+func _create_extra_players() -> void:
+	var colors: Array[Color] = [Color(0.35, 0.95, 1.0), Color(0.95, 0.30, 0.55)]
+	var positions: Array[Vector3] = [
+		Vector3(-8.0, 1.2, -20.0), Vector3(8.0, 1.2, 20.0)
+	]
+	for index: int in range(2):
+		var ski: JetSki = JET_SKI_SCRIPT.new() as JetSki
+		var slot: int = index + 2
+		ski.name = "Player%dJetSki" % (slot + 1)
+		ski.set("hull_color", colors[index])
+		ski.position = positions[index]
+		add_child(ski)
+		ski.call("set_player_input", slot, slot + 1)
+		ski.call("set_parked", true)
+		_all_skis.append(ski)
+
+
+## Bots for split-screen slots 3 and 4 (created after MatchManager exists).
+func _create_extra_bots() -> void:
+	for index: int in range(2):
+		var slot: int = index + 2
+		var bot: Node = Node.new()
+		bot.name = "BotController%d" % (slot + 1)
+		bot.set_script(BOT_CONTROLLER_SCRIPT)
+		add_child(bot)
+		bot.set("team", 0 if slot % 2 == 0 else 1)
+		bot.call("setup", _all_skis[slot], _ball, _match_manager, _arena)
+		bot.set_physics_process(false)
+		_extra_bots.append(bot)
+
+
+func _create_split_screen() -> void:
+	_split_screen = SPLIT_SCREEN_SCRIPT.new() as SplitScreen
+	_split_screen.name = "SplitScreen"
+	add_child(_split_screen)
+	_split_screen.setup(_all_skis, _ball, _settings.local_players)
 
 
 func _create_camera() -> void:
@@ -375,17 +429,38 @@ func _ensure_menu_input_actions() -> void:
 ## by Bot A, so only human input is disabled while its physics, audio and spray
 ## stay active. Camera/HUD follow the team-B bot as the spectator focus.
 func _apply_mode(mode: int) -> void:
+	var split: bool = mode == MatchManager.Mode.LOCAL_SPLIT
+	if split:
+		_apply_split_players()
+		_arena.call("set_participants", _ball, _all_skis[0], _all_skis[1])
+		_match_manager.call("set_opponent", _all_skis[1])
+		_match_manager.call("set_mode", mode)
+		_split_screen.activate()
+		_camera.current = false
+		_hud.visible = false
+		_apply_bot_processing()
+		return
+
+	_split_screen.deactivate()
+	_camera.current = true
+	_hud.visible = true
 	var bot_vs_bot: bool = mode == MatchManager.Mode.BOT_VS_BOT
 	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or bot_vs_bot
 	var opponent: RigidBody3D = _opponent_ski if versus_bot else null
 
+	for ski: JetSki in _all_skis:
+		ski.call("set_parked", ski != _jet_ski and ski != _opponent_ski)
 	_opponent_ski.call("set_parked", not versus_bot)
 	# Bot A drives the former player hull, so it must stay visible, physical and
 	# audible; only human input is switched off.
 	_jet_ski.call("set_parked", false)
 	_jet_ski.set("is_player_controlled", not bot_vs_bot)
+	_jet_ski.call("set_player_input", 0, -1)
+	_opponent_ski.call("set_player_input", 1, -1)
 	_bot.set_physics_process(versus_bot and _match_active)
 	_bot_a.set_physics_process(bot_vs_bot and _match_active)
+	for bot: Node in _extra_bots:
+		bot.set_physics_process(false)
 	# Both bots must be reset to their kickoff sides on a kickoff / goal.
 	_arena.call("set_participants", _ball, _jet_ski, opponent)
 	_match_manager.call("set_opponent", _opponent_ski if versus_bot else null)
@@ -395,6 +470,25 @@ func _apply_mode(mode: int) -> void:
 	_camera.call("set_targets", focus_ski, _ball)
 	_camera.call("snap_to_target")
 	_hud.call("setup", _match_manager, focus_ski, _ball, _camera)
+
+
+## Enables [member MatchSettings.local_players] human slots; remaining slots
+## are either bot-driven or parked, depending on fill_bots.
+func _apply_split_players() -> void:
+	var count: int = clampi(_settings.local_players, 2, 4)
+	if int(_split_screen.get("_player_count")) != count:
+		_split_screen.setup(_all_skis, _ball, count)
+	for index: int in range(_all_skis.size()):
+		var ski: JetSki = _all_skis[index]
+		var is_player: bool = index < count
+		ski.call("set_parked", not (is_player or (_settings.fill_bots and index < 4)))
+		ski.set("is_player_controlled", is_player)
+		ski.call("set_player_input", index, -1 if index == 0 else index)
+
+
+func start_local_split() -> void:
+	_settings.set_mode(MatchManager.Mode.LOCAL_SPLIT)
+	_start_match()
 
 
 func _start_match() -> void:
@@ -415,9 +509,21 @@ func _start_match() -> void:
 ## Bot processing follows the active mode and only ever runs during a match.
 func _apply_bot_processing() -> void:
 	var mode: int = _settings.mode
+	if mode == MatchManager.Mode.LOCAL_SPLIT:
+		# Slots 1 and 2 are always human; only slots 3/4 can be bot-filled.
+		_bot_a.set_physics_process(false)
+		_bot.set_physics_process(false)
+		var count: int = clampi(_settings.local_players, 2, 4)
+		for index: int in range(_extra_bots.size()):
+			_extra_bots[index].set_physics_process(
+				_settings.fill_bots and count <= index + 2 and _match_active
+			)
+		return
 	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or mode == MatchManager.Mode.BOT_VS_BOT
 	_bot.set_physics_process(versus_bot and _match_active)
 	_bot_a.set_physics_process(mode == MatchManager.Mode.BOT_VS_BOT and _match_active)
+	for bot: Node in _extra_bots:
+		bot.set_physics_process(false)
 
 
 ## Dev-panel / hotkey entry points.
@@ -493,6 +599,9 @@ func _on_kickoff_started() -> void:
 		_bot.call("reset")
 	if _bot_a != null:
 		_bot_a.call("reset")
+	for bot: Node in _extra_bots:
+		if bot != null:
+			bot.call("reset")
 	if _camera != null:
 		_camera.call("snap_to_target")
 	if _settings != null:

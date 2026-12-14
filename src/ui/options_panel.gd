@@ -14,6 +14,8 @@ var _time_option: OptionButton
 var _weather_option: OptionButton
 var _duration: OptionButton
 var _ball_cam: CheckButton
+var _local_players: OptionButton
+var _fill_bots: CheckButton
 var _dev_overlay: CheckButton
 var _gimmick_checks: Array[CheckButton] = []
 var _sliders: Dictionary = {}
@@ -68,6 +70,20 @@ func _ready() -> void:
 	_ball_cam.toggled.connect(_on_ball_cam_toggled)
 	root.add_child(_ball_cam)
 
+	_local_players = OptionButton.new()
+	_local_players.name = "LocalPlayersOption"
+	_local_players.custom_minimum_size = Vector2(180.0, 0.0)
+	for count: int in [2, 3, 4]:
+		_local_players.add_item("%d Spieler" % count)
+	_local_players.item_selected.connect(_on_local_players_selected)
+	root.add_child(_make_row("Lokale Spieler", _local_players))
+
+	_fill_bots = CheckButton.new()
+	_fill_bots.name = "FillBots"
+	_fill_bots.text = "Freie Slots mit Bots füllen"
+	_fill_bots.toggled.connect(_on_fill_bots_toggled)
+	root.add_child(_fill_bots)
+
 	_dev_overlay = CheckButton.new()
 	_dev_overlay.name = "DevOverlay"
 	_dev_overlay.text = "Dev-Overlay (F3)"
@@ -116,6 +132,8 @@ func _refresh() -> void:
 	_time_option.select(_settings.time_of_day)
 	_weather_option.select(_settings.weather)
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
+	_local_players.select(clampi(_settings.local_players - 2, 0, 2))
+	_fill_bots.set_pressed_no_signal(_settings.fill_bots)
 	_dev_overlay.set_pressed_no_signal(_settings.dev_overlay_enabled)
 	for index: int in range(_gimmick_checks.size()):
 		_gimmick_checks[index].set_pressed_no_signal(_settings.is_gimmick_enabled(index))
@@ -164,6 +182,18 @@ func _on_ball_cam_toggled(enabled: bool) -> void:
 		return
 	_settings.set_ball_cam_default(enabled)
 	_settings.apply_all(get_viewport().get_camera_3d() as MatchCamera)
+
+
+func _on_local_players_selected(index: int) -> void:
+	if _settings == null:
+		return
+	_settings.set_local_players(index + 2)
+
+
+func _on_fill_bots_toggled(enabled: bool) -> void:
+	if _settings == null:
+		return
+	_settings.set_fill_bots(enabled)
 
 
 func _on_dev_overlay_toggled(enabled: bool) -> void:

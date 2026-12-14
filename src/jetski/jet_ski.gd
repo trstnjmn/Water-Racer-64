@@ -48,6 +48,10 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var hull_mass: float = 180.0
 @export var hull_color: Color = Color(0.92, 0.32, 0.08)
 @export var is_player_controlled: bool = true
+## Local multiplayer identity: -1 = keyboard / any device, otherwise the
+##joypad device index used for all action and stick queries of this hull.
+@export var player_index: int = -1
+@export var input_device: int = -1
 @export var thrust_force: float = 3600.0
 @export var reverse_thrust_force: float = 1500.0
 ## Rocket League: 991.7 uu/s^2 = 9.9 m/s^2, at a 180 kg car mass ~1785 N.
@@ -511,20 +515,45 @@ func _physics_process(delta: float) -> void:
 	_was_in_water = in_water
 
 
-## Fills [member controls] from the input map. Only called while this ski is
-## player-controlled; AI controllers bypass this and write the fields directly.
+## Binds one local player slot. [param device] -1 means keyboard / any device,
+## otherwise it is the joypad device index dedicated to this hull.
+func set_player_input(index: int, device: int) -> void:
+	player_index = index
+	input_device = device
+
+
+## Device-scoped joypad axis. Input.get_joy_axis() takes a device index, unlike
+## the action queries which only see the keyboard / primary gamepad.
+func _assigned_axis(axis: JoyAxis) -> float:
+	if input_device <= 0:
+		return 0.0
+	var raw: float = Input.get_joy_axis(input_device, axis)
+	if absf(raw) < GAMEPAD_AXIS_DEADZONE:
+		return 0.0
+	var scaled: float = (absf(raw) - GAMEPAD_AXIS_DEADZONE) / (1.0 - GAMEPAD_AXIS_DEADZONE)
+	return signf(raw) * scaled
+
+
+func _joy_button(button: JoyButton) -> bool:
+	return Input.is_joy_button_pressed(input_device, button)
+
+
+## Fills [member controls] from this hull's input source. AI controllers bypass
+## this and write the fields directly.
 func _gather_player_controls() -> void:
-	controls.throttle = Input.get_action_strength("throttle")
-	controls.brake = Input.get_action_strength("brake_reverse")
+	if input_device > 0:
+		_gather_assigned_gamepad_controls()
+		return
+	# Slot 1: keyboard (and primary gamepad 0 through the existing actions).
+	controls.throttle = Input.get_action_strength(&"throttle")
+	controls.brake = Input.get_action_strength(&"brake_reverse")
 	controls.steer = clampf(
-		Input.get_action_strength("steer_right")
-		- Input.get_action_strength("steer_left"),
+		Input.get_action_strength(&"steer_right") - Input.get_action_strength(&"steer_left"),
 		-1.0,
 		1.0
 	)
 	controls.yaw = clampf(
-		Input.get_action_strength(YAW_RIGHT_ACTION)
-		- Input.get_action_strength(YAW_LEFT_ACTION),
+		Input.get_action_strength(YAW_RIGHT_ACTION) - Input.get_action_strength(YAW_LEFT_ACTION),
 		-1.0,
 		1.0
 	)
@@ -535,19 +564,40 @@ func _gather_player_controls() -> void:
 		-1.0,
 		1.0
 	)
-	controls.boost = Input.is_action_pressed("boost")
-	controls.jump = Input.is_action_pressed("jump")
+	controls.boost = Input.is_action_pressed(&"boost")
+	controls.jump = Input.is_action_pressed(&"jump")
 	controls.handbrake = Input.get_action_strength(POWERSLIDE_ACTION)
-
 	var air_steer: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
 	var roll_buttons: float = (
 		Input.get_action_strength(AIR_ROLL_RIGHT_ACTION)
 		- Input.get_action_strength(AIR_ROLL_LEFT_ACTION)
 	)
 	controls.air_roll = clampf(
-		roll_buttons + air_steer * controls.handbrake,
-		-1.0,
-		1.0
+		roll_buttons + air_steer * controls.handbrake, -1.0, 1.0
+	)
+	controls.air_yaw = air_steer * (1.0 - controls.handbrake)
+
+
+## Slots 2-4 read their own joypad device directly; no shared InputMap action
+## can leak another player's buttons into this hull.
+func _gather_assigned_gamepad_controls() -> void:
+	controls.throttle = maxf(_assigned_axis(JOY_AXIS_TRIGGER_RIGHT), 0.0)
+	controls.brake = maxf(_assigned_axis(JOY_AXIS_TRIGGER_LEFT), 0.0)
+	controls.steer = _assigned_axis(JOY_AXIS_LEFT_X)
+	controls.lean = -_assigned_axis(JOY_AXIS_LEFT_Y)
+	controls.yaw = clampf(
+		float(_joy_button(JOY_BUTTON_DPAD_RIGHT)) - float(_joy_button(JOY_BUTTON_DPAD_LEFT)),
+		-1.0, 1.0
+	)
+	controls.boost = _joy_button(JOY_BUTTON_RIGHT_SHOULDER)
+	controls.jump = _joy_button(JOY_BUTTON_A)
+	controls.handbrake = float(_joy_button(JOY_BUTTON_LEFT_SHOULDER))
+	var air_steer: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
+	var roll_buttons: float = (
+		float(_joy_button(JOY_BUTTON_B)) - float(_joy_button(JOY_BUTTON_X))
+	)
+	controls.air_roll = clampf(
+		roll_buttons + air_steer * controls.handbrake, -1.0, 1.0
 	)
 	controls.air_yaw = air_steer * (1.0 - controls.handbrake)
 

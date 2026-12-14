@@ -13,7 +13,7 @@ signal quit_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
 const SUBTITLE_TEXT: String = "Rocket League trifft Wave Race"
-const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot"]
+const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot", "Lokal 2–4"]
 const PANEL_WIDTH: float = 460.0
 
 var _settings: MatchSettings

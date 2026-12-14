@@ -1,0 +1,147 @@
+class_name SplitScreen
+extends Control
+## Local split-screen layout for 2-4 players.
+##
+## Every player gets a SubViewport sharing the main 3D world but owning its own
+## MatchCamera (and therefore its own ball-cam state). 2 players are split
+## left/right, 3-4 use a 2x2 grid. Each view shows a minimal boost gauge instead
+## of the full match HUD. The MatchManager, AudioManager and pause menu stay
+## global and are untouched by this overlay.
+
+const MATCH_CAMERA_SCRIPT: GDScript = preload("res://src/camera/match_camera.gd")
+
+const GAUGE_WIDTH: float = 140.0
+const GAUGE_HEIGHT: float = 10.0
+const GAUGE_MARGIN: Vector2 = Vector2(12.0, 12.0)
+
+var _skis: Array[JetSki] = []
+var _ball: Node3D = null
+var _player_count: int = 2
+var _cameras: Array[MatchCamera] = []
+var _boost_bars: Array[ColorRect] = []
+var _grid: GridContainer
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	visible = false
+
+
+func setup(skis: Array[JetSki], ball: Node3D, player_count: int) -> void:
+	_skis = skis
+	_ball = ball
+	_player_count = clampi(player_count, 2, 4)
+	_build_layout()
+
+
+func set_simulation_time(clock: float) -> void:
+	for camera: MatchCamera in _cameras:
+		if is_instance_valid(camera):
+			camera.set_simulation_time(clock)
+
+
+func activate() -> void:
+	visible = true
+	for camera: MatchCamera in _cameras:
+		if is_instance_valid(camera):
+			camera.snap_to_target()
+
+
+func deactivate() -> void:
+	visible = false
+
+
+func is_active() -> bool:
+	return visible
+
+
+func _build_layout() -> void:
+	for child: Node in get_children():
+		remove_child(child)
+		child.free()
+	_cameras.clear()
+	_boost_bars.clear()
+
+	_grid = GridContainer.new()
+	_grid.name = "ViewGrid"
+	_grid.columns = 2
+	_grid.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_grid)
+
+	var player_count: int = _player_count
+	var slot_count: int = 2 if player_count == 2 else 4
+	for index: int in range(slot_count):
+		var container: SubViewportContainer = SubViewportContainer.new()
+		container.name = "View%d" % (index + 1)
+		container.stretch = true
+		container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_grid.add_child(container)
+		if index >= player_count:
+			continue
+		container.add_child(_build_view(index))
+
+
+func _build_view(index: int) -> SubViewport:
+	var viewport: SubViewport = SubViewport.new()
+	viewport.name = "World"
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# All views render the same world but keep independent cameras / ball-cam.
+	viewport.world_3d = get_viewport().world_3d
+
+	var camera: MatchCamera = MATCH_CAMERA_SCRIPT.new() as MatchCamera
+	camera.name = "ViewCamera"
+	viewport.add_child(camera)
+	camera.set_targets(_skis[index], _ball)
+	_cameras.append(camera)
+
+	viewport.add_child(_build_gauge(index))
+	return viewport
+
+
+func _build_gauge(index: int) -> CanvasLayer:
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.name = "PlayerGauge"
+	var label: Label = Label.new()
+	label.text = "P%d  BOOST" % (index + 1)
+	label.position = GAUGE_MARGIN
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", Color.WHITE)
+	layer.add_child(label)
+
+	var background: ColorRect = ColorRect.new()
+	background.color = Color(0.0, 0.0, 0.0, 0.55)
+	background.position = GAUGE_MARGIN + Vector2(0.0, 22.0)
+	background.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
+	layer.add_child(background)
+
+	var bar: ColorRect = ColorRect.new()
+	bar.color = _player_color(index)
+	bar.position = background.position
+	bar.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
+	layer.add_child(bar)
+	_boost_bars.append(bar)
+	return layer
+
+
+func _player_color(index: int) -> Color:
+	match index:
+		0: return Color(0.10, 0.55, 1.0)
+		1: return Color(1.0, 0.40, 0.08)
+		2: return Color(0.35, 0.95, 1.0)
+		_: return Color(0.95, 0.30, 0.55)
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	for index: int in range(_boost_bars.size()):
+		if index >= _skis.size() or _skis[index] == null:
+			continue
+		if not is_instance_valid(_skis[index]):
+			continue
+		var percent: float = float(_skis[index].call("get_boost_percent"))
+		_boost_bars[index].size.x = GAUGE_WIDTH * clampf(percent / 100.0, 0.0, 1.0)
