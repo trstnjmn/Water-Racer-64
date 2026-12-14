@@ -35,6 +35,7 @@ const GOAL_CELEBRATION_SCRIPT: GDScript = preload("res://src/ui/goal_celebration
 const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay.gd")
 const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
 const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd")
+const PHYSICS_TUNE_PANEL_SCRIPT: GDScript = preload("res://src/dev/physics_tune_panel.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -77,6 +78,7 @@ var _goal_celebration: CanvasLayer
 var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
+var _tune_panel: CanvasLayer
 var _settings_save_timer: Timer
 var _goal_slowmo_timer: float = 0.0
 var _goal_cam_timer: float = 0.0
@@ -87,6 +89,7 @@ var _extra_bots: Array[Node] = []
 
 
 func _ready() -> void:
+	PhysicsTuning.ensure_loaded()
 	var version: String = String(ProjectSettings.get_setting("application/config/version", "dev"))
 	DisplayServer.window_set_title("Wave League %s" % version)
 	_create_environment()
@@ -117,6 +120,7 @@ func _ready() -> void:
 	_create_environment_manager()
 	if _hud != null and _environment_manager != null:
 		_hud.call("set_environment", _environment_manager)
+	PhysicsTuning.apply_all(self)
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
@@ -157,6 +161,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
+			return
+		if OS.is_debug_build() and key.physical_keycode == KEY_F4 and _tune_panel != null:
+			_tune_panel.call("toggle")
 			return
 		if OS.is_debug_build() and key.physical_keycode == KEY_R and _match_active and _arena != null:
 			_arena.call("force_kickoff")
@@ -486,6 +493,12 @@ func _create_overlay_screens() -> void:
 	_transition = TRANSITION_OVERLAY_SCRIPT.new()
 	_transition.name = "TransitionOverlay"
 	add_child(_transition)
+
+	if OS.is_debug_build():
+		_tune_panel = PHYSICS_TUNE_PANEL_SCRIPT.new()
+		_tune_panel.name = "PhysicsTunePanel"
+		add_child(_tune_panel)
+		_tune_panel.call("setup", self, _jet_ski, _ball as GameBall)
 
 
 ## Echtzeit-Timer trotz Engine.time_scale, damit die Zeitlupe sauber endet.
