@@ -27,6 +27,8 @@ var _ski: JetSki = null
 var _manager: MatchManager = null
 var _spawner: WaveShipSpawner = null
 var _settings: MatchSettings = null
+var _gimmicks: GimmickManager = null
+var _sandbox: Node = null
 var _clock: float = 0.0
 var _status: Label
 
@@ -48,7 +50,9 @@ func setup(
 	ski: JetSki,
 	manager: MatchManager,
 	spawner: WaveShipSpawner,
-	settings: MatchSettings
+	settings: MatchSettings,
+	gimmicks: GimmickManager,
+	sandbox: Node
 ) -> void:
 	_arena = arena
 	_ball = ball
@@ -56,6 +60,8 @@ func setup(
 	_manager = manager
 	_spawner = spawner
 	_settings = settings
+	_gimmicks = gimmicks
+	_sandbox = sandbox
 
 
 func set_simulation_time(clock: float) -> void:
@@ -100,6 +106,11 @@ func _set_status(text: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# F8 works even while the overlay is hidden.
+	if event.is_action_pressed("dev_free_cam_toggle"):
+		_trigger_free_cam()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(TOGGLE_ACTION):
 		visible = not visible
 		if visible:
@@ -164,6 +175,11 @@ func _build_ui() -> void:
 	content.add_theme_constant_override("separation", 10)
 	scroll.add_child(content)
 
+	_section(content, "DEV-KAMERA / MODUS")
+	_button(content, "◇ Dev-Free-Cam (F8)", Callable(self, "_trigger_free_cam"))
+	_section(content, "F8 · WASD/Pfeile bewegen · Q/E oder U/O Höhe · Shift schneller · rechte Maustaste umsehen")
+	_button(content, "▷ Bot vs. Bot starten", Callable(self, "_trigger_bot_vs_bot"))
+
 	_section(content, "SCHIFF & QUERWELLE")
 	_button(content, "Schiff: nächste Seite  (F4)", Callable(self, "_trigger_ship_pass"))
 	_button(content, "Schiffshorn", Callable(self, "_trigger_ship_horn"))
@@ -199,8 +215,11 @@ func _build_ui() -> void:
 	_button(content, "Regen", Callable(self, "_trigger_weather_rain"))
 	_button(content, "Sturm", Callable(self, "_trigger_weather_storm"))
 
-	_section(content, "GIMMICKS  (Spec 2.4: später)")
-	_disabled_button(content, "Delfin / Wal / Enten")
+	_section(content, "GIMMICKS")
+	for index: int in range(GimmickManager.COUNT):
+		var label: String = GimmickManager.LABELS[index]
+		_button(content, "◇ " + label + " ein/aus", Callable(self, "_toggle_gimmick").bind(index))
+		_button(content, "▷ " + label + " auslösen", Callable(self, "_fire_gimmick").bind(index))
 
 	_status = Label.new()
 	_status.name = "DevStatus"
@@ -214,18 +233,13 @@ func _section(parent: VBoxContainer, text: String) -> void:
 	var label: Label = Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", 13)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
 
 
 func _button(parent: VBoxContainer, text: String, handler: Callable) -> Button:
 	var button: Button = _make_button(parent, text)
 	button.pressed.connect(handler)
-	return button
-
-
-func _disabled_button(parent: VBoxContainer, text: String) -> Button:
-	var button: Button = _make_button(parent, text + "  [nicht implementiert]")
-	button.disabled = true
 	return button
 
 
@@ -236,6 +250,25 @@ func _make_button(parent: VBoxContainer, text: String) -> Button:
 	button.focus_mode = Control.FOCUS_ALL
 	parent.add_child(button)
 	return button
+
+
+# --- Dev camera / mode ----------------------------------------------------
+
+
+func _trigger_free_cam() -> void:
+	if not _valid(_sandbox) or not _sandbox.has_method("toggle_dev_free_cam"):
+		_set_status("Sandbox fehlt")
+		return
+	_sandbox.call("toggle_dev_free_cam")
+	_set_status("Dev-Free-Cam umgeschaltet (F8)")
+
+
+func _trigger_bot_vs_bot() -> void:
+	if not _valid(_sandbox) or not _sandbox.has_method("start_bot_vs_bot"):
+		_set_status("Sandbox fehlt")
+		return
+	_sandbox.call("start_bot_vs_bot")
+	_set_status("Bot vs. Bot gestartet")
 
 
 # --- Ship & cross waves ---------------------------------------------------
@@ -429,6 +462,26 @@ func _set_weather(value: int, label: String) -> void:
 		return
 	_settings.set_weather(value)
 	_set_status("Umwelt: " + label)
+
+
+# --- Gimmicks -------------------------------------------------------------
+
+
+func _toggle_gimmick(index: int) -> void:
+	if not _valid(_settings) or not _settings.has_method("set_gimmick"):
+		_set_status("MatchSettings fehlt")
+		return
+	var enabled: bool = not _settings.is_gimmick_enabled(index)
+	_settings.set_gimmick(index, enabled)
+	_set_status("Gimmick " + GimmickManager.LABELS[index] + (": an" if enabled else ": aus"))
+
+
+func _fire_gimmick(index: int) -> void:
+	if not _valid(_gimmicks) or not _gimmicks.has_method("trigger"):
+		_set_status("GimmickManager fehlt")
+		return
+	_gimmicks.trigger(index)
+	_set_status("Gimmick ausgelöst: " + GimmickManager.LABELS[index])
 
 
 # --- Audio ----------------------------------------------------------------

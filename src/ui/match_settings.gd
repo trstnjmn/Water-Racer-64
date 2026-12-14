@@ -16,13 +16,19 @@ const DURATION_LABELS: Array[String] = ["2 Min.", "3 Min.", "5 Min.", "Unbegrenz
 const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 
 @export var mode: int = DEFAULT_MODE
-@export var duration_sec: float = 180.0
+## Dev environment default: unlimited match time (index 3 in DURATION_VALUES).
+@export var duration_sec: float = 0.0
 @export var ball_cam_default: bool = true
 ## Dev environment is on by default; switchable in the options panel.
 @export var dev_overlay_enabled: bool = true
 ## Spec 2.4 mood and weather, individually switchable at runtime.
 @export var time_of_day: int = EnvironmentManager.TimeOfDay.SUNNY_DAY
 @export var weather: int = EnvironmentManager.Weather.CLEAR
+## Spec 2.4 gimmicks, individually toggleable.
+@export var gimmick_dolphin_waves: bool = false
+@export var gimmick_dolphin_opponent: bool = false
+@export var gimmick_ducks: bool = false
+@export var gimmick_whale: bool = false
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -69,6 +75,36 @@ func set_weather(value: int) -> void:
 	if weather == clamped:
 		return
 	weather = clamped
+	settings_changed.emit()
+
+
+func is_gimmick_enabled(index: int) -> bool:
+	match index:
+		GimmickManager.Gimmick.DOLPHIN_WAVES:
+			return gimmick_dolphin_waves
+		GimmickManager.Gimmick.DOLPHIN_OPPONENT:
+			return gimmick_dolphin_opponent
+		GimmickManager.Gimmick.DUCKS:
+			return gimmick_ducks
+		GimmickManager.Gimmick.WHALE:
+			return gimmick_whale
+	return false
+
+
+func set_gimmick(index: int, enabled: bool) -> void:
+	if is_gimmick_enabled(index) == enabled:
+		return
+	match index:
+		GimmickManager.Gimmick.DOLPHIN_WAVES:
+			gimmick_dolphin_waves = enabled
+		GimmickManager.Gimmick.DOLPHIN_OPPONENT:
+			gimmick_dolphin_opponent = enabled
+		GimmickManager.Gimmick.DUCKS:
+			gimmick_ducks = enabled
+		GimmickManager.Gimmick.WHALE:
+			gimmick_whale = enabled
+		_:
+			return
 	settings_changed.emit()
 
 

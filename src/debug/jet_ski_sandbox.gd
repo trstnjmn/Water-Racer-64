@@ -26,6 +26,8 @@ const PAUSE_MENU_SCRIPT: GDScript = preload("res://src/ui/pause_menu.gd")
 const WAVE_SHIP_SPAWNER_SCRIPT: GDScript = preload("res://src/arena/wave_ship_spawner.gd")
 const DEV_EVENT_PANEL_SCRIPT: GDScript = preload("res://src/debug/dev_event_panel.gd")
 const ENVIRONMENT_MANAGER_SCRIPT: GDScript = preload("res://src/environment/environment_manager.gd")
+const GIMMICK_MANAGER_SCRIPT: GDScript = preload("res://src/gimmicks/gimmick_manager.gd")
+const DEV_FREE_CAMERA_SCRIPT: GDScript = preload("res://src/camera/dev_free_camera.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -52,6 +54,9 @@ var _ship_spawner: Node3D
 var _dev_panel: DevEventPanel
 var _environment_manager: EnvironmentManager
 var _coast: Node3D
+var _gimmick_manager: GimmickManager
+var _bot_a: Node
+var _dev_cam: DevFreeCamera
 
 
 func _ready() -> void:
@@ -65,12 +70,14 @@ func _ready() -> void:
 	_create_jet_ski()
 	_create_opponent_jet_ski()
 	_create_camera()
+	_create_dev_camera()
 	_bind_arena()
 	_create_match()
 	_create_bot()
 	_create_hud()
 	_create_settings()
 	_create_menus()
+	_create_gimmick_manager()
 	_create_dev_panel()
 	_create_environment_manager()
 	_apply_mode(_settings.mode)
@@ -101,6 +108,8 @@ func _process(delta: float) -> void:
 		_dev_panel.call("set_simulation_time", _simulation_time)
 	if _environment_manager != null:
 		_environment_manager.call("set_simulation_time", _simulation_time)
+	if _gimmick_manager != null:
+		_gimmick_manager.call("set_simulation_time", _simulation_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -147,9 +156,22 @@ func _create_dev_panel() -> void:
 		_jet_ski as JetSki,
 		_match_manager as MatchManager,
 		_ship_spawner as WaveShipSpawner,
-		_settings
+		_settings,
+		_gimmick_manager,
+		self
 	)
 	_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
+
+
+## Modular Spec 2.4 gimmicks, created before the dev panel so it can trigger
+## them directly.
+func _create_gimmick_manager() -> void:
+	_gimmick_manager = GIMMICK_MANAGER_SCRIPT.new() as GimmickManager
+	_gimmick_manager.name = "GimmickManager"
+	add_child(_gimmick_manager)
+	_gimmick_manager.setup(_arena as WaveArena, _jet_ski as JetSki, _ball as GameBall)
+	for index: int in range(GimmickManager.COUNT):
+		_gimmick_manager.set_enabled(index, _settings.is_gimmick_enabled(index))
 
 
 func _create_settings() -> void:
@@ -165,6 +187,9 @@ func _on_settings_changed() -> void:
 	if _environment_manager != null:
 		_environment_manager.set_time_of_day(_settings.time_of_day)
 		_environment_manager.set_weather(_settings.weather)
+	if _gimmick_manager != null:
+		for index: int in range(GimmickManager.COUNT):
+			_gimmick_manager.set_enabled(index, _settings.is_gimmick_enabled(index))
 
 
 func _create_wave_ship() -> void:
@@ -245,12 +270,21 @@ func _create_camera() -> void:
 	_camera.call("snap_to_target")
 
 
+## Developer free camera; the regular MatchCamera keeps current until F8.
+func _create_dev_camera() -> void:
+	_dev_cam = DEV_FREE_CAMERA_SCRIPT.new() as DevFreeCamera
+	_dev_cam.name = "DevFreeCamera"
+	add_child(_dev_cam)
+	_dev_cam.setup(_camera as MatchCamera)
+
+
 func _create_match() -> void:
 	_match_manager = Node.new()
 	_match_manager.name = "MatchManager"
 	_match_manager.set_script(MATCH_MANAGER_SCRIPT)
 	add_child(_match_manager)
 	_match_manager.connect("phase_changed", _on_phase_changed)
+	_match_manager.connect("match_ended", _on_match_ended)
 	# Configure participants once so restart() has valid references. The clock
 	# is stopped immediately: the main menu owns when a match really begins.
 	_match_manager.call("setup", _arena, _ball, _jet_ski, _opponent_ski)
@@ -263,6 +297,13 @@ func _create_bot() -> void:
 	_bot.set_script(BOT_CONTROLLER_SCRIPT)
 	add_child(_bot)
 	_bot.call("setup", _opponent_ski, _ball, _match_manager, _arena)
+	# Second bot for team A, used only in Bot vs. Bot / spectator mode.
+	_bot_a = Node.new()
+	_bot_a.name = "BotControllerA"
+	_bot_a.set_script(BOT_CONTROLLER_SCRIPT)
+	add_child(_bot_a)
+	_bot_a.set("team", MatchManager.TEAM_A)
+	_bot_a.call("setup", _jet_ski, _ball, _match_manager, _arena)
 
 
 func _create_hud() -> void:
@@ -320,22 +361,27 @@ func _ensure_menu_input_actions() -> void:
 
 
 ## Applies the selected mode to every participant before a match starts.
+## Bot vs. Bot parks the player hull completely (physics, input, audio, spray,
+## probes) and redirects camera/HUD to the team-B bot, so there is no double
+## motor sound and no stale focus target.
 func _apply_mode(mode: int) -> void:
-	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE
+	var bot_vs_bot: bool = mode == MatchManager.Mode.BOT_VS_BOT
+	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or bot_vs_bot
 	var opponent: RigidBody3D = _opponent_ski if versus_bot else null
 
-	_opponent_ski.visible = versus_bot
-	_opponent_ski.set_physics_process(versus_bot)
-	_opponent_ski.collision_layer = 1 if versus_bot else 0
-	_opponent_ski.collision_mask = 1 if versus_bot else 0
-	_opponent_ski.freeze = not versus_bot
-	if not versus_bot:
-		_opponent_ski.linear_velocity = Vector3.ZERO
-		_opponent_ski.angular_velocity = Vector3.ZERO
+	_opponent_ski.call("set_parked", not versus_bot)
+	_jet_ski.call("set_parked", bot_vs_bot)
 	_bot.set_physics_process(versus_bot and _match_active)
+	_bot_a.set_physics_process(bot_vs_bot and _match_active)
+	# Both bots must be reset to their kickoff sides on a kickoff / goal.
 	_arena.call("set_participants", _ball, _jet_ski, opponent)
 	_match_manager.call("set_opponent", _opponent_ski if versus_bot else null)
 	_match_manager.call("set_mode", mode)
+
+	var focus_ski: RigidBody3D = _opponent_ski if bot_vs_bot else _jet_ski
+	_camera.call("set_targets", focus_ski, _ball)
+	_camera.call("snap_to_target")
+	_hud.call("setup", _match_manager, focus_ski, _ball, _camera)
 
 
 func _start_match() -> void:
@@ -348,8 +394,27 @@ func _start_match() -> void:
 	_match_active = true
 	_match_started = true
 	_pause_menu.set_match_active(true)
-	_bot.set_physics_process(_settings.mode == MatchManager.Mode.ONE_V_ONE)
+	_apply_bot_processing()
 	_camera.call("snap_to_target")
+
+
+## Bot processing follows the active mode and only ever runs during a match.
+func _apply_bot_processing() -> void:
+	var mode: int = _settings.mode
+	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or mode == MatchManager.Mode.BOT_VS_BOT
+	_bot.set_physics_process(versus_bot and _match_active)
+	_bot_a.set_physics_process(mode == MatchManager.Mode.BOT_VS_BOT and _match_active)
+
+
+## Dev-panel / hotkey entry points.
+func toggle_dev_free_cam() -> void:
+	if _dev_cam != null:
+		_dev_cam.toggle()
+
+
+func start_bot_vs_bot() -> void:
+	_settings.set_mode(MatchManager.Mode.BOT_VS_BOT)
+	_start_match()
 
 
 func _resume_match() -> void:
@@ -358,7 +423,7 @@ func _resume_match() -> void:
 	_match_manager.call("set_match_running", true)
 	_match_active = true
 	_pause_menu.set_match_active(true)
-	_bot.set_physics_process(_settings.mode == MatchManager.Mode.ONE_V_ONE)
+	_apply_bot_processing()
 
 
 func _show_main_menu() -> void:
@@ -367,6 +432,9 @@ func _show_main_menu() -> void:
 	_match_manager.call("set_match_running", false)
 	_match_active = false
 	_bot.set_physics_process(false)
+	_bot_a.set_physics_process(false)
+	if _dev_cam != null:
+		_dev_cam.set_active(false)
 	_jet_ski.call("set_controls_enabled", false)
 	_opponent_ski.call("set_controls_enabled", false)
 	_main_menu.show_menu(_match_started)
@@ -404,7 +472,16 @@ func _on_phase_changed(phase: int) -> void:
 func _on_kickoff_started() -> void:
 	if _bot != null:
 		_bot.call("reset")
+	if _bot_a != null:
+		_bot_a.call("reset")
 	if _camera != null:
 		_camera.call("snap_to_target")
 	if _settings != null:
 		_settings.apply_all(_camera as MatchCamera)
+	if _gimmick_manager != null:
+		_gimmick_manager.reset()
+
+
+func _on_match_ended(_winner: int) -> void:
+	if _gimmick_manager != null:
+		_gimmick_manager.reset()

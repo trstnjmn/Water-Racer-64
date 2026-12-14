@@ -249,6 +249,8 @@ var _boost_player: AudioStreamPlayer3D
 var _carve_player: AudioStreamPlayer3D
 var _muffle_timer: float = 0.0
 var _audio_muffled: bool = false
+var _parked: bool = false
+var _parked_was_player_controlled: bool = true
 
 
 func _ready() -> void:
@@ -287,6 +289,43 @@ func set_simulation_time(time_sec: float) -> void:
 	simulation_time = time_sec
 	_external_time = true
 	_sync_probe_time()
+
+
+## Parks a hull completely for spectator / bot-vs-bot mode: no physics, no
+## input, no motor/boost/carve loops, no spray or boost flame and no probe
+## forces. Saves the original player-control flag so unparking restores it.
+func set_parked(parked: bool) -> void:
+	if _parked == parked:
+		return
+	if parked:
+		_parked_was_player_controlled = is_player_controlled
+	_parked = parked
+	freeze = parked
+	visible = not parked
+	collision_layer = 0 if parked else 1
+	collision_mask = 0 if parked else 1
+	is_player_controlled = false if parked else _parked_was_player_controlled
+	set_physics_process(not parked)
+	if parked:
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		controls.reset()
+		if _spray != null:
+			_spray.emitting = false
+		_set_boost_visuals(false)
+	_set_audio_playing(not parked)
+	for probe: Node3D in _probes:
+		probe.set_physics_process(not parked)
+
+
+func _set_audio_playing(playing: bool) -> void:
+	for player: AudioStreamPlayer3D in [_engine_player, _boost_player, _carve_player]:
+		if player == null:
+			continue
+		if playing:
+			player.play()
+		else:
+			player.stop()
 
 
 ## Locks or unlocks player input. While locked, throttle, steering, jump, flips

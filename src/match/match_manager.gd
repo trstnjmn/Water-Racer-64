@@ -26,6 +26,7 @@ enum Phase {
 enum Mode {
 	TRAINING,
 	ONE_V_ONE,
+	BOT_VS_BOT,
 }
 
 const TEAM_A: int = 0

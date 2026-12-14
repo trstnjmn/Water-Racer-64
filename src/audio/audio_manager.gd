@@ -26,6 +26,8 @@ enum Event {
 	SHIP_HORN,
 	WEATHER_RAIN,
 	WEATHER_STORM,
+	DUCK_QUACK,
+	WHALE_RISE,
 }
 
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
@@ -260,6 +262,8 @@ func _build_streams() -> void:
 	_streams[Event.SHIP_HORN] = _load_or_build("ship_horn", SFX_DIRECTORY, _synth_horn())
 	_streams[Event.WEATHER_RAIN] = _load_or_build("rain_ambience", SFX_DIRECTORY, _synth_rain(7717, 0.82, 0.35))
 	_streams[Event.WEATHER_STORM] = _load_or_build("storm_ambience", SFX_DIRECTORY, _synth_rain(9137, 0.91, 0.55))
+	_streams[Event.DUCK_QUACK] = _load_or_build("duck_quack", SFX_DIRECTORY, _synth_quack())
+	_streams[Event.WHALE_RISE] = _load_or_build("whale_rise", SFX_DIRECTORY, _synth_whale_rise())
 
 
 func _load_or_build(
@@ -406,6 +410,31 @@ func _synth_ball_hit() -> AudioStreamWAV:
 		var tone: float = sin(phase * TAU) * exp(-t * 8.0) * 0.55
 		var click: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 30.0) * 0.28
 		samples[index] = tone + click
+	return _to_wav(samples, false)
+
+
+## Short descending quack used when ducks take flight.
+func _synth_quack() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(0.2)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var envelope: float = smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.55, 1.0, t))
+		var frequency: float = lerpf(640.0, 420.0, t)
+		samples[index] = sin(TAU * frequency * float(index) / float(MIX_RATE)) * envelope * 0.34
+	return _to_wav(samples, false)
+
+
+## Low rising tone announcing the whale before it surfaces.
+func _synth_whale_rise() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(1.2)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var envelope: float = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.75, 1.0, t))
+		var frequency: float = lerpf(72.0, 145.0, t)
+		samples[index] = (
+			sin(TAU * frequency * float(index) / float(MIX_RATE)) * 0.6
+			+ sin(TAU * frequency * 1.5 * float(index) / float(MIX_RATE)) * 0.2
+		) * envelope * 0.45
 	return _to_wav(samples, false)
 
 
