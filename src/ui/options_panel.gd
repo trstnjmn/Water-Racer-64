@@ -21,6 +21,7 @@ var _fov_slider: HSlider
 var _camera_smooth_slider: HSlider
 var _look_sensitivity_slider: HSlider
 var _look_deadzone_slider: HSlider
+var _remap_panel: InputRemapPanel
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
@@ -94,6 +95,10 @@ func _ready() -> void:
 	_look_deadzone_slider = _make_slider(0.02, 0.4, 0.01)
 	_look_deadzone_slider.value_changed.connect(_on_look_deadzone_changed)
 	root.add_child(_make_row("Stick-Totzone", _look_deadzone_slider, WlIcons.Icon.INPUT))
+
+	_remap_panel = InputRemapPanel.new()
+	_remap_panel.name = "InputRemap"
+	root.add_child(_remap_panel)
 
 	_time_option = OptionButton.new()
 	_time_option.name = "TimeOfDayOption"
@@ -171,6 +176,7 @@ func setup(settings: MatchSettings) -> void:
 	_settings = settings
 	if not is_node_ready():
 		await ready
+	_remap_panel.setup(settings)
 	_refresh()
 
 

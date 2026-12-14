@@ -10,6 +10,8 @@ extends Resource
 signal settings_changed
 
 var _camera_ref: MatchCamera = null
+## action name -> physical keycode. Leer = InputMap-Default beibehalten.
+var input_bindings: Dictionary = {}
 
 ## Duration 0 means an unlimited match (training). Mode values mirror
 ## [enum MatchManager.Mode]; kept as int to avoid a cyclic class dependency.
@@ -153,6 +155,40 @@ func set_reduce_motion(enabled: bool) -> void:
 	apply_all()
 
 
+func get_binding(action: String) -> int:
+	if input_bindings.has(action):
+		return int(input_bindings[action])
+	if not InputMap.has_action(action):
+		return 0
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var key: InputEventKey = event as InputEventKey
+			if key.physical_keycode != 0:
+				return key.physical_keycode
+	return 0
+
+
+func set_binding(action: String, keycode: int) -> void:
+	if keycode == 0 or not InputMap.has_action(action):
+		return
+	input_bindings[action] = keycode
+	apply_input()
+	settings_changed.emit()
+
+
+func apply_input() -> void:
+	for raw_action: Variant in input_bindings.keys():
+		var action: StringName = StringName(String(raw_action))
+		if not InputMap.has_action(action):
+			continue
+		for event: InputEvent in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				InputMap.action_erase_event(action, event)
+		var key_event: InputEventKey = InputEventKey.new()
+		key_event.physical_keycode = int(input_bindings[raw_action])
+		InputMap.action_add_event(action, key_event)
+
+
 func set_graphics_quality(value: int) -> void:
 	var clamped: int = clampi(value, 0, 2)
 	if graphics_quality == clamped:
@@ -268,6 +304,13 @@ func to_store_values() -> Dictionary:
 		"match/duration": duration_sec,
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
+		"input/steer_left": get_binding("steer_left"),
+		"input/steer_right": get_binding("steer_right"),
+		"input/throttle": get_binding("throttle"),
+		"input/brake_reverse": get_binding("brake_reverse"),
+		"input/jump": get_binding("jump"),
+		"input/boost": get_binding("boost"),
+		"input/ball_cam_toggle": get_binding("ball_cam_toggle"),
 		"graphics/quality": graphics_quality,
 		"camera/fov": camera_fov,
 		"camera/stiffness": camera_stiffness,
@@ -299,6 +342,11 @@ func load_from_user() -> void:
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	for action: String in ["steer_left", "steer_right", "throttle", "brake_reverse", "jump", "boost", "ball_cam_toggle"]:
+		var raw: Variant = values.get("input/" + action, 0)
+		if raw is int and int(raw) != 0:
+			input_bindings[action] = int(raw)
+	apply_input()
 	graphics_quality = _clamped_int(values.get("graphics/quality", graphics_quality), graphics_quality, 0, 2)
 	camera_fov = _clamped_float(values.get("camera/fov", camera_fov), camera_fov, 70.0, 130.0)
 	camera_stiffness = _clamped_float(values.get("camera/stiffness", camera_stiffness), camera_stiffness, 5.0, 35.0)
