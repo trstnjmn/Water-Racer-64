@@ -19,8 +19,8 @@ oder mit einer entsprechenden Freigabe versehen werden. Ein Austausch ist ohne
 ### Konvertierung
 
 Quellen waren MP3; konvertiert mit `ffmpeg -c:a libvorbis -q:a 4` (44,1 kHz,
-Stereo) nach `.ogg`. Rohdateien liegen **nicht** im Repo. Der Goal-Stinger
-wurde auf 4 s gekürzt.
+Stereo) nach `.ogg`. Rohdateien liegen **nicht** im Repo. Der Goal-Stinger und
+der Abpfiff-Stinger wurden auf je 4 s gekürzt.
 
 | Datei | Quell-Track |
 |---|---|
@@ -37,6 +37,7 @@ wurde auf 4 s gekürzt.
 | `sfx/goal.ogg` | Gamerip 23 — VS. Mode Goal (4 s) |
 | `sfx/crowd_noise.ogg` | Gamerip 31 — Crowd Noise |
 | `sfx/overtime.ogg` | Gamerip 25 — Final Lap |
+| `sfx/match_end.ogg` | OST 21 — Game Over (4 s) |
 
 ### Noch offen
 
