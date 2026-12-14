@@ -128,6 +128,7 @@ var _original_values: Dictionary = {}
 var _favorites: Dictionary = {}
 var _favorites_box: VBoxContainer = null
 var _favorite_value_labels: Dictionary = {}
+var _favorite_sliders: Dictionary = {}
 var _favorite_stars: Dictionary = {}
 const FAVORITES_PATH: String = "user://wave_league_physics_favorites.json"
 var _status: Label = null
@@ -410,6 +411,12 @@ func _add_button(parent: HBoxContainer, text: String, callback: Callable) -> voi
 func _on_value_changed(value: float, path: String) -> void:
 	PhysicsTuning.set_value(path, value)
 	PhysicsTuning.apply_all(_root)
+	var main_slider: HSlider = _sliders[path] as HSlider
+	if main_slider != null:
+		main_slider.set_value_no_signal(value)
+	if _favorite_sliders.has(path):
+		var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
+		favorite_slider.set_value_no_signal(value)
 	_update_value_label(path)
 	if _status != null:
 		_status.text = "Live geändert: " + path
@@ -466,6 +473,7 @@ func _rebuild_favorites() -> void:
 		_favorites_box.remove_child(child)
 		child.queue_free()
 	_favorite_value_labels.clear()
+	_favorite_sliders.clear()
 	var title: Label = Label.new()
 	title.text = "FAVORITEN"
 	title.add_theme_font_override("font", WlType.font_display())
@@ -488,18 +496,27 @@ func _rebuild_favorites() -> void:
 		row.add_theme_constant_override("separation", 8)
 		var label: Label = Label.new()
 		label.text = String(param["label"])
-		label.custom_minimum_size = Vector2(240.0, 0.0)
+		label.custom_minimum_size = Vector2(200.0, 0.0)
 		label.add_theme_font_override("font", WlType.font_mono())
 		label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
 		label.add_theme_color_override("font_color", WlPalette.TEXT)
 		row.add_child(label)
 		var target: Label = Label.new()
 		target.text = _target_name(String(param["src"]))
-		target.custom_minimum_size = Vector2(110.0, 0.0)
+		target.custom_minimum_size = Vector2(90.0, 0.0)
 		target.add_theme_font_override("font", WlType.font_mono())
 		target.add_theme_font_size_override("font_size", 11)
 		target.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 		row.add_child(target)
+		var favorite_slider: HSlider = HSlider.new()
+		favorite_slider.min_value = float(param["min"])
+		favorite_slider.max_value = float(param["max"])
+		favorite_slider.step = float(param["step"])
+		favorite_slider.custom_minimum_size = Vector2(160.0, 22.0)
+		favorite_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		favorite_slider.value_changed.connect(_on_value_changed.bind(path))
+		_favorite_sliders[path] = favorite_slider
+		row.add_child(favorite_slider)
 		var value: Label = Label.new()
 		value.custom_minimum_size = Vector2(80.0, 0.0)
 		value.add_theme_font_override("font", WlType.font_mono())
@@ -540,6 +557,9 @@ func _refresh_values() -> void:
 		var value: float = PhysicsTuning.get_value(path, original)
 		var slider: HSlider = _sliders[path] as HSlider
 		slider.set_value_no_signal(value)
+		if _favorite_sliders.has(path):
+			var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
+			favorite_slider.set_value_no_signal(value)
 		_update_value_label(path)
 		if _original_labels.has(path):
 			var original_label: Label = _original_labels[path] as Label
@@ -556,6 +576,9 @@ func _on_reset_value(path: String) -> void:
 	var slider: HSlider = _sliders[path] as HSlider
 	if slider != null:
 		slider.set_value_no_signal(original)
+	if _favorite_sliders.has(path):
+		var favorite_slider: HSlider = _favorite_sliders[path] as HSlider
+		favorite_slider.set_value_no_signal(original)
 	_update_value_label(path)
 	if _status != null:
 		_status.text = "Zurückgesetzt: %s = %0.3f" % [path, original]
