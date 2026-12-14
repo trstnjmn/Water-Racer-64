@@ -23,6 +23,7 @@ const COASTAL_ENVIRONMENT_SCRIPT: GDScript = preload("res://src/environment/coas
 const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd")
 const MAIN_MENU_SCRIPT: GDScript = preload("res://src/ui/main_menu.gd")
 const PAUSE_MENU_SCRIPT: GDScript = preload("res://src/ui/pause_menu.gd")
+const WAVE_SHIP_SPAWNER_SCRIPT: GDScript = preload("res://src/arena/wave_ship_spawner.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -45,10 +46,12 @@ var _pause_menu: PauseMenu
 var _simulation_time: float = 0.0
 var _match_active: bool = false
 var _match_started: bool = false
+var _ship_spawner: Node3D
 
 
 func _ready() -> void:
 	_create_environment()
+	_create_wave_ship()
 	_create_audio()
 	_create_water()
 	_create_arena()
@@ -85,6 +88,8 @@ func _process(delta: float) -> void:
 		_opponent_ski.call("set_simulation_time", _simulation_time)
 	if _camera != null:
 		_camera.call("set_simulation_time", _simulation_time)
+	if _ship_spawner != null:
+		_ship_spawner.call("set_simulation_time", _simulation_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -101,6 +106,15 @@ func _create_environment() -> void:
 	environment.name = "CoastalEnvironment"
 	environment.set_script(COASTAL_ENVIRONMENT_SCRIPT)
 	add_child(environment)
+
+
+## Passing background ship and its directional cross-wave impulses. This adds
+## a new node only; the authored coastline is built by _create_environment().
+func _create_wave_ship() -> void:
+	_ship_spawner = Node3D.new()
+	_ship_spawner.name = "WaveShipSpawner"
+	_ship_spawner.set_script(WAVE_SHIP_SPAWNER_SCRIPT)
+	add_child(_ship_spawner)
 
 
 func _create_audio() -> void:

@@ -23,6 +23,7 @@ enum Event {
 	MATCH_END,
 	BOOST_PAD,
 	MUSIC,
+	SHIP_HORN,
 }
 
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
@@ -206,6 +207,7 @@ func _build_streams() -> void:
 	_streams[Event.MATCH_END] = _load_or_build("match_end", SFX_DIRECTORY, _synth_match_end())
 	_streams[Event.BOOST_PAD] = _load_or_build("boost_pad", SFX_DIRECTORY, _synth_boost_pad())
 	_streams[Event.MUSIC] = _load_or_build("match_loop", MUSIC_DIRECTORY, _synth_music())
+	_streams[Event.SHIP_HORN] = _load_or_build("ship_horn", SFX_DIRECTORY, _synth_horn())
 
 
 func _load_or_build(
@@ -352,6 +354,22 @@ func _synth_ball_hit() -> AudioStreamWAV:
 		var tone: float = sin(phase * TAU) * exp(-t * 8.0) * 0.55
 		var click: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 30.0) * 0.28
 		samples[index] = tone + click
+	return _to_wav(samples, false)
+
+
+## Deep two-tone foghorn fallback for a passing background ship.
+func _synth_horn() -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(1.3)
+	for index: int in range(samples.size()):
+		var t: float = float(index) / float(samples.size())
+		var envelope: float = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.74, 1.0, t))
+		var base: float = 110.0
+		var tone: float = (
+			sin(TAU * base * float(index) / float(MIX_RATE)) * 0.5
+			+ sin(TAU * base * 1.5 * float(index) / float(MIX_RATE)) * 0.3
+			+ sin(TAU * base * 2.0 * float(index) / float(MIX_RATE)) * 0.15
+		)
+		samples[index] = tone * envelope * 0.5
 	return _to_wav(samples, false)
 
 
