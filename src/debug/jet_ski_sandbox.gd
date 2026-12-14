@@ -394,7 +394,7 @@ func _create_hud() -> void:
 	add_child(_hud)
 	_hud.call(
 		"setup", _match_manager, _jet_ski, _ball, _camera,
-		_all_skis, _arena
+		_all_skis, _arena, null, _jet_ski
 	)
 
 
@@ -548,7 +548,7 @@ func _apply_mode(mode: int) -> void:
 	_camera.call("snap_to_target")
 	_hud.call(
 		"setup", _match_manager, focus_ski, _ball, _camera,
-		_all_skis, _arena
+		_all_skis, _arena, null, _jet_ski
 	)
 
 

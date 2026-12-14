@@ -47,7 +47,8 @@ func setup(
 	camera: Camera3D = null,
 	participants: Array[JetSki] = [],
 	arena: Node3D = null,
-	environment: Node = null
+	environment: Node = null,
+	local_player: JetSki = null
 ) -> void:
 	_match = match_manager
 	_jet_ski = jet_ski
@@ -60,7 +61,7 @@ func setup(
 	if _radar != null:
 		_radar.setup(_participants, _ball, _arena)
 	if _markers != null:
-		_markers.setup(_camera, _participants)
+		_markers.setup(_camera, _participants, local_player)
 	_refresh()
 
 

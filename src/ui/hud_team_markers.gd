@@ -3,11 +3,12 @@ extends Control
 ## Nameplates über den Jetskis. Projektiert Weltpositionen über die
 ## Match-Kamera und zeichnet kompakte, abgeschrägte Marker-Plates.
 
-const LABELS: Array[String] = ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"]
-const OFFSET_Y: float = -42.0
+const BOT_LABEL: String = "BOT"
+const OFFSET_Y: float = -14.0
 
 var _camera: Camera3D = null
 var _participants: Array[JetSki] = []
+var _local_player: JetSki = null
 var _markers: Array[Marker] = []
 
 
@@ -15,16 +16,17 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func setup(camera: Camera3D, participants: Array[JetSki]) -> void:
+func setup(camera: Camera3D, participants: Array[JetSki], local_player: JetSki = null) -> void:
 	_camera = camera
 	_participants = participants
+	_local_player = local_player
 	for marker: Marker in _markers:
 		remove_child(marker)
 		marker.queue_free()
 	_markers.clear()
-	for index: int in mini(participants.size(), LABELS.size()):
+	for index: int in mini(participants.size(), 8):
 		var marker: Marker = Marker.new()
-		marker.label_text = LABELS[index]
+		marker.label_text = "P%d" % (index + 1)
 		marker.accent = WlPalette.team_color(index)
 		add_child(marker)
 		_markers.append(marker)
@@ -41,7 +43,14 @@ func update_markers() -> void:
 		if not is_instance_valid(ski) or _camera == null:
 			marker.visible = false
 			continue
-		var world: Vector3 = ski.global_position + Vector3(0.0, 3.2, 0.0)
+		# Geparkte Slots (z. B. P3/P4 im 1v1) und das eigene Fahrzeug
+		# bekommen keinen Marker.
+		if not ski.visible or ski == _local_player:
+			marker.visible = false
+			continue
+		var is_bot: bool = not bool(ski.get("is_player_controlled"))
+		marker.label_text = BOT_LABEL if is_bot else "P%d" % (index + 1)
+		var world: Vector3 = ski.global_position + Vector3(0.0, 2.6, 0.0)
 		if not _camera.is_position_in_frustum(world):
 			marker.visible = false
 			continue
@@ -53,6 +62,8 @@ func update_markers() -> void:
 class Marker extends Control:
 	var label_text: String = "P1":
 		set(value):
+			if label_text == value:
+				return
 			label_text = value
 			if _label != null:
 				_label.text = value
