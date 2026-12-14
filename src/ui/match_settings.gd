@@ -19,8 +19,9 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 ## Dev environment default: unlimited match time (index 3 in DURATION_VALUES).
 @export var duration_sec: float = 0.0
 @export var ball_cam_default: bool = true
-## Dev environment is on by default; switchable in the options panel.
-@export var dev_overlay_enabled: bool = true
+## Dev-Overlay ist standardmäßig aus und ist kein Spieler-Option mehr.
+## F3 bleibt als Dev-Hotkey erhalten.
+@export var dev_overlay_enabled: bool = false
 ## Spec 2.4 mood and weather, individually switchable at runtime.
 @export var time_of_day: int = EnvironmentManager.TimeOfDay.SUNNY_DAY
 @export var weather: int = EnvironmentManager.Weather.CLEAR
@@ -190,7 +191,6 @@ func to_store_values() -> Dictionary:
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
 		"camera/ball_cam": ball_cam_default,
-		"dev/overlay": dev_overlay_enabled,
 		"environment/time_of_day": time_of_day,
 		"environment/weather": weather,
 		"gimmicks/dolphin_waves": gimmick_dolphin_waves,
@@ -215,7 +215,6 @@ func load_from_user() -> void:
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
 	ball_cam_default = _flag(values.get("camera/ball_cam", ball_cam_default), ball_cam_default)
-	dev_overlay_enabled = _flag(values.get("dev/overlay", dev_overlay_enabled), dev_overlay_enabled)
 	time_of_day = _clamped_int(
 		values.get("environment/time_of_day", time_of_day), time_of_day,
 		0, EnvironmentManager.TIME_LABELS.size() - 1

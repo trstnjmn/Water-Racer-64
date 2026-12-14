@@ -17,7 +17,6 @@ var _duration: OptionButton
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
-var _dev_overlay: CheckButton
 var _reduce_motion: CheckButton
 var _ui_sound: CheckButton
 var _gimmick_checks: Array[CheckButton] = []
@@ -83,12 +82,6 @@ func _ready() -> void:
 	_fill_bots.toggled.connect(_on_fill_bots_toggled)
 	root.add_child(_fill_bots)
 
-	_dev_overlay = CheckButton.new()
-	_dev_overlay.name = "DevOverlay"
-	_dev_overlay.text = "Dev-Overlay (F3)"
-	_dev_overlay.toggled.connect(_on_dev_overlay_toggled)
-	root.add_child(_dev_overlay)
-
 	_reduce_motion = CheckButton.new()
 	_reduce_motion.name = "ReduceMotion"
 	_reduce_motion.text = "Bewegung reduzieren"
@@ -145,7 +138,6 @@ func _refresh() -> void:
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
 	_local_players.select(clampi(_settings.local_players - 2, 0, 2))
 	_fill_bots.set_pressed_no_signal(_settings.fill_bots)
-	_dev_overlay.set_pressed_no_signal(_settings.dev_overlay_enabled)
 	_reduce_motion.set_pressed_no_signal(_settings.reduce_motion)
 	_ui_sound.set_pressed_no_signal(_settings.ui_sound_enabled)
 	for index: int in range(_gimmick_checks.size()):
@@ -216,12 +208,6 @@ func _on_fill_bots_toggled(enabled: bool) -> void:
 	if _settings == null:
 		return
 	_settings.set_fill_bots(enabled)
-
-
-func _on_dev_overlay_toggled(enabled: bool) -> void:
-	if _settings == null:
-		return
-	_settings.set_dev_overlay(enabled)
 
 
 func _on_reduce_motion_toggled(enabled: bool) -> void:
