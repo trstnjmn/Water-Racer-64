@@ -36,18 +36,13 @@ static var _display_font: Font = null
 static var _mono_font: Font = null
 static var _theme: Theme = null
 static var font_scale: float = 1.0
-signal font_scale_changed
 
 
-## Live-Skalierung der UI-Schrift (WL-014). Neue Themes nutzen den Faktor;
-## bereits gebaute Screens übernehmen ihn beim nächsten Theme-Rebuild.
+## Skalierung der UI-Schrift (WL-014). Das Theme wird neu gebaut; bereits
+## geöffnete Screens übernehmen den Faktor beim nächsten Aufbau.
 static func set_font_scale(value: float) -> void:
-	var next: float = clampf(value, 0.8, 1.6)
-	if is_equal_approx(font_scale, next):
-		return
-	font_scale = next
+	font_scale = clampf(value, 0.8, 1.6)
 	_theme = null
-	font_scale_changed.emit()
 
 
 static func font_display() -> Font:
