@@ -506,14 +506,45 @@ func _normalize(samples: PackedFloat32Array, target: float) -> void:
 
 
 func _synth_boost() -> AudioStreamWAV:
+	# Wie der Motor, nur doppelt so schnell und minimal heller: gleicher
+	# ungleichmäßiger Twin-Schlag, aber 48 Hz Zündung und mehr Obertonanteil.
+	# 0,5 s Loop, alle Frequenzen ganzzahlige Vielfache von 2 Hz -> klickfrei.
+	var firing_hz: float = 48.0
+	var sub_hz: float = 24.0
+	var lfo_hz: float = 6.0
 	var samples: PackedFloat32Array = _new_buffer(0.5)
-	var filtered: float = 0.0
-	var phase: float = 0.0
+	var smoothed: float = 0.0
+	var noise_1: float = 0.0
+	var noise_2: float = 0.0
+
 	for index: int in range(samples.size()):
 		var t: float = float(index) / float(MIX_RATE)
-		filtered = lerpf(filtered, _rng.randf_range(-1.0, 1.0), 0.24)
-		phase = fmod(phase + (170.0 + 40.0 * sin(t * TAU * 2.0)) / float(MIX_RATE), 1.0)
-		samples[index] = filtered * 0.34 + sin(phase * TAU) * 0.10
+		var cycle: float = fmod(t * firing_hz, 1.0)
+		var tone: float = 0.0
+		for harmonic: int in range(1, 7):
+			var amplitude: float = 1.0 / pow(float(harmonic), 1.9)
+			tone += sin(TAU * firing_hz * float(harmonic) * t) * amplitude
+		tone *= 0.42
+
+		var second: float = cycle - 0.35
+		if second < 0.0:
+			second += 1.0
+		var thump: float = (
+			exp(-cycle * 12.0) * 0.30
+			+ exp(-second * 16.0) * 0.18
+		) * sin(TAU * 104.0 * t)
+
+		var sub: float = sin(TAU * sub_hz * t) * 0.18
+		var lfo: float = 0.88 + 0.12 * sin(TAU * lfo_hz * t)
+		noise_1 = lerpf(noise_1, _rng.randf_range(-1.0, 1.0), 0.09)
+		noise_2 = lerpf(noise_2, noise_1, 0.16)
+		var rumble: float = noise_2 * 0.28
+
+		var value: float = (tone + sub + thump) * lfo + rumble
+		smoothed = lerpf(smoothed, value, 0.35)
+		samples[index] = smoothed
+
+	_normalize(samples, 0.5)
 	return _to_wav(samples, true)
 
 
