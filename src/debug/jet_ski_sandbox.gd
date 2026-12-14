@@ -34,6 +34,7 @@ const COUNTDOWN_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/countdown_overl
 const GOAL_CELEBRATION_SCRIPT: GDScript = preload("res://src/ui/goal_celebration.gd")
 const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay.gd")
 const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
+const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -70,6 +71,7 @@ var _countdown: CanvasLayer
 var _goal_celebration: CanvasLayer
 var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
+var _options_screen: CanvasLayer
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
@@ -404,6 +406,24 @@ func _create_menus() -> void:
 	_results.rematch_requested.connect(_on_pause_restart_requested)
 	_results.menu_requested.connect(_on_pause_main_menu_requested)
 
+	_options_screen = OPTIONS_SCREEN_SCRIPT.new()
+	_options_screen.name = "OptionsScreen"
+	add_child(_options_screen)
+	_options_screen.call("setup", _settings)
+	_main_menu.options_requested.connect(_show_options)
+	_pause_menu.options_requested.connect(_show_options)
+	_options_screen.connect("back_requested", _hide_options)
+
+
+func _show_options() -> void:
+	if _options_screen != null:
+		_options_screen.call("show_options")
+
+
+func _hide_options() -> void:
+	if _options_screen != null:
+		_options_screen.call("hide_options")
+
 
 func _create_overlay_screens() -> void:
 	_countdown = COUNTDOWN_OVERLAY_SCRIPT.new()
@@ -590,6 +610,7 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
+	_hide_options()
 	if _transition != null:
 		_transition.call("wipe")
 	if _audio != null:

@@ -8,11 +8,12 @@ extends CanvasLayer
 signal start_requested
 signal resume_requested
 signal quit_requested
+signal options_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
 const SUBTITLE_TEXT: String = "Rocket League trifft Wave Race"
 const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot", "Lokal 2–4"]
-const PANEL_WIDTH: float = 460.0
+const PANEL_WIDTH: float = 680.0
 
 var _settings: MatchSettings
 var _panel: WlPanel
@@ -21,8 +22,6 @@ var _mode_select: ModeSelect
 var _start_button: Button
 var _resume_button: Button
 var _options_button: Button
-var _options: OptionsPanel
-var _options_open: bool = false
 
 
 func _ready() -> void:
@@ -35,15 +34,12 @@ func setup(settings: MatchSettings) -> void:
 	_settings = settings
 	if not is_node_ready():
 		await ready
-	_options.setup(settings)
 	_mode_select.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
 
 
 func show_menu(can_resume: bool) -> void:
 	visible = true
 	_resume_button.disabled = not can_resume
-	_set_options_open(false)
-	_options.refresh()
 	_start_button.grab_focus()
 
 
@@ -127,10 +123,6 @@ func _build_ui() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	_content.add_child(quit_button)
 
-	_options = OptionsPanel.new()
-	_options.name = "OptionsPanel"
-	_content.add_child(_options)
-	_options.visible = false
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
@@ -153,20 +145,6 @@ func _make_label(text: String, font_size: int) -> Label:
 	return label
 
 
-func _set_options_open(open: bool) -> void:
-	_options_open = open
-	_options.visible = open
-	_options_button.text = "Optionen schließen" if open else "Optionen"
-	var audio: AudioManager = AudioManager.instance
-	if audio != null:
-		audio.play_music_track(
-			AudioManager.MusicTrack.OPTIONS if open else AudioManager.MusicTrack.TITLE,
-			0.4
-		)
-	if open:
-		_options_button.grab_focus()
-
-
 func _on_mode_selected(index: int) -> void:
 	if _settings != null:
 		_settings.set_mode(index)
@@ -184,7 +162,7 @@ func _on_resume_pressed() -> void:
 
 
 func _on_options_pressed() -> void:
-	_set_options_open(not _options_open)
+	options_requested.emit()
 
 
 func _on_quit_pressed() -> void:

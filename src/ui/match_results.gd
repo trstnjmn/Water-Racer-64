@@ -13,7 +13,7 @@ signal menu_requested
 
 const TITLE_TEXT: String = "SPIELENDE"
 const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT"]
-const PANEL_WIDTH: float = 470.0
+const PANEL_WIDTH: float = 620.0
 const TEAM_BLUE: Color = WlPalette.TEAM_A
 const TEAM_ORANGE: Color = WlPalette.TEAM_B
 const TEXT_WHITE: Color = WlPalette.TEXT

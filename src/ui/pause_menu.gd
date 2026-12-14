@@ -9,17 +9,16 @@ extends CanvasLayer
 signal resumed
 signal restart_requested
 signal main_menu_requested
+signal options_requested
 
 const PAUSE_START_ACTION: StringName = &"pause_start"
-const PANEL_WIDTH: float = 420.0
+const PANEL_WIDTH: float = 560.0
 
 var _settings: MatchSettings
 var _match: MatchManager
 var _active: bool = false
-var _options: OptionsPanel
 var _options_button: Button
 var _resume_button: Button
-var _options_open: bool = false
 
 
 func _ready() -> void:
@@ -35,7 +34,6 @@ func setup(settings: MatchSettings, manager: MatchManager) -> void:
 	_match = manager
 	if not is_node_ready():
 		await ready
-	_options.setup(settings)
 
 
 ## The sandbox enables this once a match is actually running.
@@ -67,8 +65,6 @@ func open() -> void:
 		return
 	get_tree().paused = true
 	visible = true
-	_set_options_open(false)
-	_options.refresh()
 	_resume_button.grab_focus()
 
 
@@ -165,10 +161,6 @@ func _build_ui() -> void:
 	menu_button.pressed.connect(_on_main_menu_pressed)
 	content.add_child(menu_button)
 
-	_options = OptionsPanel.new()
-	_options.name = "OptionsPanel"
-	content.add_child(_options)
-	_options.visible = false
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
@@ -178,14 +170,6 @@ func _make_button(text: String, button_name: StringName) -> Button:
 	button.custom_minimum_size = Vector2(0.0, 40.0)
 	button.focus_mode = Control.FOCUS_ALL
 	return button
-
-
-func _set_options_open(open: bool) -> void:
-	_options_open = open
-	_options.visible = open
-	_options_button.text = "Optionen schließen" if open else "Optionen"
-	if open:
-		_options_button.grab_focus()
 
 
 func _on_resume_pressed() -> void:
@@ -199,7 +183,7 @@ func _on_restart_pressed() -> void:
 
 
 func _on_options_pressed() -> void:
-	_set_options_open(not _options_open)
+	options_requested.emit()
 
 
 func _on_main_menu_pressed() -> void:

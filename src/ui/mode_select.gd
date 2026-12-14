@@ -23,7 +23,7 @@ var _buttons: Array[WlButton] = []
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(0.0, 128.0)
+	custom_minimum_size = Vector2(0.0, 96.0)
 
 
 func _ready() -> void:
@@ -63,7 +63,7 @@ func _build() -> void:
 
 	var grid: GridContainer = GridContainer.new()
 	grid.name = "ModeGrid"
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	root.add_child(grid)
