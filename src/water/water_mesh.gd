@@ -32,6 +32,16 @@ func _process(delta: float) -> void:
 	_apply_time()
 
 
+## Qualitaetsstufe zur Laufzeit anwenden: das Mesh wurde sonst nur in
+## _ready() gebaut und der Slider in den Optionen hatte keine Wirkung.
+func set_mesh_segments(segments: Vector2i) -> void:
+	var target: Vector2i = Vector2i(maxi(segments.x, 1), maxi(segments.y, 1))
+	if target == mesh_segments:
+		return
+	mesh_segments = target
+	_build_mesh()
+
+
 ## Lets an external simulation clock drive the shader instead of _process.
 func set_simulation_time(time_sec: float) -> void:
 	_time_sec = time_sec

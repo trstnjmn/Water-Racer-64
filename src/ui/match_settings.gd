@@ -463,7 +463,10 @@ func apply_graphics(water: Node3D) -> void:
 	]
 	var target: Vector2i = segments[clampi(graphics_quality, 0, 2)]
 	if water != null:
-		water.set("mesh_segments", target)
+		if water.has_method("set_mesh_segments"):
+			water.call("set_mesh_segments", target)
+		else:
+			water.set("mesh_segments", target)
 
 
 func apply_audio() -> void:

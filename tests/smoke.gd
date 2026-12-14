@@ -31,6 +31,7 @@ func _init() -> void:
 	await _test_ducks()
 	await _test_audio()
 	await _test_cover()
+	await _test_water_perf()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -354,6 +355,71 @@ func _test_cover() -> void:
 	cover.call("_input", button)
 	_check(not bool(cover.visible) and dismissed[0], "cover: gamepad A dismisses it")
 	cover.queue_free()
+	await process_frame
+
+
+## Wasser: Schaum am Weltpunkt, faire Impuls-Eviction, kein Doppel-Update,
+## Qualitaetsstufe baut das Mesh neu.
+func _test_water_perf() -> void:
+	var shader_source: String = FileAccess.get_file_as_string(
+		"res://src/water/gerstner_water.gdshader"
+	)
+	_check(
+		shader_source.contains("VERTEX.xz + displacement.xz"),
+		"water: wake sampled at displaced world XZ"
+	)
+
+	var waves: Node = root.get_node_or_null("WaveManager")
+	if waves == null:
+		_check(false, "water: WaveManager autoload present")
+		return
+	waves.call("clear_dynamic_impulses")
+	var strong: int = int(waves.call(
+		"register_dynamic_impulse",
+		Vector3(4.0, 0.0, 4.0), 2.0, 30.0, 9.0, 7.0, 10.0, Vector2.ZERO, 0.0
+	))
+	for i: int in range(40):
+		waves.call(
+			"register_dynamic_impulse",
+			Vector3(float(i), 0.0, 0.0), 0.01, 10.0, 9.0, 7.0, 0.5, Vector2.ZERO, 0.0
+		)
+	_check(int(waves.call("get_active_impulse_count")) <= 32, "water: impulse cap respected")
+	var amplitudes: Array[Vector4] = waves.call("get_wake_origins_amplitudes") as Array[Vector4]
+	var strong_kept: bool = false
+	for value: Vector4 in amplitudes:
+		if value.z > 1.5:
+			strong_kept = true
+	_check(strong_kept and strong > 0, "water: strong ship wave survives eviction")
+	waves.call("clear_dynamic_impulses")
+
+	var marker: BallMarker = BallMarker.new()
+	root.add_child(marker)
+	await process_frame
+	var target: Node3D = Node3D.new()
+	root.add_child(target)
+	marker.call("setup", target)
+	marker.call("set_simulation_time", 1.0)
+	var before: int = int(marker.get("_pose_updates"))
+	marker.call("_process", 0.016)
+	_check(int(marker.get("_pose_updates")) == before, "water: ball marker updates once per frame")
+	marker.queue_free()
+	target.queue_free()
+
+	var water: MeshInstance3D = MeshInstance3D.new()
+	water.set_script(load("res://src/water/water_mesh.gd") as GDScript)
+	root.add_child(water)
+	await process_frame
+	var before_vertices: int = 0
+	var arrays: Array = (water.mesh as ArrayMesh).surface_get_arrays(0)
+	before_vertices = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	water.call("set_mesh_segments", Vector2i(120, 96))
+	var after_arrays: Array = (water.mesh as ArrayMesh).surface_get_arrays(0)
+	var after_vertices: int = (after_arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	_check(
+		water.get("mesh_segments") == Vector2i(120, 96) and after_vertices < before_vertices,
+		"water: quality setting rebuilds the mesh"
+	)
+	water.queue_free()
 	await process_frame
 
 

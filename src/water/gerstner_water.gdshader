@@ -97,7 +97,12 @@ void vertex() {
 		tangent_z.y += amplitude * direction.y * wave_number * cos_phase;
 	}
 
-	float wake = wake_height_at(VERTEX.xz);
+	// Wake am Welt-XZ auswerten, also nach der horizontalen Gerstner-
+	// Verschiebung. WaveManager.get_wave_height() invertiert exakt diese
+	// Verschiebung und bewertet Impulse am Weltpunkt: ohne das lief der
+	// Schaum ~2 m neben dem Punkt, an dem die Physik den Auftrieb anhebt.
+	vec2 world_xz = VERTEX.xz + displacement.xz;
+	float wake = wake_height_at(world_xz);
 	displacement.y += wake;
 	VERTEX += displacement;
 	NORMAL = normalize(cross(tangent_z, tangent_x));

@@ -49,6 +49,8 @@ var _ring: MeshInstance3D
 var _ring_mesh: ImmediateMesh
 var _ring_material: StandardMaterial3D
 var _external_time: bool = false
+## Nur fuer Dev-Szenen ohne externen Takt; im Spiel treibt GameRoot die Pose.
+var _pose_updates: int = 0
 
 
 func _ready() -> void:
@@ -71,12 +73,16 @@ func set_simulation_time(time_sec: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _external_time:
-		simulation_time += delta
+	# GameRoot setzt den Takt jeden Frame und ruft set_simulation_time() bereits
+	# auf: sonst wuerde der 64-Segment-Ring zweimal pro Frame neu gebaut.
+	if _external_time:
+		return
+	simulation_time += delta
 	_update_pose()
 
 
 func _update_pose() -> void:
+	_pose_updates += 1
 	# Hide the ground circle while the ball is parked out of play during the
 	# kickoff countdown, otherwise a lone ring sits in the centre of the pitch.
 	if _target == null or not _target.visible:

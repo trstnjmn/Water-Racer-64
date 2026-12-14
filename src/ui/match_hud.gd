@@ -73,6 +73,10 @@ func set_environment(environment: Node) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Im Splitscreen ist das HUD ausgeblendet: Radar, Marker und Ball-Pointer
+	# brauchen dann keine Unprojection pro Frame.
+	if not visible:
+		return
 	_refresh()
 
 

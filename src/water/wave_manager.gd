@@ -183,8 +183,26 @@ func register_dynamic_impulse(
 	_next_impulse_id += 1
 	_impulses.append(impulse)
 	while _impulses.size() > MAX_WAKE_IMPULSES:
-		_impulses.pop_front()
+		# Nicht einfach das aelteste entfernen: bei vier Skis wuerde sonst eine
+		# starke Schiffswelle durch kleine Heckwellen verdraengt. Es bleibt der
+		# Impuls mit der geringsten Restwirkung (Amplitude * Restzeit).
+		_impulses.remove_at(_weakest_impulse_index(start_time_sec))
 	return impulse.id
+
+
+func _weakest_impulse_index(at_time: float) -> int:
+	var weakest: int = 0
+	var weakest_score: float = INF
+	for index: int in range(_impulses.size()):
+		var impulse: WaveImpulse = _impulses[index]
+		var remaining: float = clampf(
+			1.0 - (at_time - impulse.start_time) / maxf(impulse.lifetime, 0.001), 0.0, 1.0
+		)
+		var score: float = impulse.amplitude * remaining
+		if score < weakest_score:
+			weakest_score = score
+			weakest = index
+	return weakest
 
 
 ## Registers a radial wake ring from a moving body (hull wake, ball impact).
@@ -355,9 +373,13 @@ func _get_impulse_gradient(world_xz: Vector2, time_sec: float) -> Vector2:
 	)
 
 
+## In-place statt jedes Mal ein neues Array zu allokieren: diese Funktion
+## laeuft bei jeder einzelnen Hoehen-/Normalenabfrage (mehrere hundert Male
+## pro Frame).
 func _prune_expired(time_sec: float) -> void:
-	var kept: Array[WaveImpulse] = []
-	for impulse: WaveImpulse in _impulses:
-		if time_sec - impulse.start_time <= impulse.lifetime:
-			kept.append(impulse)
-	_impulses = kept
+	var index: int = _impulses.size() - 1
+	while index >= 0:
+		var impulse: WaveImpulse = _impulses[index]
+		if time_sec - impulse.start_time > impulse.lifetime:
+			_impulses.remove_at(index)
+		index -= 1
