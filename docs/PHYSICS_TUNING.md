@@ -26,6 +26,9 @@ Live-Overlay für alle physikalischen Parameter — nur im Debug-Build.
 - Im F3-Dev-Panel gibt es den Button **„◇ Proben & Hitbox ein/aus"**: Er zeigt
   die Auftriebspunkte als Drahtkugeln und die Kollisionsformen als Drahtgitter.
 
+Die aktuellen Code-Defaults sind die getunten Werte aus der ersten
+Beta-Session (2026-12-14) und in `docs/physics_tuning.json` gespiegelt.
+
 ## Dateiformat
 
 ```json

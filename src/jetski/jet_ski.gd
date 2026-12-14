@@ -52,11 +52,11 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ##joypad device index used for all action and stick queries of this hull.
 @export var player_index: int = -1
 @export var input_device: int = -1
-@export var thrust_force: float = 3600.0
+@export var thrust_force: float = 7900.0
 @export var reverse_thrust_force: float = 1500.0
 ## Rocket League: 991.7 uu/s^2 = 9.9 m/s^2, at a 180 kg car mass ~1785 N.
-@export var boost_force: float = 1800.0
-@export var water_drag: float = 120.0
+@export var boost_force: float = 3050.0
+@export var water_drag: float = 125.0
 ## RL throttle alone tops out at 1410 uu/s (14.1 m/s); boosting raises the cap
 ## to 2300 uu/s (23 m/s). Both fade out smoothly near their limit, the way RL's
 ## acceleration falls off with speed instead of hard-clamping velocity.
@@ -66,12 +66,12 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var boost_fade_range: float = 3.0
 ## RL boost overcomes the car's coasting drag. Our hull has speed-proportional
 ## water drag instead, so ease it while boosting or the cap is never reachable.
-@export var boost_drag_scale: float = 0.45
+@export var boost_drag_scale: float = 0.46
 @export var boost_probe_drag_scale: float = 0.35
 @export var lateral_grip: float = 1100.0
 @export var max_yaw_rate: float = 2.4
-@export var yaw_stiffness: float = 520.0
-@export var max_yaw_torque: float = 2200.0
+@export var yaw_stiffness: float = 1090.0
+@export var max_yaw_torque: float = 2150.0
 ## While the hull actually moves astern, left/right steering is inverted so it
 ## behaves like a vehicle in reverse. Speeds below this threshold keep normal
 ## steering to avoid a sudden flip around zero.
@@ -95,18 +95,18 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## Passive pitch leveling on the water when no lean is requested. This is the
 ## main fix for the bow/stern wobble that buoyancy alone does not damp enough.
 @export var water_pitch_level_stiffness: float = 260.0
-@export var water_pitch_level_damping: float = 120.0
-@export var max_water_pitch_level_torque: float = 520.0
-@export var jump_speed: float = 6.5
+@export var water_pitch_level_damping: float = 600.0
+@export var max_water_pitch_level_torque: float = 475.0
+@export var jump_speed: float = 5.3
 ## Holding jump after takeoff keeps adding lift for this long.
-@export var jump_hold_sec: float = 0.20
+@export var jump_hold_sec: float = 0.21
 @export var jump_hold_force: float = 22.0
-@export var jump_cooldown_sec: float = 0.25
-@export var boost_capacity_sec: float = 3.0
+@export var jump_cooldown_sec: float = 0.2
+@export var boost_capacity_sec: float = 5.0
 ## Debug/Beta-Option: Boost verbraucht keinen Tank und kennt kein Limit.
 @export var infinite_boost: bool = false
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
-@export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
+@export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 34.0
 
 @export_group("Bow Wave")
 ## Whether the bow pushes its own wave rings ahead of the hull.
@@ -147,20 +147,20 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export_group("Air")
 @export var air_jump_impulse: float = 5.8
 @export var air_jump_forward_impulse: float = 1.2
-@export var air_jump_max_charges: int = 2
-@export var air_jump_recharge_sec: float = 0.5
+@export var air_jump_max_charges: int = 3
+@export var air_jump_recharge_sec: float = 0.6
 @export var air_jump_cooldown_sec: float = 0.15
 @export var crest_height_threshold: float = 0.12
 ## Rate-based air control: stick = target angular velocity, neutral = stop.
 @export var air_max_pitch_rate: float = 3.0
-@export var air_max_yaw_rate: float = 3.0
+@export var air_max_yaw_rate: float = 3.2
 @export var air_max_roll_rate: float = 5.5
-@export var air_rate_stiffness: float = 20.0
+@export var air_rate_stiffness: float = 21.0
 ## Approximate hull inertia used by the rate controller.
 @export var air_inertia_scale: float = 12.0
 
 @export_group("Flip")
-@export var flip_window: float = 1.3
+@export var flip_window: float = 0.5
 @export var flip_duration: float = 0.72
 @export var flip_input_threshold: float = 0.25
 @export var flip_impulse: float = 3.5
@@ -170,19 +170,19 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var flip_up_fraction: float = 0.35
 @export var flip_stiffness: float = 1200.0
 @export var flip_max_torque: float = 5000.0
-@export var flip_angle_gain: float = 6.0
+@export var flip_angle_gain: float = 6.25
 @export var flip_completion_ratio: float = 1.0
 ## Counter-stick cancels the flip rotation but keeps the linear impulse.
 @export var flip_cancel_threshold: float = 0.55
 @export var flip_level_stiffness: float = 2500.0
 @export var flip_level_damping: float = 500.0
 @export var flip_level_threshold: float = 0.05
-@export var flip_level_rate_threshold: float = 0.6
+@export var flip_level_rate_threshold: float = 0.75
 
 @export_group("Surface Adhesion")
 ## Wave Race 64's "Dampen The Waves": pull vertical velocity onto the moving
 ## water surface instead of letting the hull oscillate behind the wave.
-@export var adhesion_damping: float = 5.0
+@export var adhesion_damping: float = 5.5
 @export var adhesion_max_accel: float = 30.0
 @export var adhesion_min_water_contact: float = 0.05
 @export var wave_velocity_step: float = 0.02
@@ -195,21 +195,21 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var surface_contact_grace_sec: float = 0.12
 
 @export_group("Landing")
-@export var hard_landing_speed: float = 5.0
-@export var landing_min_airborne_sec: float = 0.15
+@export var hard_landing_speed: float = 5.25
+@export var landing_min_airborne_sec: float = 0.17
 ## Wave Race landings settle into the surface instead of springing back up.
-@export var landing_submerge_factor: float = 0.05
-@export var landing_rebound_factor: float = 0.0
-@export var landing_rebound_delay: float = 0.10
-@export var landing_vertical_damping: float = 900.0
-@export var landing_spin_damp: float = 0.65
+@export var landing_submerge_factor: float = 0.025
+@export var landing_rebound_factor: float = 0.1
+@export var landing_rebound_delay: float = 0.11
+@export var landing_vertical_damping: float = 2000.0
+@export var landing_spin_damp: float = 0.8
 
 @export_group("Underwater Recovery")
 ## Deep submersion is temporary: after this delay the hull gets an upward
 ## corrective force so Wave Race landings never trap it under the surface.
 @export var submerge_recovery_depth: float = 0.35
 @export var submerge_recovery_delay: float = 0.25
-@export var submerge_recovery_accel: float = 11.0
+@export var submerge_recovery_accel: float = 7.0
 
 @export_group("Self-Righting")
 @export var self_right_threshold: float = 0.40
@@ -217,7 +217,7 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var self_right_stiffness: float = 552.0
 @export var self_right_damping: float = 228.0
 @export var self_right_max_torque: float = 820.0
-@export var self_right_min_water_contact: float = 0.08
+@export var self_right_min_water_contact: float = 0.1
 @export var capsized_up_threshold: float = -0.2
 @export var self_right_kick_impulse: float = 40.0
 
@@ -1624,15 +1624,14 @@ func _build_probes() -> void:
 		var probe: BUOYANCY_PROBE_SCRIPT = BUOYANCY_PROBE_SCRIPT.new()
 		probe.name = "BuoyancyProbe"
 		probe.position = probe_position
-		# +15 % Auftrieb und passend skalierte Dämpfung, damit das Boot höher
-		# liegt ohne unterdämpft zu wackeln.
-		probe.buoyancy_force = 1725.0
-		probe.max_submersion_depth = 0.8
-		probe.vertical_damping = 713.0
+		# Getunte Auftriebswerte aus dem Physik-Overlay als neue Defaults.
+		probe.buoyancy_force = 2000.0
+		probe.max_submersion_depth = 0.65
+		probe.vertical_damping = 20.0
 		probe.linear_drag = 25.0
 		probe.angular_drag = 114.0
-		probe.normal_influence = 0.20
-		probe.wave_follow = 1.0
+		probe.normal_influence = 0.18
+		probe.wave_follow = 0.22
 		add_child(probe)
 		_probes.append(probe)
 

@@ -20,13 +20,13 @@ const PATCH_ORANGE: Color = Color(0.70, 0.24, 0.08)
 const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 
 @export var ball_mass: float = 0.12
-@export var restitution: float = 0.65
-@export var friction: float = 0.35
+@export var restitution: float = 0.57
+@export var friction: float = 0.7
 @export var air_linear_damping: float = 0.06
 @export var air_angular_damping: float = 0.1
 ## Low enough that momentum carries the ball across the surface for a moment;
 ## buoyancy damping still settles the vertical motion quickly.
-@export var water_drag: float = 0.8
+@export var water_drag: float = 0.3
 @export var max_speed: float = 32.0
 ## Stärkerer Auftrieb, damit ein Jetski den Ball nicht dauerhaft unterdrücken
 ## kann. Die höhere Dämpfung verhindert, dass er aus dem Wasser katapultiert.
@@ -38,10 +38,10 @@ const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 @export var probe_vertical_damping: float = 1.4
 ## Ball only loosely follows the wave's vertical motion.
 @export_range(0.0, 1.0, 0.05) var probe_wave_follow: float = 0.35
-@export var deep_water_lift: float = 6.0
-@export var upright_stiffness: float = 55.0
-@export var upright_damping: float = 16.0
-@export var max_upright_torque: float = 40.0
+@export var deep_water_lift: float = 6.5
+@export var upright_stiffness: float = 60.0
+@export var upright_damping: float = 17.0
+@export var max_upright_torque: float = 46.0
 
 ## Simulation time used for wave sampling. Sandbox/game code can drive it via
 ## [method set_simulation_time]; otherwise the ball advances its own clock.
