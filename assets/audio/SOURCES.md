@@ -19,8 +19,9 @@ oder mit einer entsprechenden Freigabe versehen werden. Ein Austausch ist ohne
 ### Konvertierung
 
 Quellen waren MP3; konvertiert mit `ffmpeg -c:a libvorbis -q:a 4` (44,1 kHz,
-Stereo) nach `.ogg`. Rohdateien liegen **nicht** im Repo. Der Goal-Stinger und
-der Abpfiff-Stinger wurden auf je 4 s gekürzt.
+Stereo) nach `.ogg`. Die Musik-Rohdateien liegen **nicht** im Repo; die
+Voice-MP3s jedoch schon (`voices/`). Der Goal-Stinger und der Abpfiff-Stinger
+wurden auf je 4 s gekürzt.
 
 | Datei | Quell-Track |
 |---|---|
