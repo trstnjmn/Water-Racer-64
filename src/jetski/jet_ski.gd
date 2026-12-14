@@ -77,8 +77,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## steering to avoid a sudden flip around zero.
 @export var reverse_steer_speed_threshold: float = 0.5
 @export var max_roll_angle: float = 0.4
-@export var roll_stiffness: float = 700.0
-@export var roll_damping: float = 260.0
+@export var roll_stiffness: float = 840.0
+@export var roll_damping: float = 312.0
 @export var max_roll_torque: float = 900.0
 @export var powerslide_grip_scale: float = 0.10
 ## Slide cap in rad/s. The handbrake bypasses the normal speed-scaled cap so a
@@ -207,8 +207,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export_group("Self-Righting")
 @export var self_right_threshold: float = 0.40
 @export var self_right_delay: float = 0.15
-@export var self_right_stiffness: float = 460.0
-@export var self_right_damping: float = 190.0
+@export var self_right_stiffness: float = 552.0
+@export var self_right_damping: float = 228.0
 @export var self_right_max_torque: float = 820.0
 @export var self_right_min_water_contact: float = 0.08
 @export var capsized_up_threshold: float = -0.2
@@ -273,7 +273,7 @@ func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.40, 0.0)
 	linear_damp = 0.05
-	angular_damp = 0.20
+	angular_damp = 0.24
 	can_sleep = false
 	continuous_cd = true
 	contact_monitor = true
@@ -1591,12 +1591,13 @@ func _build_probes() -> void:
 		var probe: BUOYANCY_PROBE_SCRIPT = BUOYANCY_PROBE_SCRIPT.new()
 		probe.name = "BuoyancyProbe"
 		probe.position = probe_position
-		probe.buoyancy_force = 1500.0
+		# +15 % Auftrieb und passend skalierte Dämpfung, damit das Boot höher
+		# liegt ohne unterdämpft zu wackeln.
+		probe.buoyancy_force = 1725.0
 		probe.max_submersion_depth = 0.8
-		# ~critical damping for a 180 kg hull on a 7500 N/m spring.
-		probe.vertical_damping = 620.0
+		probe.vertical_damping = 713.0
 		probe.linear_drag = 25.0
-		probe.angular_drag = 95.0
+		probe.angular_drag = 114.0
 		probe.normal_influence = 0.20
 		probe.wave_follow = 1.0
 		add_child(probe)
