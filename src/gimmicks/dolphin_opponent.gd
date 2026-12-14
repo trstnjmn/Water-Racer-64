@@ -57,7 +57,8 @@ var _flip_angle: float = 0.0
 
 
 func _ready() -> void:
-	if not attach_model("dolphin.glb", 5.0, -0.7):
+	# Basis auf Wasserhoehe: der Knoten sitzt 0.45 m ueber der Oberflaeche.
+	if not attach_model("dolphin.glb", 5.0, -0.45):
 		build_dolphin(visual_root(), material(Color(0.18, 0.42, 0.62)))
 	visual_root().rotation.y = deg_to_rad(model_yaw_offset_degrees)
 	_build_hitbox()
@@ -96,6 +97,12 @@ func activate() -> void:
 	visual_root().rotation = Vector3(0.0, deg_to_rad(model_yaw_offset_degrees), 0.0)
 	visible = true
 	global_position = Vector3(0.0, water_height(Vector3.ZERO) + 0.45, 12.0)
+	_set_hitbox_enabled(true)
+
+
+func _set_hitbox_enabled(enabled: bool) -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.monitoring = enabled
 
 
 func deactivate() -> void:
@@ -122,6 +129,7 @@ func reset() -> void:
 	_flip_angle = 0.0
 	visual_root().rotation = Vector3(0.0, deg_to_rad(model_yaw_offset_degrees), 0.0)
 	visible = false
+	_set_hitbox_enabled(false)
 
 
 func tick(delta: float) -> void:

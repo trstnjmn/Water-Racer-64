@@ -34,6 +34,78 @@ var _ui_sound: CheckButton
 var _gimmick_checks: Array[CheckButton] = []
 var _sliders: Dictionary = {}
 
+## Controls mit uebersetzbarem Text, damit ein Sprachwechsel ohne Neuaufbau
+## der Optionsseite wirkt (GameRoot._refresh_localization).
+var _text_labels: Array[Label] = []
+var _text_label_keys: Array[String] = []
+var _text_buttons: Array[Button] = []
+var _text_button_keys: Array[String] = []
+
+const DURATION_KEYS: Array[String] = [
+	"options.duration.2", "options.duration.3", "options.duration.5",
+	"options.duration.unlimited"
+]
+const GOAL_LIMIT_KEYS: Array[String] = [
+	"options.goal_limit.none", "options.goal_limit.3", "options.goal_limit.5",
+	"options.goal_limit.7", "options.goal_limit.10"
+]
+const MERCY_KEYS: Array[String] = [
+	"options.mercy.off", "options.mercy.3", "options.mercy.5", "options.mercy.7"
+]
+const QUALITY_KEYS: Array[String] = [
+	"options.quality.low", "options.quality.medium", "options.quality.high"
+]
+const LANGUAGE_KEYS: Array[String] = ["options.language.de", "options.language.en"]
+const GIMMICK_KEYS: Array[String] = [
+	"options.gimmick.dolphin_waves", "options.gimmick.dolphin_opponent",
+	"options.gimmick.ducks", "options.gimmick.whale"
+]
+
+
+func _track_label(label: Label, key: String) -> void:
+	_text_labels.append(label)
+	_text_label_keys.append(key)
+	label.text = WlI18n.t(key)
+
+
+func _track_button(button: Button, key: String) -> void:
+	_text_buttons.append(button)
+	_text_button_keys.append(key)
+	button.text = WlI18n.t(key)
+
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	for index: int in range(_text_labels.size()):
+		if is_instance_valid(_text_labels[index]):
+			_text_labels[index].text = WlI18n.t(_text_label_keys[index])
+	for index: int in range(_text_buttons.size()):
+		if is_instance_valid(_text_buttons[index]):
+			_text_buttons[index].text = WlI18n.t(_text_button_keys[index])
+	for index: int in range(_gimmick_checks.size()):
+		if index < GIMMICK_KEYS.size():
+			_gimmick_checks[index].text = WlI18n.t(GIMMICK_KEYS[index])
+	_refresh_option_items()
+	if _remap_panel != null:
+		_remap_panel.refresh_localization()
+
+
+## OptionButton-Eintraege und Gimmick-Labels neu uebersetzen.
+func _refresh_option_items() -> void:
+	_set_items(_duration, DURATION_KEYS)
+	_set_items(_goal_limit, GOAL_LIMIT_KEYS)
+	_set_items(_mercy, MERCY_KEYS)
+	_set_items(_quality, QUALITY_KEYS)
+	_set_items(_language, LANGUAGE_KEYS)
+	for index: int in range(3):
+		_local_players.set_item_text(index, WlI18n.t("options.local_players_option") % (index + 2))
+
+
+func _set_items(button: OptionButton, keys: Array[String]) -> void:
+	for index: int in range(mini(button.item_count, keys.size())):
+		button.set_item_text(index, WlI18n.t(keys[index]))
+
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
@@ -47,66 +119,69 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 10)
 	add_child(root)
 
-	var title: Label = _make_label(WlI18n.t("options.title"), 18)
+	var title: Label = _make_label("", 18)
+	_track_label(title, "options.title")
 	root.add_child(title)
 
 	_duration = OptionButton.new()
 	_duration.name = "DurationOption"
 	_duration.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in MatchSettings.DURATION_LABELS:
-		_duration.add_item(label)
+	for key: String in DURATION_KEYS:
+		_duration.add_item(WlI18n.t(key))
 	_duration.item_selected.connect(_on_duration_selected)
-	root.add_child(_make_row(WlI18n.t("options.duration"), _duration, WlIcons.Icon.CLOCK))
+	root.add_child(_make_row("options.duration", _duration, WlIcons.Icon.CLOCK))
 
 	_goal_limit = OptionButton.new()
 	_goal_limit.name = "GoalLimitOption"
 	_goal_limit.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in MatchSettings.GOAL_LIMIT_LABELS:
-		_goal_limit.add_item(label)
+	for key: String in GOAL_LIMIT_KEYS:
+		_goal_limit.add_item(WlI18n.t(key))
 	_goal_limit.item_selected.connect(_on_goal_limit_selected)
-	root.add_child(_make_row(WlI18n.t("options.goal_limit"), _goal_limit, WlIcons.Icon.GOAL))
+	root.add_child(_make_row("options.goal_limit", _goal_limit, WlIcons.Icon.GOAL))
 
 	_mercy = OptionButton.new()
 	_mercy.name = "MercyOption"
 	_mercy.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in MatchSettings.MERCY_LABELS:
-		_mercy.add_item(label)
+	for key: String in MERCY_KEYS:
+		_mercy.add_item(WlI18n.t(key))
 	_mercy.item_selected.connect(_on_mercy_selected)
-	root.add_child(_make_row(WlI18n.t("options.mercy"), _mercy, WlIcons.Icon.GOAL))
+	root.add_child(_make_row("options.mercy", _mercy, WlIcons.Icon.GOAL))
 
 	_language = OptionButton.new()
 	_language.name = "LanguageOption"
 	_language.custom_minimum_size = Vector2(180.0, 0.0)
-	_language.add_item("Deutsch")
-	_language.add_item("English")
+	for key: String in LANGUAGE_KEYS:
+		_language.add_item(WlI18n.t(key))
 	_language.item_selected.connect(_on_language_selected)
-	root.add_child(_make_row("Sprache / Language", _language, WlIcons.Icon.SOUND))
+	root.add_child(_make_row("options.language", _language, WlIcons.Icon.SOUND))
 
-	root.add_child(_make_label("GRAFIK & KAMERA", 13))
+	var graphics_label: Label = _make_label("", 13)
+	_track_label(graphics_label, "options.graphics_camera")
+	root.add_child(graphics_label)
 
 	_quality = OptionButton.new()
 	_quality.name = "GraphicsQuality"
 	_quality.custom_minimum_size = Vector2(180.0, 0.0)
-	for label: String in ["Niedrig", "Mittel", "Hoch"]:
-		_quality.add_item(label)
+	for key: String in QUALITY_KEYS:
+		_quality.add_item(WlI18n.t(key))
 	_quality.item_selected.connect(_on_quality_selected)
-	root.add_child(_make_row(WlI18n.t("options.quality"), _quality, WlIcons.Icon.GEAR))
+	root.add_child(_make_row("options.quality", _quality, WlIcons.Icon.GEAR))
 
 	_fov_slider = _make_slider(70.0, 130.0, 1.0)
 	_fov_slider.value_changed.connect(_on_fov_changed)
-	root.add_child(_make_row(WlI18n.t("options.fov"), _fov_slider, WlIcons.Icon.RADAR))
+	root.add_child(_make_row("options.fov", _fov_slider, WlIcons.Icon.RADAR))
 
 	_camera_smooth_slider = _make_slider(5.0, 35.0, 1.0)
 	_camera_smooth_slider.value_changed.connect(_on_camera_smooth_changed)
-	root.add_child(_make_row(WlI18n.t("options.camera"), _camera_smooth_slider, WlIcons.Icon.RADAR))
+	root.add_child(_make_row("options.camera", _camera_smooth_slider, WlIcons.Icon.RADAR))
 
 	_look_sensitivity_slider = _make_slider(0.4, 2.0, 0.05)
 	_look_sensitivity_slider.value_changed.connect(_on_look_sensitivity_changed)
-	root.add_child(_make_row(WlI18n.t("options.sensitivity"), _look_sensitivity_slider, WlIcons.Icon.INPUT))
+	root.add_child(_make_row("options.sensitivity", _look_sensitivity_slider, WlIcons.Icon.INPUT))
 
 	_look_deadzone_slider = _make_slider(0.02, 0.4, 0.01)
 	_look_deadzone_slider.value_changed.connect(_on_look_deadzone_changed)
-	root.add_child(_make_row(WlI18n.t("options.deadzone"), _look_deadzone_slider, WlIcons.Icon.INPUT))
+	root.add_child(_make_row("options.deadzone", _look_deadzone_slider, WlIcons.Icon.INPUT))
 
 	_remap_panel = InputRemapPanel.new()
 	_remap_panel.name = "InputRemap"
@@ -118,7 +193,7 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.TIME_LABELS:
 		_time_option.add_item(label)
 	_time_option.item_selected.connect(_on_time_selected)
-	root.add_child(_make_row(WlI18n.t("options.time"), _time_option, WlIcons.Icon.SUN))
+	root.add_child(_make_row("options.time", _time_option, WlIcons.Icon.SUN))
 
 	_weather_option = OptionButton.new()
 	_weather_option.name = "WeatherOption"
@@ -126,11 +201,11 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.WEATHER_LABELS:
 		_weather_option.add_item(label)
 	_weather_option.item_selected.connect(_on_weather_selected)
-	root.add_child(_make_row(WlI18n.t("options.weather"), _weather_option, WlIcons.Icon.RAIN))
+	root.add_child(_make_row("options.weather", _weather_option, WlIcons.Icon.RAIN))
 
 	_ball_cam = CheckButton.new()
 	_ball_cam.name = "BallCamDefault"
-	_ball_cam.text = "Ball-Cam als Standard"
+	_track_button(_ball_cam, "options.ball_cam_default")
 	_ball_cam.toggled.connect(_on_ball_cam_toggled)
 	root.add_child(_ball_cam)
 
@@ -138,65 +213,69 @@ func _ready() -> void:
 	_local_players.name = "LocalPlayersOption"
 	_local_players.custom_minimum_size = Vector2(180.0, 0.0)
 	for count: int in [2, 3, 4]:
-		_local_players.add_item("%d Spieler" % count)
+		_local_players.add_item(WlI18n.t("options.local_players_option") % count)
 	_local_players.item_selected.connect(_on_local_players_selected)
-	root.add_child(_make_row(WlI18n.t("options.local_players"), _local_players, WlIcons.Icon.INPUT))
+	root.add_child(_make_row("options.local_players", _local_players, WlIcons.Icon.INPUT))
 
 	_fill_bots = CheckButton.new()
 	_fill_bots.name = "FillBots"
-	_fill_bots.text = "Freie Slots mit Bots füllen"
+	_track_button(_fill_bots, "options.fill_bots_check")
 	_fill_bots.toggled.connect(_on_fill_bots_toggled)
 	root.add_child(_fill_bots)
 
 	_reduce_motion = CheckButton.new()
 	_reduce_motion.name = "ReduceMotion"
-	_reduce_motion.text = "Bewegung reduzieren"
+	_track_button(_reduce_motion, "options.reduce_motion_check")
 	_reduce_motion.toggled.connect(_on_reduce_motion_toggled)
 	root.add_child(_reduce_motion)
 
 	_ui_sound = CheckButton.new()
 	_ui_sound.name = "UiSound"
-	_ui_sound.text = "Menü-Töne"
+	_track_button(_ui_sound, "options.ui_sound_check")
 	_ui_sound.toggled.connect(_on_ui_sound_toggled)
 	root.add_child(_ui_sound)
 
-	root.add_child(_make_label("GAMEPLAY & UPDATES", 13))
+	var gameplay_label: Label = _make_label("", 13)
+	_track_label(gameplay_label, "options.gameplay_updates")
+	root.add_child(gameplay_label)
 
 	_infinite_boost = CheckButton.new()
 	_infinite_boost.name = "InfiniteBoost"
-	_infinite_boost.text = "Unendlich Boost (Pads ausgeblendet)"
+	_track_button(_infinite_boost, "options.infinite_boost")
 	_infinite_boost.toggled.connect(_on_infinite_boost_toggled)
 	root.add_child(_infinite_boost)
 
 	_auto_updates = CheckButton.new()
 	_auto_updates.name = "AutoUpdates"
-	_auto_updates.text = "Automatisch nach Updates suchen"
+	_track_button(_auto_updates, "options.auto_updates")
 	_auto_updates.toggled.connect(_on_auto_updates_toggled)
 	root.add_child(_auto_updates)
 
 	_check_updates_button = WlButton.new()
 	_check_updates_button.name = "CheckUpdatesButton"
-	_check_updates_button.text = "JETZT NACH UPDATE SUCHEN"
+	_track_button(_check_updates_button, "options.check_updates")
 	_check_updates_button.custom_minimum_size = Vector2(0.0, 38.0)
 	_check_updates_button.pressed.connect(_on_check_updates_pressed)
 	root.add_child(_check_updates_button)
 
 	_font_scale_slider = _make_slider(0.8, 1.6, 0.05)
 	_font_scale_slider.value_changed.connect(_on_font_scale_changed)
-	root.add_child(_make_row("Schriftgröße", _font_scale_slider, WlIcons.Icon.SOUND))
+	root.add_child(_make_row("options.font_scale", _font_scale_slider, WlIcons.Icon.SOUND))
 
-	root.add_child(_make_label("GIMMICKS  (einzeln schaltbar)", 13))
+	var gimmicks_label: Label = _make_label("", 13)
+	_track_label(gimmicks_label, "options.gimmicks_label")
+	root.add_child(gimmicks_label)
 	for index: int in range(GimmickManager.COUNT):
 		var check: CheckButton = CheckButton.new()
 		check.name = "Gimmick%d" % index
-		check.text = GimmickManager.LABELS[index]
+		_track_button(check, GIMMICK_KEYS[index])
 		check.toggled.connect(_on_gimmick_toggled.bind(index))
 		root.add_child(check)
 		_gimmick_checks.append(check)
 
-	var volumes: Array[StringName] = [&"Master", &"SFX", &"Musik"]
+	var volume_keys: Array[String] = ["options.master", "options.sfx", "options.music"]
 	var buses: Array[StringName] = [&"Master", &"SFX", &"Music"]
-	for index: int in range(volumes.size()):
+	for index: int in range(volume_keys.size()):
 		var slider: HSlider = HSlider.new()
 		slider.name = "Volume%s" % buses[index]
 		slider.min_value = 0.0
@@ -206,7 +285,7 @@ func _ready() -> void:
 		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.value_changed.connect(_on_volume_changed.bind(buses[index]))
 		_sliders[buses[index]] = slider
-		root.add_child(_make_row(String(volumes[index]) + "-Lautstärke", slider, WlIcons.Icon.SOUND))
+		root.add_child(_make_row(volume_keys[index], slider, WlIcons.Icon.SOUND))
 
 
 func setup(settings: MatchSettings) -> void:
@@ -311,7 +390,7 @@ func _on_look_deadzone_changed(value: float) -> void:
 		_settings.set_look_deadzone(value)
 
 
-func _make_row(text: String, control: Control, icon: int = -1) -> HBoxContainer:
+func _make_row(label_key: String, control: Control, icon: int = -1) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	if icon >= 0:
@@ -321,7 +400,8 @@ func _make_row(text: String, control: Control, icon: int = -1) -> HBoxContainer:
 		glyph.side = 22.0
 		glyph.tooltip_text = WlIcons.icon_name(icon)
 		row.add_child(glyph)
-	var label: Label = _make_label(text, 14)
+	var label: Label = _make_label("", 14)
+	_track_label(label, label_key)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
 	row.add_child(control)

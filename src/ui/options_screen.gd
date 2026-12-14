@@ -14,6 +14,7 @@ const PANEL_WIDTH: float = 900.0
 var _settings: MatchSettings
 var _options: OptionsPanel
 var _back_button: Button
+var _title_label: Label
 
 
 func _ready() -> void:
@@ -111,14 +112,14 @@ func _build() -> void:
 	header.add_theme_constant_override("separation", 16)
 	column.add_child(header)
 
-	var title: Label = Label.new()
-	title.name = "Title"
-	title.text = WlI18n.t("options.title")
-	title.add_theme_font_override("font", WlType.font_display())
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", WlPalette.TEXT)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
+	_title_label = Label.new()
+	_title_label.name = "Title"
+	_title_label.text = WlI18n.t("options.title")
+	_title_label.add_theme_font_override("font", WlType.font_display())
+	_title_label.add_theme_font_size_override("font_size", 30)
+	_title_label.add_theme_color_override("font_color", WlPalette.TEXT)
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_title_label)
 
 	_back_button = WlButton.new()
 	_back_button.name = "BackButton"
@@ -142,6 +143,15 @@ func _build() -> void:
 	_options.custom_minimum_size = Vector2(PANEL_WIDTH - 70.0, 0.0)
 	_options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_options.padding = 14.0
+
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title_label.text = WlI18n.t("options.title")
+	_back_button.text = WlI18n.t("options.back")
+	if _options != null:
+		_options.refresh_localization()
 
 
 func _on_back_pressed() -> void:

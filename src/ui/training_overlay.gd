@@ -2,9 +2,9 @@ class_name TrainingOverlay
 extends CanvasLayer
 ## Steuerungs-Legende für den Trainingsmodus (WL-009, hier als Overlay).
 
-const ROWS: Array[String] = [
-	"Gas / Bremse", "Lenken", "Springen / Doppelsprung",
-	"Boost", "Ball-Cam umschalten", "Pause",
+const ROW_KEYS: Array[String] = [
+	"training.row.throttle", "training.row.steer", "training.row.jump",
+	"training.row.boost", "training.row.ball_cam", "training.row.pause"
 ]
 const KEYS: Array[String] = ["W / S", "A / D", "LEERTASTE", "SHIFT", "Y", "ESC"]
 const ICONS: Array[int] = [
@@ -12,13 +12,16 @@ const ICONS: Array[int] = [
 	WlIcons.Icon.BOOST, WlIcons.Icon.BALL, WlIcons.Icon.INPUT,
 ]
 
-const DRILLS: Array[String] = [
-	"Ball berühren", "Boost nutzen", "Tor schießen"
+const DRILL_KEYS: Array[String] = [
+	"training.drill.touch", "training.drill.boost", "training.drill.goal"
 ]
 
 var _panel: WlPanel
 var _match: MatchManager
+var _row_labels: Array[Label] = []
 var _drill_labels: Array[Label] = []
+var _title_label: Label
+var _drills_title_label: Label
 var _last_drill_state: String = ""
 
 
@@ -55,14 +58,14 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 
-	var title: Label = Label.new()
-	title.text = WlI18n.t("training.title")
-	title.add_theme_font_override("font", WlType.font_display())
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", WlPalette.TEXT)
-	column.add_child(title)
+	_title_label = Label.new()
+	_title_label.text = WlI18n.t("training.title")
+	_title_label.add_theme_font_override("font", WlType.font_display())
+	_title_label.add_theme_font_size_override("font_size", 24)
+	_title_label.add_theme_color_override("font_color", WlPalette.TEXT)
+	column.add_child(_title_label)
 
-	for index: int in ROWS.size():
+	for index: int in ROW_KEYS.size():
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		var icon: WlIcon = WlIcon.new()
@@ -71,12 +74,13 @@ func _build() -> void:
 		icon.side = 24.0
 		row.add_child(icon)
 		var label: Label = Label.new()
-		label.text = ROWS[index]
+		label.text = WlI18n.t(ROW_KEYS[index])
 		label.add_theme_font_override("font", WlType.font_mono())
 		label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
 		label.add_theme_color_override("font_color", WlPalette.TEXT)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
+		_row_labels.append(label)
 		var key: Label = Label.new()
 		key.text = KEYS[index]
 		key.add_theme_font_override("font", WlType.font_mono())
@@ -85,16 +89,16 @@ func _build() -> void:
 		row.add_child(key)
 		column.add_child(row)
 
-	var drills_title: Label = Label.new()
-	drills_title.text = WlI18n.t("training.drills")
-	drills_title.add_theme_font_override("font", WlType.font_display())
-	drills_title.add_theme_font_size_override("font_size", 20)
-	drills_title.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT)
-	column.add_child(drills_title)
+	_drills_title_label = Label.new()
+	_drills_title_label.text = WlI18n.t("training.drills")
+	_drills_title_label.add_theme_font_override("font", WlType.font_display())
+	_drills_title_label.add_theme_font_size_override("font_size", 20)
+	_drills_title_label.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT)
+	column.add_child(_drills_title_label)
 
-	for text: String in DRILLS:
+	for key: String in DRILL_KEYS:
 		var label: Label = Label.new()
-		label.text = "[ ] " + text
+		label.text = "[ ] " + WlI18n.t(key)
 		label.add_theme_font_override("font", WlType.font_mono())
 		label.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
 		label.add_theme_color_override("font_color", WlPalette.TEXT)
@@ -104,6 +108,17 @@ func _build() -> void:
 
 func setup(match_manager: MatchManager) -> void:
 	_match = match_manager
+
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title_label.text = WlI18n.t("training.title")
+	_drills_title_label.text = WlI18n.t("training.drills")
+	for index: int in range(mini(_row_labels.size(), ROW_KEYS.size())):
+		_row_labels[index].text = WlI18n.t(ROW_KEYS[index])
+	_last_drill_state = ""
+	_update_drills()
 
 
 func set_training_visible(enabled: bool) -> void:
@@ -118,7 +133,7 @@ func _process(_delta: float) -> void:
 
 
 func _update_drills() -> void:
-	if _match == null or _drill_labels.size() != DRILLS.size():
+	if _match == null or _drill_labels.size() != DRILL_KEYS.size():
 		return
 	var stats: Array = _match.get_stats()
 	var touched: bool = false
@@ -138,7 +153,7 @@ func _update_drills() -> void:
 	_last_drill_state = key
 	for index: int in range(_drill_labels.size()):
 		var mark: String = "x" if values[index] else " "
-		_drill_labels[index].text = "[%s] %s" % [mark, DRILLS[index]]
+		_drill_labels[index].text = "[%s] %s" % [mark, WlI18n.t(DRILL_KEYS[index])]
 		_drill_labels[index].add_theme_color_override(
 			"font_color", WlPalette.SUCCESS if values[index] else WlPalette.TEXT
 		)

@@ -27,6 +27,8 @@ var _score_label: Label
 var _info_label: Label
 var _stats_label: Label
 var _rematch_button: Button
+var _menu_button: Button
+var _title_label: Label
 
 
 func _ready() -> void:
@@ -93,11 +95,11 @@ func _refresh() -> void:
 
 	var rules_text: String = ""
 	if _match.get_goal_limit() > 0:
-		rules_text = "ERSTE ZU %d" % _match.get_goal_limit()
+		rules_text = WlI18n.t("hud.rules.first_to") % _match.get_goal_limit()
 	if _match.get_mercy_goal_diff() > 0:
 		if not rules_text.is_empty():
 			rules_text += "  ·  "
-		rules_text += "MERCY +%d" % _match.get_mercy_goal_diff()
+		rules_text += WlI18n.t("hud.rules.mercy") % _match.get_mercy_goal_diff()
 	_info_label.text = "%s   ·   %s" % [_mode_label(), _duration_label()]
 	if not rules_text.is_empty():
 		_info_label.text += "\n" + rules_text
@@ -110,15 +112,18 @@ func _stats_text() -> String:
 	var all_stats: Array = _match.get_stats()
 	for team: int in [MatchManager.TEAM_A, MatchManager.TEAM_B]:
 		var totals: Dictionary = _match.get_team_totals(team)
-		var team_name: String = "BLAU" if team == MatchManager.TEAM_A else "ORANGE"
-		lines.append("%s  ⚽%d  Schüsse %d  Paraden %d  Ball %.0fs" % [
+		var team_name: String = (
+			WlI18n.t("results.team_blue") if team == MatchManager.TEAM_A
+			else WlI18n.t("results.team_orange")
+		)
+		lines.append(WlI18n.t("results.stats_line") % [
 			team_name, int(totals["goals"]), int(totals["shots"]),
 			int(totals["saves"]), float(totals["possession_sec"])
 		])
 		for stat: MatchManager.PlayerStats in all_stats:
 			if stat.team != team:
 				continue
-			lines.append("  %s   %dT  %dS  %dP  %.0fm/s  Boost %.1fs" % [
+			lines.append(WlI18n.t("results.player_line") % [
 				stat.label, stat.goals, stat.shots, stat.saves,
 				stat.top_speed, stat.boost_used_sec
 			])
@@ -131,22 +136,22 @@ func _stats_text() -> String:
 			best_score = score
 			mvp = stat
 	if mvp != null and best_score > 0:
-		lines.append("MVP: %s  —  %d Punkte" % [mvp.label, best_score])
+		lines.append(WlI18n.t("results.mvp") % [mvp.label, best_score])
 	return "\n".join(lines)
 
 
 func _mode_label() -> String:
 	var mode: int = _match.get_mode()
-	if mode >= 0 and mode < MODE_LABELS.size():
-		return MODE_LABELS[mode]
-	return "MATCH"
+	if mode >= 0 and mode < MODE_KEYS.size():
+		return WlI18n.t(MODE_KEYS[mode])
+	return WlI18n.t("results.mode.other")
 
 
 func _duration_label() -> String:
 	if _match.is_unlimited():
-		return "UNBEGRENZT"
+		return WlI18n.t("results.unlimited")
 	var minutes: int = int(round(_match.match_duration_sec / 60.0))
-	return "%d MIN." % maxi(minutes, 1)
+	return WlI18n.t("results.minutes") % maxi(minutes, 1)
 
 
 func _build_ui() -> void:
@@ -183,9 +188,9 @@ func _build_ui() -> void:
 	content.add_theme_constant_override("separation", 12)
 	_panel.add_child(content)
 
-	var title: Label = _make_label(WlI18n.t("results.title"), 30)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(title)
+	_title_label = _make_label(WlI18n.t("results.title"), 30)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(_title_label)
 
 	_winner_label = _make_label("", 22)
 	_winner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -213,9 +218,20 @@ func _build_ui() -> void:
 	_rematch_button.pressed.connect(_on_rematch_pressed)
 	content.add_child(_rematch_button)
 
-	var menu_button: Button = _make_button(WlI18n.t("results.menu"), &"MainMenuButton")
-	menu_button.pressed.connect(_on_menu_pressed)
-	content.add_child(menu_button)
+	_menu_button = _make_button(WlI18n.t("results.menu"), &"MainMenuButton")
+	_menu_button.pressed.connect(_on_menu_pressed)
+	content.add_child(_menu_button)
+
+
+## Wird von GameRoot nach einem Sprachwechsel aufgerufen.
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title_label.text = WlI18n.t("results.title")
+	_rematch_button.text = WlI18n.t("results.rematch")
+	_menu_button.text = WlI18n.t("results.menu")
+	if visible:
+		_refresh()
 
 
 func _make_button(text: String, button_name: StringName) -> Button:

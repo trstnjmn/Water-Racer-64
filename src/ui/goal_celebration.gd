@@ -10,6 +10,8 @@ var _title: Label
 var _icon: WlIcon
 var _banner: WlPanel
 var _flash: GoalFlash
+var _sub_label: Label
+var _rule_label: Label
 
 
 func _ready() -> void:
@@ -70,12 +72,12 @@ func _build() -> void:
 	_title.add_theme_constant_override("outline_size", 8)
 	column.add_child(_title)
 
-	var sub: Label = Label.new()
-	sub.text = WlI18n.t("goal.sub")
-	sub.add_theme_font_override("font", WlType.font_mono())
-	sub.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
-	sub.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	column.add_child(sub)
+	_sub_label = Label.new()
+	_sub_label.text = WlI18n.t("goal.sub")
+	_sub_label.add_theme_font_override("font", WlType.font_mono())
+	_sub_label.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
+	_sub_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+	column.add_child(_sub_label)
 
 	_banner = WlPanel.new()
 	_banner.name = "RuleBanner"
@@ -84,13 +86,21 @@ func _build() -> void:
 	_banner.inner_line = false
 	_banner.padding = 10.0
 	_banner.bevel = 6.0
-	var rule: Label = Label.new()
-	rule.text = WlI18n.t("goal.rule")
-	rule.add_theme_font_override("font", WlType.font_mono())
-	rule.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-	rule.add_theme_color_override("font_color", WlPalette.NAVY_DEEP)
-	_banner.add_child(rule)
+	_rule_label = Label.new()
+	_rule_label.text = WlI18n.t("goal.rule")
+	_rule_label.add_theme_font_override("font", WlType.font_mono())
+	_rule_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	_rule_label.add_theme_color_override("font_color", WlPalette.NAVY_DEEP)
+	_banner.add_child(_rule_label)
 	column.add_child(_banner)
+
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title.text = WlI18n.t("goal.title")
+	_sub_label.text = WlI18n.t("goal.sub")
+	_rule_label.text = WlI18n.t("goal.rule")
 
 
 func show_goal(team: int) -> void:

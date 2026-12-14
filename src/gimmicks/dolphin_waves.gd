@@ -13,8 +13,8 @@ extends GimmickBase
 @export var wave_interval_sec: float = 0.35
 @export var repeat_interval_sec: float = 14.0
 @export var route_reach: float = 46.0
-## Authored dolphin.glb faces +Z while Godot forward is -Z. The node is rotated
-## towards its travel direction, so +90 degrees aligns the model on a +X route.
+## Authored dolphin.glb faces +Z while Godot forward is -Z; 180 degrees
+## compensate that. The node itself is rotated towards its travel direction.
 @export var model_yaw_offset_degrees: float = 180.0
 
 @export_group("Hitbox")
@@ -43,10 +43,12 @@ var _jump_cooldown: float = 0.0
 var _vy: float = 0.0
 var _flipping: bool = false
 var _flip_angle: float = 0.0
+var _previous_point: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
-	if not attach_model("dolphin.glb", 6.0, -0.8):
+	# Basis auf Wasserhoehe: der Knoten sitzt 0.45 m ueber der Oberflaeche.
+	if not attach_model("dolphin.glb", 6.0, -0.45):
 		build_dolphin(visual_root(), material(Color(0.32, 0.55, 0.72)))
 	visual_root().rotation.y = deg_to_rad(model_yaw_offset_degrees)
 	_build_hitbox()
@@ -72,6 +74,12 @@ func activate() -> void:
 	active = true
 	_repeat_timer = 2.0
 	visible = false
+	_set_hitbox_enabled(false)
+
+
+func _set_hitbox_enabled(enabled: bool) -> void:
+	if _hit_area != null and is_instance_valid(_hit_area):
+		_hit_area.monitoring = enabled
 
 
 func deactivate() -> void:
@@ -95,8 +103,10 @@ func reset() -> void:
 	_vy = 0.0
 	_flipping = false
 	_flip_angle = 0.0
+	_previous_point = Vector2.ZERO
 	visual_root().rotation.x = 0.0
 	visible = false
+	_set_hitbox_enabled(false)
 
 
 func tick(delta: float) -> void:
@@ -105,11 +115,24 @@ func tick(delta: float) -> void:
 	if _crossing:
 		_travel += crossing_speed * delta
 		var progress: float = clampf(_travel / _route_length, 0.0, 1.0)
-		var point: Vector2 = _route_start.lerp(_route_end, progress)
+		# Leichtes Wiegen quer zur Route, damit der Delfin nicht wie auf einer
+		# Schiene durch das Wellenfeld zieht. Alles aus dem geteilten Clock.
+		var side: Vector2 = Vector2(-_route_direction.y, _route_direction.x)
+		var sway: float = (
+			sin(clock * 0.7 + _route_start.x * 0.05) * 1.8
+			+ sin(clock * 1.3 + _route_start.y * 0.04) * 0.9
+		)
+		var point: Vector2 = _route_start.lerp(_route_end, progress) + side * sway
+		var heading: Vector2 = point - _previous_point
+		if heading.length_squared() < 0.0001:
+			heading = _route_direction
+		heading = heading.normalized()
+		_previous_point = point
 		var surface_y: float = water_height(Vector3(point.x, 0.0, point.y)) + 0.45
 		global_position.x = point.x
 		global_position.z = point.y
-		global_rotation.y = atan2(-_route_direction.x, -_route_direction.y)
+		_apply_wave_attitude(heading)
+
 
 		_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
 		if _jump_timer > 0.0:
@@ -134,11 +157,24 @@ func tick(delta: float) -> void:
 		if progress >= 1.0:
 			_crossing = false
 			visible = false
+			_set_hitbox_enabled(false)
 			_repeat_timer = repeat_interval_sec
 		return
 	_repeat_timer -= delta
 	if _repeat_timer <= 0.0:
 		_start_crossing()
+
+
+## Yaw folgt der tatsaechlichen Schwimmrichtung, Pitch/Roll der Wellen_normale
+## (gleiche Quelle wie Physik und Shader).
+func _apply_wave_attitude(heading: Vector2) -> void:
+	var normal: Vector3 = water_normal(global_position)
+	var yaw: float = atan2(-heading.x, -heading.y)
+	global_rotation = Vector3(
+		clampf(normal.z * 0.45, -0.35, 0.35),
+		yaw,
+		clampf(-normal.x * 0.45, -0.35, 0.35)
+	)
 
 
 ## Selects one of four sides plus a random offset so crossings differ each time.
@@ -171,10 +207,12 @@ func _start_crossing() -> void:
 	visual_root().rotation.x = 0.0
 	_crossing = true
 	visible = true
+	_previous_point = _route_start
 	global_position = Vector3(
 		_route_start.x, water_height(Vector3(_route_start.x, 0.0, _route_start.y)) + 0.45,
 		_route_start.y
 	)
+	_set_hitbox_enabled(true)
 	emit_wave(global_position, wave_amplitude * 1.3, wave_radius, wave_lifetime_sec)
 
 
@@ -196,7 +234,9 @@ func _end_jump() -> void:
 
 
 func _on_hit_entered(body: Node3D) -> void:
-	if not (body is GameBall) or _hit_timer > 0.0:
+	if not active or not _crossing or _hit_timer > 0.0:
+		return
+	if not (body is GameBall):
 		return
 	var target: GameBall = body as GameBall
 	if not is_instance_valid(target):

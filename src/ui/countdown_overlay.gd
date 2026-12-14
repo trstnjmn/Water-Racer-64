@@ -50,6 +50,11 @@ func _build() -> void:
 	_root.add_child(_caption)
 
 
+func refresh_localization() -> void:
+	if _caption != null:
+		_caption.text = WlI18n.t("countdown.kickoff")
+
+
 func set_remaining(seconds: int) -> void:
 	if seconds <= 0:
 		hide_overlay()

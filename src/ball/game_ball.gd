@@ -33,8 +33,8 @@ const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 @export var probe_buoyancy_force: float = 3.2
 @export var probe_max_depth: float = 0.65
 @export var probe_linear_drag: float = 0.08
-@export var probe_angular_drag: float = 1.5
-@export var probe_normal_influence: float = 0.1
+@export var probe_angular_drag: float = 1.55
+@export var probe_normal_influence: float = 0.11
 @export var probe_vertical_damping: float = 1.4
 ## Ball only loosely follows the wave's vertical motion.
 @export_range(0.0, 1.0, 0.05) var probe_wave_follow: float = 0.35

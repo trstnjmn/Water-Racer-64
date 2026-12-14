@@ -92,20 +92,26 @@ func tick(delta: float) -> void:
 		State.RISING:
 			var t: float = clampf(_state_timer / maxf(rise_sec, 0.01), 0.0, 1.0)
 			var eased: float = smoothstep(0.0, 1.0, t)
-			global_position.y = lerpf(_water_y - dive_depth, _water_y + surface_height, eased)
+			var surface: float = water_height(global_position)
+			global_position.y = lerpf(surface - dive_depth, surface + surface_height, eased)
+			_sync_wave_pose(eased)
 			if t >= 1.0:
 				_surface()
 		State.SURFACED:
 			global_position.y = (
 				water_height(global_position) + surface_height + sin(clock * 0.8) * 0.15
 			)
+			_sync_wave_pose(1.0)
 			if _state_timer >= surface_sec:
 				_start_diving()
 		State.DIVING:
 			var d: float = clampf(_state_timer / maxf(dive_sec, 0.01), 0.0, 1.0)
+			var dive_surface: float = water_height(global_position)
 			global_position.y = lerpf(
-				_water_y + surface_height, _water_y - dive_depth, smoothstep(0.0, 1.0, d)
+				dive_surface + surface_height, dive_surface - dive_depth,
+				smoothstep(0.0, 1.0, d)
 			)
+			_sync_wave_pose(1.0 - smoothstep(0.0, 1.0, d))
 			if d >= 1.0:
 				reset()
 
@@ -134,15 +140,25 @@ func _start_rising() -> void:
 func _surface() -> void:
 	_state = State.SURFACED
 	_state_timer = 0.0
-	global_position.y = _water_y + surface_height
-	_create_blocker()
+	global_position.y = water_height(global_position) + surface_height
+	_sync_wave_pose(1.0)
 
 
 func _start_diving() -> void:
 	_state = State.DIVING
 	_state_timer = 0.0
-	_remove_blocker()
 	emit_wave(global_position, rise_wave_amplitude * 0.6, rise_wave_radius, rise_wave_lifetime_sec)
+
+
+## Der Blocker existiert nur, solange der Walkoerper tatsaechlich aus dem
+## Wasser ragt, und folgt danach in jedem Tick der aktuellen Wellenhoehe.
+func _sync_wave_pose(emergence: float) -> void:
+	if emergence >= 0.55:
+		if _blocker == null:
+			_create_blocker()
+		_update_blocker()
+	elif _blocker != null:
+		_remove_blocker()
 
 
 func _create_blocker() -> void:
@@ -157,11 +173,23 @@ func _create_blocker() -> void:
 	collision.shape = shape
 	_blocker.add_child(collision)
 	add_child(_blocker)
-	_blocker.global_position = Vector3(global_position.x, _water_y + 0.5, global_position.z)
+	_update_blocker()
+
+
+func _update_blocker() -> void:
+	if _blocker == null or not is_instance_valid(_blocker):
+		return
+	_blocker.global_position = Vector3(
+		global_position.x, water_height(global_position) + 0.5, global_position.z
+	)
 
 
 func _remove_blocker() -> void:
 	if _blocker != null and is_instance_valid(_blocker):
+		# Sofort aus den Physik-Paaren nehmen: queue_free() ist deferred und
+		# wuerde sonst kurz zwei ueberlappende Blocker erzeugen.
+		_blocker.collision_layer = 0
+		_blocker.collision_mask = 0
 		_blocker.queue_free()
 	_blocker = null
 

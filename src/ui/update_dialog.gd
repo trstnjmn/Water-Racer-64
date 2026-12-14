@@ -14,6 +14,11 @@ var _notes_label: Label
 var _status_label: Label
 var _download_button: Button
 var _open_button: Button
+var _release_button: Button
+var _later_button: Button
+var _title_label: Label
+var _last_version: String = ""
+var _last_notes: String = ""
 
 
 func _ready() -> void:
@@ -34,7 +39,9 @@ func setup(checker: UpdateChecker) -> void:
 
 
 func show_update(version: String, notes: String) -> void:
-	_version_label.text = "Neue Version: %s" % version
+	_last_version = version
+	_last_notes = notes
+	_version_label.text = WlI18n.t("update.version") % version
 	_notes_label.text = _clean_notes(notes)
 	_status_label.text = ""
 	_download_button.disabled = false
@@ -60,7 +67,7 @@ func _close() -> void:
 
 func _clean_notes(notes: String) -> String:
 	if notes.is_empty():
-		return "Keine Beschreibung vorhanden."
+		return WlI18n.t("update.no_notes")
 	var lines: Array[String] = []
 	for raw: String in notes.split("\n"):
 		var line: String = raw.strip_edges()
@@ -69,7 +76,7 @@ func _clean_notes(notes: String) -> String:
 		lines.append(line)
 		if lines.size() >= 5:
 			break
-	return "\n".join(lines) if not lines.is_empty() else "Keine Beschreibung vorhanden."
+	return "\n".join(lines) if not lines.is_empty() else WlI18n.t("update.no_notes")
 
 
 func _on_update_available(version: String, notes: String, url: String) -> void:
@@ -117,12 +124,12 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 12)
 	_panel.add_child(column)
 
-	var title: Label = Label.new()
-	title.text = "UPDATE VERFÜGBAR"
-	title.add_theme_font_override("font", WlType.font_display())
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", WlPalette.YELLOW)
-	column.add_child(title)
+	_title_label = Label.new()
+	_title_label.text = WlI18n.t("update.title")
+	_title_label.add_theme_font_override("font", WlType.font_display())
+	_title_label.add_theme_font_size_override("font_size", 30)
+	_title_label.add_theme_color_override("font_color", WlPalette.YELLOW)
+	column.add_child(_title_label)
 
 	_version_label = _make_label("", 22)
 	column.add_child(_version_label)
@@ -140,22 +147,34 @@ func _build() -> void:
 	buttons.add_theme_constant_override("separation", 8)
 	column.add_child(buttons)
 
-	_download_button = _make_button("HERUNTERLADEN")
+	_download_button = _make_button(WlI18n.t("update.button.download"))
 	_download_button.pressed.connect(_on_download_pressed)
 	buttons.add_child(_download_button)
 
-	_open_button = _make_button("DATEI ÖFFNEN")
+	_open_button = _make_button(WlI18n.t("update.button.open"))
 	_open_button.disabled = true
 	_open_button.pressed.connect(_on_open_pressed)
 	buttons.add_child(_open_button)
 
-	var release_button: Button = _make_button("RELEASE-SEITE")
-	release_button.pressed.connect(_on_release_pressed)
-	buttons.add_child(release_button)
+	_release_button = _make_button(WlI18n.t("update.button.release"))
+	_release_button.pressed.connect(_on_release_pressed)
+	buttons.add_child(_release_button)
 
-	var later_button: Button = _make_button("SPÄTER")
-	later_button.pressed.connect(_on_later_pressed)
-	buttons.add_child(later_button)
+	_later_button = _make_button(WlI18n.t("update.button.later"))
+	_later_button.pressed.connect(_on_later_pressed)
+	buttons.add_child(_later_button)
+
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title_label.text = WlI18n.t("update.title")
+	_version_label.text = WlI18n.t("update.version") % _last_version
+	_notes_label.text = _clean_notes(_last_notes)
+	_download_button.text = WlI18n.t("update.button.download")
+	_open_button.text = WlI18n.t("update.button.open")
+	_release_button.text = WlI18n.t("update.button.release")
+	_later_button.text = WlI18n.t("update.button.later")
 
 
 func _make_button(text: String) -> Button:
@@ -177,7 +196,7 @@ func _make_label(text: String, size: int) -> Label:
 func _on_download_pressed() -> void:
 	if _checker != null:
 		_checker.download_latest()
-		_status_label.text = "Download läuft …"
+		_status_label.text = WlI18n.t("update.downloading")
 
 
 func _on_open_pressed() -> void:

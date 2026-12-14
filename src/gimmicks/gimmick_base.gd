@@ -79,6 +79,19 @@ func water_height(world_pos: Vector3) -> float:
 	return float(result) if (typeof(result) == TYPE_FLOAT or typeof(result) == TYPE_INT) else 0.0
 
 
+## Oberflaechennormale der gemeinsamen Wellenquelle. Gimmicks neigen sich damit
+## entlang der Wellen, statt starr ueber das Wasser zu gleiten.
+func water_normal(world_pos: Vector3) -> Vector3:
+	if waves == null or not waves.has_method("get_wave_normal"):
+		return Vector3.UP
+	var result: Variant = waves.call("get_wave_normal", world_pos, clock)
+	if result is Vector3:
+		var normal: Vector3 = result as Vector3
+		if normal.length_squared() > 0.0001:
+			return normal.normalized()
+	return Vector3.UP
+
+
 func play_cue(event: AudioManager.Event, volume_db: float = -6.0) -> void:
 	var audio: AudioManager = AudioManager.instance
 	if audio != null and audio.has_method("play_ui"):

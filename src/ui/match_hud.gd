@@ -157,6 +157,19 @@ func _build_ui() -> void:
 	root.add_child(_markers)
 
 
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	if _scoreboard != null:
+		_scoreboard.refresh_texts()
+	if _gauge != null:
+		_gauge.refresh_texts()
+	_last_rules_key = -999
+	_last_weather_key = -999
+	_update_rules_caption()
+	_update_weather_icon()
+
+
 func _refresh() -> void:
 	if _match == null or _scoreboard == null:
 		return
@@ -195,9 +208,9 @@ func _update_rules_caption() -> void:
 	_last_rules_key = key
 	var parts: Array[String] = []
 	if limit > 0:
-		parts.append("ERSTE ZU %d" % limit)
+		parts.append(WlI18n.t("hud.rules.first_to") % limit)
 	if mercy > 0:
-		parts.append("MERCY +%d" % mercy)
+		parts.append(WlI18n.t("hud.rules.mercy") % mercy)
 	_rules_label.text = "  ·  ".join(parts)
 
 
@@ -228,15 +241,15 @@ func _get_phase_text() -> String:
 	match _match.get_phase():
 		MatchManager.Phase.COUNTDOWN:
 			var seconds: int = maxi(ceili(_match.get_phase_time_left()), 0)
-			return "KICKOFF  %d" % seconds
+			return WlI18n.t("hud.phase.kickoff") % seconds
 		MatchManager.Phase.PLAYING:
 			if _match.is_unlimited():
-				return "UNBEGRENZT"
+				return WlI18n.t("hud.phase.unlimited")
 			return _format_time(_match.get_time_remaining(), true)
 		MatchManager.Phase.GOAL_SCORED:
-			return "GOAL!"
+			return WlI18n.t("hud.phase.goal")
 		MatchManager.Phase.OVERTIME:
-			return "OVERTIME  %s" % _format_time(_match.get_overtime_elapsed(), false)
+			return WlI18n.t("hud.phase.overtime") % _format_time(_match.get_overtime_elapsed(), false)
 		MatchManager.Phase.ENDED:
 			return _get_end_text()
 	return _format_time(_match.get_time_remaining(), true)
@@ -245,10 +258,10 @@ func _get_phase_text() -> String:
 func _get_end_text() -> String:
 	match _match.get_winner():
 		MatchManager.TEAM_A:
-			return "BLUE WINS"
+			return WlI18n.t("hud.end.blue")
 		MatchManager.TEAM_B:
-			return "ORANGE WINS"
-	return "MATCH ENDED"
+			return WlI18n.t("hud.end.orange")
+	return WlI18n.t("hud.end.draw")
 
 
 func _get_boost_color(boost: float) -> Color:
@@ -302,8 +315,16 @@ class Scoreboard extends Control:
 		_score_label.size = Vector2(128.0, 52.0)
 		add_child(_score_label)
 
-		_name_a_label.text = "BLU"
-		_name_b_label.text = "ORG"
+		_name_a_label.text = WlI18n.t("hud.team_a")
+		_name_b_label.text = WlI18n.t("hud.team_b")
+
+	func refresh_texts() -> void:
+		if _name_a_label != null:
+			_name_a_label.text = WlI18n.t("hud.team_a")
+		if _name_b_label != null:
+			_name_b_label.text = WlI18n.t("hud.team_b")
+		_last_timer = ""
+		queue_redraw()
 
 	func set_values(a: int, b: int, timer: String, is_overtime: bool) -> void:
 		var changed: bool = a != score_a or b != score_b or timer != _last_timer
@@ -403,7 +424,7 @@ class BoostGauge extends Control:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 		_caption_label = Label.new()
-		_caption_label.text = "BOOST"
+		_caption_label.text = WlI18n.t("hud.boost_caption")
 		_caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_caption_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_caption_label.add_theme_font_override("font", WlType.font_mono())
@@ -425,6 +446,10 @@ class BoostGauge extends Control:
 		_value_label.position = Vector2(0.0, 78.0)
 		_value_label.size = Vector2(MatchHUD.GAUGE_SIZE, 34.0)
 		add_child(_value_label)
+
+	func refresh_texts() -> void:
+		if _caption_label != null:
+			_caption_label.text = WlI18n.t("hud.boost_caption")
 
 	func set_boost(value: float, color: Color) -> void:
 		var shown: int = int(roundf(value))

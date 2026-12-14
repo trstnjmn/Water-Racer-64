@@ -1625,13 +1625,13 @@ func _build_probes() -> void:
 		probe.name = "BuoyancyProbe"
 		probe.position = probe_position
 		# Getunte Auftriebswerte aus dem Physik-Overlay als neue Defaults.
-		probe.buoyancy_force = 2000.0
+		probe.buoyancy_force = 1550.0
 		probe.max_submersion_depth = 0.65
-		probe.vertical_damping = 20.0
-		probe.linear_drag = 25.0
+		probe.vertical_damping = 160.0
+		probe.linear_drag = 40.0
 		probe.angular_drag = 114.0
-		probe.normal_influence = 0.18
-		probe.wave_follow = 0.22
+		probe.normal_influence = 0.13
+		probe.wave_follow = 0.17
 		add_child(probe)
 		_probes.append(probe)
 
