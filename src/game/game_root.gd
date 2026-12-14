@@ -69,12 +69,12 @@ var _match_active: bool = false
 var _match_started: bool = false
 var _results_pending: bool = false
 var _ship_spawner: Node3D
-var _dev_panel: DevEventPanel
+var _dev_panel: Node
 var _environment_manager: EnvironmentManager
 var _coast: Node3D
 var _gimmick_manager: GimmickManager
 var _bot_a: Node
-var _dev_cam: DevFreeCamera
+var _dev_cam: Node
 var _split_screen: SplitScreen
 var _countdown: CanvasLayer
 var _goal_celebration: CanvasLayer
@@ -82,7 +82,7 @@ var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
 var _tune_panel: PhysicsTunePanel
-var _physics_debug: PhysicsDebug
+var _physics_debug: Node
 var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
 var _update_checked: bool = false
@@ -215,10 +215,11 @@ func _create_dev_panel() -> void:
 	var script: GDScript = load(DEV_EVENT_PANEL_PATH) as GDScript
 	if script == null:
 		return
-	_dev_panel = script.new() as DevEventPanel
+	_dev_panel = script.new() as Node
 	_dev_panel.name = "DevEventPanel"
 	add_child(_dev_panel)
-	_dev_panel.setup(
+	_dev_panel.call(
+		"setup",
 		_arena as WaveArena,
 		_ball as GameBall,
 		_jet_ski as JetSki,
@@ -228,12 +229,12 @@ func _create_dev_panel() -> void:
 		_gimmick_manager,
 		self
 	)
-	_physics_debug = PHYSICS_DEBUG_SCRIPT.new() as PhysicsDebug
+	_physics_debug = PHYSICS_DEBUG_SCRIPT.new() as Node
 	_physics_debug.name = "PhysicsDebug"
 	add_child(_physics_debug)
-	_physics_debug.setup(self)
-	_dev_panel.debug_visual_toggled.connect(_physics_debug.toggle)
-	_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
+	_physics_debug.call("setup", self)
+	_dev_panel.connect("debug_visual_toggled", Callable(_physics_debug, "toggle"))
+	_dev_panel.call("set_overlay_enabled", _settings.dev_overlay_enabled)
 
 
 ## Modular Spec 2.4 gimmicks, created before the dev panel so it can trigger
@@ -284,7 +285,7 @@ func _on_settings_changed() -> void:
 	_settings.apply_graphics(_water)
 	_apply_gameplay_options()
 	if _dev_panel != null:
-		_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
+		_dev_panel.call("set_overlay_enabled", _settings.dev_overlay_enabled)
 	if _environment_manager != null:
 		_environment_manager.set_time_of_day(_settings.time_of_day)
 		_environment_manager.set_weather(_settings.weather)
@@ -420,10 +421,10 @@ func _create_dev_camera() -> void:
 	var script: GDScript = load(DEV_FREE_CAMERA_PATH) as GDScript
 	if script == null:
 		return
-	_dev_cam = script.new() as DevFreeCamera
+	_dev_cam = script.new() as Node
 	_dev_cam.name = "DevFreeCamera"
 	add_child(_dev_cam)
-	_dev_cam.setup(_camera as MatchCamera)
+	_dev_cam.call("setup", _camera as MatchCamera)
 
 
 func _create_match() -> void:
@@ -787,7 +788,7 @@ func _apply_bot_processing() -> void:
 ## Dev-panel / hotkey entry points.
 func toggle_dev_free_cam() -> void:
 	if _dev_cam != null:
-		_dev_cam.toggle()
+		_dev_cam.call("toggle")
 
 
 func start_bot_vs_bot() -> void:
@@ -835,7 +836,7 @@ func _show_main_menu() -> void:
 	_bot.set_physics_process(false)
 	_bot_a.set_physics_process(false)
 	if _dev_cam != null:
-		_dev_cam.set_active(false)
+		_dev_cam.call("set_active", false)
 	_jet_ski.call("set_controls_enabled", false)
 	_opponent_ski.call("set_controls_enabled", false)
 	_main_menu.show_menu(_match_started)
