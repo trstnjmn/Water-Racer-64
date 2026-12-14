@@ -18,6 +18,8 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 @export var mode: int = DEFAULT_MODE
 @export var duration_sec: float = 180.0
 @export var ball_cam_default: bool = true
+## Dev environment is on by default; switchable in the options panel.
+@export var dev_overlay_enabled: bool = true
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -41,6 +43,13 @@ func set_ball_cam_default(value: bool) -> void:
 	if ball_cam_default == value:
 		return
 	ball_cam_default = value
+	settings_changed.emit()
+
+
+func set_dev_overlay(enabled: bool) -> void:
+	if dev_overlay_enabled == enabled:
+		return
+	dev_overlay_enabled = enabled
 	settings_changed.emit()
 
 

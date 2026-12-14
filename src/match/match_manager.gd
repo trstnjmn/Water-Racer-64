@@ -212,6 +212,29 @@ func is_overtime() -> bool:
 	return _phase == Phase.OVERTIME
 
 
+# --- Dev panel triggers ---------------------------------------------------
+
+## Scores for [param scoring_team]. Only effective in PLAYING / OVERTIME, the
+## same guard the real goal signal uses.
+func trigger_goal(scoring_team: int) -> void:
+	_on_arena_goal(1 if scoring_team == TEAM_A else 0)
+
+
+func trigger_overtime() -> void:
+	_overtime_elapsed = 0.0
+	_sudden_death_goal = false
+	_set_phase(Phase.OVERTIME)
+	_play_cue(AudioManager.Event.OVERTIME, -6.0)
+
+
+func trigger_end_match(winner: int) -> void:
+	_end_match(winner)
+
+
+func reset_match_timer() -> void:
+	_time_remaining = match_duration_sec
+
+
 func _on_arena_goal(goal_index: int) -> void:
 	if _phase != Phase.PLAYING and _phase != Phase.OVERTIME:
 		return

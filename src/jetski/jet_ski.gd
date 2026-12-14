@@ -364,6 +364,14 @@ func get_boost_percent() -> float:
 	return clampf(_boost_charge / capacity * 100.0, 0.0, 100.0)
 
 
+## Dev-panel helper: set the tank to an exact percentage (0-100).
+func set_boost_percent(percent: float) -> void:
+	var before: float = get_boost_percent()
+	_boost_charge = boost_capacity_sec * clampf(percent, 0.0, 100.0) * 0.01
+	if not is_equal_approx(get_boost_percent(), before):
+		boost_changed.emit(get_boost_percent())
+
+
 ## Adds boost in percent of a full tank on top of the current charge and clamps
 ## to 100. Pads therefore top the tank up instead of replacing its value.
 func add_boost_percent(amount: float) -> void:

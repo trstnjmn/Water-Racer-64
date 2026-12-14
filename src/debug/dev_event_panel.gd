@@ -1,0 +1,416 @@
+class_name DevEventPanel
+extends CanvasLayer
+## Toggleable in-game dev event / debug overlay.
+##
+## F3 shows or hides it. Buttons and F4-F7 shortcuts fire the project's real
+## systems directly (ship, cross waves, match loop, ball, boost, audio), so a
+## match can be exercised without restarting the scene. Everything is built in
+## code, runs with PROCESS_MODE_ALWAYS (usable while paused), and every trigger
+## guards its target with is_instance_valid()/has_method() so a missing system
+## never crashes the dev build.
+##
+## Weather, time of day and gimmicks are Spec 2.4 "later phases" and are not
+## implemented yet; their buttons are present but disabled and labelled as such.
+
+const TOGGLE_ACTION: StringName = &"dev_panel_toggle"
+const SHIP_ACTION: StringName = &"dev_ship"
+const KICKOFF_ACTION: StringName = &"dev_kickoff"
+const BALL_ACTION: StringName = &"dev_ball"
+const BOOST_ACTION: StringName = &"dev_boost"
+
+const PANEL_WIDTH: float = 330.0
+const PANEL_MARGIN: float = 14.0
+
+var _arena: WaveArena = null
+var _ball: GameBall = null
+var _ski: JetSki = null
+var _manager: MatchManager = null
+var _spawner: WaveShipSpawner = null
+var _clock: float = 0.0
+var _status: Label
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Above the main / pause menus so the dev environment is always visible and
+	# operable, including while a menu is open.
+	layer = 40
+	_ensure_dev_actions()
+	_build_ui()
+	visible = false
+
+
+## Nullable by design: a dev scene may omit any of these systems.
+func setup(
+	arena: WaveArena,
+	ball: GameBall,
+	ski: JetSki,
+	manager: MatchManager,
+	spawner: WaveShipSpawner
+) -> void:
+	_arena = arena
+	_ball = ball
+	_ski = ski
+	_manager = manager
+	_spawner = spawner
+
+
+func set_simulation_time(clock: float) -> void:
+	_clock = clock
+
+
+## Applies the options-panel state. F3 can still toggle locally afterwards.
+func set_overlay_enabled(enabled: bool) -> void:
+	visible = enabled
+	if enabled:
+		_set_status("Dev-Overlay aktiv  |  F3 ausblenden")
+
+
+func _ensure_dev_actions() -> void:
+	_add_key_action(TOGGLE_ACTION, KEY_F3)
+	_add_key_action(SHIP_ACTION, KEY_F4)
+	_add_key_action(KICKOFF_ACTION, KEY_F5)
+	_add_key_action(BALL_ACTION, KEY_F6)
+	_add_key_action(BOOST_ACTION, KEY_F7)
+
+
+func _add_key_action(action: StringName, keycode: Key) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var key: InputEventKey = event as InputEventKey
+			if key.physical_keycode == keycode:
+				return
+	var new_event: InputEventKey = InputEventKey.new()
+	new_event.physical_keycode = keycode
+	InputMap.action_add_event(action, new_event)
+
+
+func _valid(node: Node) -> bool:
+	return node != null and is_instance_valid(node)
+
+
+func _set_status(text: String) -> void:
+	if _status != null:
+		_status.text = "› " + text
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(TOGGLE_ACTION):
+		visible = not visible
+		if visible:
+			_set_status("F3 Overlay | F4 Schiff | F5 Kickoff | F6 Ball | F7 Boost")
+		get_viewport().set_input_as_handled()
+		return
+	if not visible or _clock < 0.0:
+		return
+	if event.is_action_pressed(SHIP_ACTION):
+		_trigger_ship_pass()
+	elif event.is_action_pressed(KICKOFF_ACTION):
+		_trigger_kickoff()
+	elif event.is_action_pressed(BALL_ACTION):
+		_trigger_ball_impulse()
+	elif event.is_action_pressed(BOOST_ACTION):
+		_trigger_boost_full()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _build_ui() -> void:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "DevPanel"
+	panel.anchor_left = 0.0
+	panel.anchor_top = 0.0
+	panel.anchor_right = 0.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = PANEL_MARGIN
+	panel.offset_top = PANEL_MARGIN
+	panel.offset_right = PANEL_MARGIN + PANEL_WIDTH
+	panel.offset_bottom = -PANEL_MARGIN
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color(0.03, 0.05, 0.10, 0.92)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 12.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 10.0
+	style.content_margin_bottom = 10.0
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+
+	var root: VBoxContainer = VBoxContainer.new()
+	root.name = "DevContent"
+	root.add_theme_constant_override("separation", 8)
+	panel.add_child(root)
+
+	var title: Label = Label.new()
+	title.text = "DEV EVENTS   (F3)"
+	title.add_theme_font_size_override("font_size", 17)
+	root.add_child(title)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.name = "DevScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(scroll)
+
+	var content: VBoxContainer = VBoxContainer.new()
+	content.name = "Sections"
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 10)
+	scroll.add_child(content)
+
+	_section(content, "SCHIFF & QUERWELLE")
+	_button(content, "Schiff: nächste Seite  (F4)", Callable(self, "_trigger_ship_pass"))
+	_button(content, "Schiffshorn", Callable(self, "_trigger_ship_horn"))
+	_button(content, "Querwellen-Impuls", Callable(self, "_trigger_cross_wave"))
+
+	_section(content, "MATCH")
+	_button(content, "Kickoff-Reset  (F5)", Callable(self, "_trigger_kickoff"))
+	_button(content, "Match neu starten", Callable(self, "_trigger_restart"))
+	_button(content, "Tor Team A", Callable(self, "_trigger_goal_a"))
+	_button(content, "Tor Team B", Callable(self, "_trigger_goal_b"))
+	_button(content, "Overtime", Callable(self, "_trigger_overtime"))
+	_button(content, "Match-Ende (Team A)", Callable(self, "_trigger_end"))
+	_button(content, "Timer zurücksetzen", Callable(self, "_trigger_timer"))
+
+	_section(content, "BALL & JET-SKI")
+	_button(content, "Ball zur Mitte", Callable(self, "_trigger_ball_center"))
+	_button(content, "Ball droppen", Callable(self, "_trigger_ball_drop"))
+	_button(content, "Ball-Impuls  (F6)", Callable(self, "_trigger_ball_impulse"))
+	_button(content, "Boost 100 %  (F7)", Callable(self, "_trigger_boost_full"))
+	_button(content, "Boost 0 %", Callable(self, "_trigger_boost_empty"))
+	_button(content, "Jetski zurücksetzen", Callable(self, "_trigger_ski_reset"))
+
+	_section(content, "AUDIO")
+	_button(content, "Horn", Callable(self, "_audio_horn"))
+	_button(content, "Countdown-Ton", Callable(self, "_audio_countdown"))
+	_button(content, "Tor-Sound", Callable(self, "_audio_goal"))
+	_button(content, "Boost-Pad-Sound", Callable(self, "_audio_pad"))
+
+	_section(content, "UMWELT / GIMMICKS  (Spec 2.4: später)")
+	_disabled_button(content, "Wetter / Tageszeit")
+	_disabled_button(content, "Delfin / Wal / Enten")
+
+	_status = Label.new()
+	_status.name = "DevStatus"
+	_status.text = "› bereit"
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_font_size_override("font_size", 12)
+	root.add_child(_status)
+
+
+func _section(parent: VBoxContainer, text: String) -> void:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 13)
+	parent.add_child(label)
+
+
+func _button(parent: VBoxContainer, text: String, handler: Callable) -> Button:
+	var button: Button = _make_button(parent, text)
+	button.pressed.connect(handler)
+	return button
+
+
+func _disabled_button(parent: VBoxContainer, text: String) -> Button:
+	var button: Button = _make_button(parent, text + "  [nicht implementiert]")
+	button.disabled = true
+	return button
+
+
+func _make_button(parent: VBoxContainer, text: String) -> Button:
+	var button: Button = Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0.0, 30.0)
+	button.focus_mode = Control.FOCUS_ALL
+	parent.add_child(button)
+	return button
+
+
+# --- Ship & cross waves ---------------------------------------------------
+
+
+func _ship() -> WaveShip:
+	if not _valid(_spawner) or not _spawner.has_method("get_ship"):
+		return null
+	return _spawner.get_ship()
+
+
+func _trigger_ship_pass() -> void:
+	if not _valid(_spawner) or not _spawner.has_method("trigger_pass"):
+		_set_status("Schiff-Spawner fehlt")
+		return
+	_spawner.trigger_pass(_clock)
+	_set_status("Schiff: " + _spawner.get_current_route_label())
+
+
+func _trigger_ship_horn() -> void:
+	var ship: WaveShip = _ship()
+	if ship == null or not ship.has_method("trigger_horn"):
+		_set_status("Schiff fehlt")
+		return
+	ship.trigger_horn()
+	_set_status("Schiffshorn ausgelöst")
+
+
+func _trigger_cross_wave() -> void:
+	var ship: WaveShip = _ship()
+	if ship == null or not ship.has_method("trigger_cross_wave"):
+		_set_status("Schiff fehlt")
+		return
+	ship.trigger_cross_wave()
+	_set_status("Querwelle: " + str(ship.cross_wave_direction))
+
+
+# --- Match ----------------------------------------------------------------
+
+
+func _trigger_kickoff() -> void:
+	if not _valid(_arena) or not _arena.has_method("force_kickoff"):
+		_set_status("Arena fehlt")
+		return
+	_arena.force_kickoff()
+	_set_status("Kickoff-Reset")
+
+
+func _trigger_restart() -> void:
+	if not _valid(_manager) or not _manager.has_method("restart"):
+		_set_status("MatchManager fehlt")
+		return
+	_manager.restart()
+	_set_status("Match neu gestartet")
+
+
+func _trigger_goal_a() -> void:
+	_trigger_goal(MatchManager.TEAM_A, "Team A")
+
+
+func _trigger_goal_b() -> void:
+	_trigger_goal(MatchManager.TEAM_B, "Team B")
+
+
+func _trigger_goal(team: int, name: String) -> void:
+	if not _valid(_manager) or not _manager.has_method("trigger_goal"):
+		_set_status("MatchManager fehlt")
+		return
+	_manager.trigger_goal(team)
+	_set_status("Tor " + name + " (nur PLAYING/OVERTIME)")
+
+
+func _trigger_overtime() -> void:
+	if not _valid(_manager) or not _manager.has_method("trigger_overtime"):
+		_set_status("MatchManager fehlt")
+		return
+	_manager.trigger_overtime()
+	_set_status("Overtime")
+
+
+func _trigger_end() -> void:
+	if not _valid(_manager) or not _manager.has_method("trigger_end_match"):
+		_set_status("MatchManager fehlt")
+		return
+	_manager.trigger_end_match(MatchManager.TEAM_A)
+	_set_status("Match-Ende")
+
+
+func _trigger_timer() -> void:
+	if not _valid(_manager) or not _manager.has_method("reset_match_timer"):
+		_set_status("MatchManager fehlt")
+		return
+	_manager.reset_match_timer()
+	_set_status("Timer zurückgesetzt")
+
+
+# --- Ball & jet-ski -------------------------------------------------------
+
+
+func _trigger_ball_center() -> void:
+	if not _valid(_ball) or not _ball.has_method("reset_state"):
+		_set_status("Ball fehlt")
+		return
+	_ball.reset_state(Vector3(0.0, 2.2, 0.0))
+	_set_status("Ball zur Mitte")
+
+
+func _trigger_ball_drop() -> void:
+	if not _valid(_arena) or not _arena.has_method("drop_ball_for_kickoff"):
+		_set_status("Arena fehlt")
+		return
+	_arena.drop_ball_for_kickoff()
+	_set_status("Ball droppen")
+
+
+func _trigger_ball_impulse() -> void:
+	if not _valid(_ball) or not _ball.has_method("apply_central_impulse"):
+		_set_status("Ball fehlt")
+		return
+	# The ball's water drag is strong enough to cancel an impulse in the same
+	# physics tick. Lift it clear of the surface first so the kick is visible.
+	_ball.freeze = false
+	_ball.global_position.y = maxf(_ball.global_position.y, 3.0)
+	_ball.apply_central_impulse(Vector3(0.0, 6.0, 18.0) * _ball.mass)
+	_set_status("Ball-Impuls")
+
+
+func _trigger_boost_full() -> void:
+	_set_boost(100.0, "Boost 100 %")
+
+
+func _trigger_boost_empty() -> void:
+	_set_boost(0.0, "Boost 0 %")
+
+
+func _set_boost(percent: float, label: String) -> void:
+	if not _valid(_ski) or not _ski.has_method("set_boost_percent"):
+		_set_status("Jetski fehlt")
+		return
+	_ski.set_boost_percent(percent)
+	_set_status(label)
+
+
+func _trigger_ski_reset() -> void:
+	if not _valid(_ski) or not _ski.has_method("reset_state"):
+		_set_status("Jetski fehlt")
+		return
+	var position: Vector3 = Vector3(0.0, 1.2, -12.0)
+	var yaw: float = PI
+	if _valid(_arena):
+		position = _arena.jet_ski_kickoff_position
+		yaw = _arena.jet_ski_kickoff_yaw
+	_ski.reset_state(position, yaw)
+	_set_status("Jetski zurückgesetzt")
+
+
+# --- Audio ----------------------------------------------------------------
+
+
+func _audio_horn() -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null or not audio.has_method("play_horn"):
+		_set_status("AudioManager fehlt")
+		return
+	audio.play_horn(-2.0)
+	_set_status("Audio: Horn")
+
+
+func _audio_countdown() -> void:
+	_play_ui(AudioManager.Event.COUNTDOWN, "Countdown-Ton")
+
+
+func _audio_goal() -> void:
+	_play_ui(AudioManager.Event.GOAL, "Tor-Sound")
+
+
+func _audio_pad() -> void:
+	_play_ui(AudioManager.Event.BOOST_PAD, "Boost-Pad-Sound")
+
+
+func _play_ui(event: AudioManager.Event, label: String) -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null or not audio.has_method("play_ui"):
+		_set_status("AudioManager fehlt")
+		return
+	audio.play_ui(event, -4.0, 1.0)
+	_set_status("Audio: " + label)

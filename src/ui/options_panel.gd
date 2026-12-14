@@ -12,6 +12,7 @@ const PANEL_WIDTH: float = 430.0
 var _settings: MatchSettings
 var _duration: OptionButton
 var _ball_cam: CheckButton
+var _dev_overlay: CheckButton
 var _sliders: Dictionary = {}
 
 
@@ -48,6 +49,12 @@ func _ready() -> void:
 	_ball_cam.toggled.connect(_on_ball_cam_toggled)
 	root.add_child(_ball_cam)
 
+	_dev_overlay = CheckButton.new()
+	_dev_overlay.name = "DevOverlay"
+	_dev_overlay.text = "Dev-Overlay (F3)"
+	_dev_overlay.toggled.connect(_on_dev_overlay_toggled)
+	root.add_child(_dev_overlay)
+
 	var volumes: Array[StringName] = [&"Master", &"SFX", &"Musik"]
 	var buses: Array[StringName] = [&"Master", &"SFX", &"Music"]
 	for index: int in range(volumes.size()):
@@ -79,6 +86,7 @@ func _refresh() -> void:
 		return
 	_duration.select(_settings.duration_index())
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
+	_dev_overlay.set_pressed_no_signal(_settings.dev_overlay_enabled)
 	for bus: StringName in _sliders:
 		var slider: HSlider = _sliders[bus] as HSlider
 		slider.set_value_no_signal(_settings.get_volume(bus))
@@ -112,6 +120,12 @@ func _on_ball_cam_toggled(enabled: bool) -> void:
 		return
 	_settings.set_ball_cam_default(enabled)
 	_settings.apply_all(get_viewport().get_camera_3d() as MatchCamera)
+
+
+func _on_dev_overlay_toggled(enabled: bool) -> void:
+	if _settings == null:
+		return
+	_settings.set_dev_overlay(enabled)
 
 
 func _on_volume_changed(value: float, bus: StringName) -> void:

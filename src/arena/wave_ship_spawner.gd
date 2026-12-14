@@ -100,6 +100,20 @@ func get_ship() -> WaveShip:
 	return _ship
 
 
+## Dev-panel trigger: start a pass immediately on the next side, ignoring the
+## two-minute schedule. Repeated calls therefore cycle through all four sides.
+func trigger_pass(clock: float) -> void:
+	if _ship == null or _routes.is_empty():
+		return
+	_clock = clock
+	var route: ShipRoute = _routes[_route_index]
+	_last_route_label = route.label
+	_last_spawn_time = clock
+	_ship.start_pass(clock, route.start, route.end, route.direction)
+	_route_index = (_route_index + 1) % _routes.size()
+	_next_spawn_check = clock + min_spawn_interval_sec
+
+
 func get_current_route_label() -> String:
 	return _last_route_label
 

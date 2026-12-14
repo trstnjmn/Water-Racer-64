@@ -131,10 +131,7 @@ func _update_horn(progress: float) -> void:
 		return
 	if simulation_time - _last_horn_time < horn_cooldown_sec:
 		return
-	_last_horn_time = simulation_time
-	var audio: AudioManager = AudioManager.instance
-	if audio != null:
-		audio.play_horn(horn_volume_db)
+	trigger_horn()
 
 
 func _update_impulses(progress: float) -> void:
@@ -142,6 +139,20 @@ func _update_impulses(progress: float) -> void:
 		return
 	if simulation_time - _last_impulse_time < impulse_interval_sec:
 		return
+	trigger_cross_wave()
+
+
+## Public dev-panel trigger: play the warning horn immediately.
+func trigger_horn() -> void:
+	_last_horn_time = simulation_time
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		audio.play_horn(horn_volume_db)
+
+
+## Public dev-panel trigger: inject one directional cross-wave impulse now,
+## using the ship's current side / direction.
+func trigger_cross_wave() -> void:
 	_last_impulse_time = simulation_time
 	if _wave_manager == null or not _wave_manager.has_method("register_dynamic_impulse"):
 		return

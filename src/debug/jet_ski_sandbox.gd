@@ -24,6 +24,7 @@ const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd"
 const MAIN_MENU_SCRIPT: GDScript = preload("res://src/ui/main_menu.gd")
 const PAUSE_MENU_SCRIPT: GDScript = preload("res://src/ui/pause_menu.gd")
 const WAVE_SHIP_SPAWNER_SCRIPT: GDScript = preload("res://src/arena/wave_ship_spawner.gd")
+const DEV_EVENT_PANEL_SCRIPT: GDScript = preload("res://src/debug/dev_event_panel.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -47,6 +48,7 @@ var _simulation_time: float = 0.0
 var _match_active: bool = false
 var _match_started: bool = false
 var _ship_spawner: Node3D
+var _dev_panel: DevEventPanel
 
 
 func _ready() -> void:
@@ -66,6 +68,7 @@ func _ready() -> void:
 	_create_hud()
 	_create_settings()
 	_create_menus()
+	_create_dev_panel()
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
@@ -90,6 +93,8 @@ func _process(delta: float) -> void:
 		_camera.call("set_simulation_time", _simulation_time)
 	if _ship_spawner != null:
 		_ship_spawner.call("set_simulation_time", _simulation_time)
+	if _dev_panel != null:
+		_dev_panel.call("set_simulation_time", _simulation_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -110,6 +115,34 @@ func _create_environment() -> void:
 
 ## Passing background ship and its directional cross-wave impulses. This adds
 ## a new node only; the authored coastline is built by _create_environment().
+## Toggleable dev overlay (F3); handed nullable references so a missing system
+## cannot crash the dev build.
+func _create_dev_panel() -> void:
+	_dev_panel = DEV_EVENT_PANEL_SCRIPT.new() as DevEventPanel
+	_dev_panel.name = "DevEventPanel"
+	add_child(_dev_panel)
+	_dev_panel.setup(
+		_arena as WaveArena,
+		_ball as GameBall,
+		_jet_ski as JetSki,
+		_match_manager as MatchManager,
+		_ship_spawner as WaveShipSpawner
+	)
+	_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
+
+
+func _create_settings() -> void:
+	_settings = MatchSettings.new()
+	_settings.settings_changed.connect(_on_settings_changed)
+
+
+## Makes the options-panel dev switch effective immediately, also from the
+## pause menu while the tree is paused.
+func _on_settings_changed() -> void:
+	if _dev_panel != null:
+		_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
+
+
 func _create_wave_ship() -> void:
 	_ship_spawner = Node3D.new()
 	_ship_spawner.name = "WaveShipSpawner"
@@ -214,10 +247,6 @@ func _create_hud() -> void:
 	_hud.set_script(MATCH_HUD_SCRIPT)
 	add_child(_hud)
 	_hud.call("setup", _match_manager, _jet_ski, _ball, _camera)
-
-
-func _create_settings() -> void:
-	_settings = MatchSettings.new()
 
 
 func _create_menus() -> void:

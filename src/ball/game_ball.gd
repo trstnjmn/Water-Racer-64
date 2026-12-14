@@ -87,6 +87,10 @@ func reset_state(target_position: Vector3) -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	sleeping = false
+	# A reset always yields a live, visible ball. The arena's countdown parking
+	# sets freeze/visible afterwards, so that behaviour is preserved.
+	freeze = false
+	visible = true
 	reset_physics_interpolation()
 
 
