@@ -1,6 +1,7 @@
 class_name OptionsPanel
-extends PanelContainer
+extends WlPanel
 ## Procedural options panel shared by the main menu and the pause menu.
+## Blueprint-Stil (D03): abgeschrägtes Panel, Wireframe-Icons, Mono-Labels.
 ##
 ## Only options that actually drive existing systems are exposed. Time of day
 ## and weather are fully wired; the Spec 2.4 gimmicks remain "later phases" and
@@ -23,14 +24,10 @@ var _sliders: Dictionary = {}
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.96)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 14.0
-	style.content_margin_bottom = 14.0
-	add_theme_stylebox_override("panel", style)
+	accent = WlPalette.CYAN
+	padding = 18.0
+	bevel = 8.0
+	theme = WlType.build_theme()
 
 	var root: VBoxContainer = VBoxContainer.new()
 	root.name = "OptionsContent"
@@ -46,7 +43,7 @@ func _ready() -> void:
 	for label: String in MatchSettings.DURATION_LABELS:
 		_duration.add_item(label)
 	_duration.item_selected.connect(_on_duration_selected)
-	root.add_child(_make_row("Match-Dauer", _duration))
+	root.add_child(_make_row("Match-Dauer", _duration, WlIcons.Icon.CLOCK))
 
 	_time_option = OptionButton.new()
 	_time_option.name = "TimeOfDayOption"
@@ -54,7 +51,7 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.TIME_LABELS:
 		_time_option.add_item(label)
 	_time_option.item_selected.connect(_on_time_selected)
-	root.add_child(_make_row("Tageszeit", _time_option))
+	root.add_child(_make_row("Tageszeit", _time_option, WlIcons.Icon.SUN))
 
 	_weather_option = OptionButton.new()
 	_weather_option.name = "WeatherOption"
@@ -62,7 +59,7 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.WEATHER_LABELS:
 		_weather_option.add_item(label)
 	_weather_option.item_selected.connect(_on_weather_selected)
-	root.add_child(_make_row("Wetter", _weather_option))
+	root.add_child(_make_row("Wetter", _weather_option, WlIcons.Icon.RAIN))
 
 	_ball_cam = CheckButton.new()
 	_ball_cam.name = "BallCamDefault"
@@ -76,7 +73,7 @@ func _ready() -> void:
 	for count: int in [2, 3, 4]:
 		_local_players.add_item("%d Spieler" % count)
 	_local_players.item_selected.connect(_on_local_players_selected)
-	root.add_child(_make_row("Lokale Spieler", _local_players))
+	root.add_child(_make_row("Lokale Spieler", _local_players, WlIcons.Icon.INPUT))
 
 	_fill_bots = CheckButton.new()
 	_fill_bots.name = "FillBots"
@@ -110,7 +107,7 @@ func _ready() -> void:
 		slider.custom_minimum_size = Vector2(190.0, 0.0)
 		slider.value_changed.connect(_on_volume_changed.bind(buses[index]))
 		_sliders[buses[index]] = slider
-		root.add_child(_make_row(String(volumes[index]) + "-Lautstärke", slider))
+		root.add_child(_make_row(String(volumes[index]) + "-Lautstärke", slider, WlIcons.Icon.SOUND))
 
 
 func setup(settings: MatchSettings) -> void:
@@ -142,9 +139,16 @@ func _refresh() -> void:
 		slider.set_value_no_signal(_settings.get_volume(bus))
 
 
-func _make_row(text: String, control: Control) -> HBoxContainer:
+func _make_row(text: String, control: Control, icon: int = -1) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10)
+	if icon >= 0:
+		var glyph: WlIcon = WlIcon.new()
+		glyph.icon = icon
+		glyph.tint = WlPalette.CYAN_DIM
+		glyph.side = 22.0
+		glyph.tooltip_text = WlIcons.icon_name(icon)
+		row.add_child(glyph)
 	var label: Label = _make_label(text, 14)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
@@ -155,7 +159,9 @@ func _make_row(text: String, control: Control) -> HBoxContainer:
 func _make_label(text: String, font_size: int) -> Label:
 	var label: Label = Label.new()
 	label.text = text
+	label.add_theme_font_override("font", WlType.font_mono())
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", WlPalette.TEXT)
 	return label
 
 

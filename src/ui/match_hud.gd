@@ -7,13 +7,14 @@ extends CanvasLayer
 ## Everything is drawn procedurally with polygons and arcs so the scene file
 ## stays minimal and the HUD keeps a crisp arcade silhouette at any size.
 
-const TEAM_BLUE: Color = Color(0.10, 0.55, 1.0)
-const TEAM_CYAN: Color = Color(0.35, 0.95, 1.0)
-const TEAM_ORANGE: Color = Color(1.0, 0.40, 0.08)
-const TEAM_RED: Color = Color(1.0, 0.22, 0.16)
-const PANEL_NAVY: Color = Color(0.045, 0.075, 0.135)
-const WHITE: Color = Color(0.98, 0.99, 1.0)
-const SHADOW: Color = Color(0.01, 0.02, 0.04, 0.45)
+## Blueprint-Stil (D03): alle Farben kommen aus WlPalette, alle Fonts aus WlType.
+const TEAM_BLUE: Color = WlPalette.TEAM_A
+const TEAM_CYAN: Color = WlPalette.CYAN_SOFT
+const TEAM_ORANGE: Color = WlPalette.TEAM_B
+const TEAM_RED: Color = WlPalette.ORANGE
+const PANEL_NAVY: Color = WlPalette.NAVY_PANEL_SOLID
+const WHITE: Color = WlPalette.TEXT
+const SHADOW: Color = WlPalette.SHADOW
 
 const SCOREBOARD_WIDTH: float = 520.0
 const SCOREBOARD_HEIGHT: float = 104.0
@@ -54,6 +55,7 @@ func _build_ui() -> void:
 	root.name = "HUDRoot"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
 	add_child(root)
 
 	_ball_pointer = BallPointer.new()
@@ -136,10 +138,10 @@ func _get_end_text() -> String:
 
 func _get_boost_color(boost: float) -> Color:
 	if boost < 33.0:
-		return Color(1.0, 0.36, 0.30)
+		return WlPalette.DANGER
 	if boost < 66.0:
-		return Color(1.0, 0.85, 0.30)
-	return Color(0.35, 0.95, 1.0)
+		return WlPalette.YELLOW
+	return WlPalette.CYAN
 
 
 func _format_time(seconds: float, round_up: bool) -> String:
@@ -219,30 +221,29 @@ class Scoreboard extends Control:
 			Vector2(321.0, 42.0), Vector2(199.0, 42.0),
 		])
 
-		# Drop shadows keep the plate readable against bright sky and water.
+		# Harte Blueprint-Flächen, Glow-Kante und Innenlinie statt Glossy-Look.
 		_draw_polygon(left_wing, MatchHUD.SHADOW, 3.0)
 		_draw_polygon(right_wing, MatchHUD.SHADOW, 3.0)
 		_draw_polygon(center_plate, MatchHUD.SHADOW, 3.0)
 		_draw_polygon(timer_plate, MatchHUD.SHADOW, 3.0)
 
-		_draw_polygon(left_wing, MatchHUD.TEAM_BLUE, 0.0)
-		_draw_polygon(right_wing, MatchHUD.TEAM_ORANGE, 0.0)
+		_draw_polygon(left_wing, WlPalette.alpha(MatchHUD.TEAM_BLUE, 0.78), 0.0)
+		_draw_polygon(right_wing, WlPalette.alpha(MatchHUD.TEAM_ORANGE, 0.78), 0.0)
 		_draw_polygon(center_plate, MatchHUD.PANEL_NAVY, 0.0)
 		_draw_polygon(timer_plate, MatchHUD.PANEL_NAVY, 0.0)
 
-		# Bright rims: cyan for blue, red for orange, white for the clock.
-		_draw_outline(left_wing, MatchHUD.TEAM_CYAN, 2.5)
-		_draw_outline(right_wing, MatchHUD.TEAM_RED, 2.5)
-		_draw_outline(timer_plate, MatchHUD.WHITE, 2.0)
+		_draw_glow_outline(left_wing, MatchHUD.TEAM_CYAN)
+		_draw_glow_outline(right_wing, MatchHUD.TEAM_ORANGE)
+		_draw_glow_outline(center_plate, WlPalette.CYAN_DIM)
+		_draw_glow_outline(timer_plate, WlPalette.CYAN)
 
-		# Top-edge highlights give the wings their glossy sports look.
-		draw_line(Vector2(24.0, 44.0), Vector2(210.0, 44.0), Color(1.0, 1.0, 1.0, 0.20), 4.0)
-		draw_line(Vector2(310.0, 44.0), Vector2(496.0, 44.0), Color(1.0, 1.0, 1.0, 0.22), 4.0)
-		draw_line(Vector2(200.0, 94.0), Vector2(320.0, 94.0), Color(0.35, 0.95, 1.0, 0.35), 3.0)
+		draw_line(Vector2(24.0, 46.0), Vector2(210.0, 46.0), WlPalette.alpha(WlPalette.TEXT, 0.28), 1.0)
+		draw_line(Vector2(310.0, 46.0), Vector2(496.0, 46.0), WlPalette.alpha(WlPalette.TEXT, 0.28), 1.0)
+		draw_line(Vector2(200.0, 93.0), Vector2(320.0, 93.0), WlPalette.CYAN_DIM, 1.0)
 
 		if overtime:
 			var pulse: float = 0.55 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.006)
-			_draw_outline(timer_plate, Color(1.0, 0.82, 0.25, pulse), 3.0)
+			_draw_outline(timer_plate, WlPalette.alpha(WlPalette.YELLOW, pulse), 3.0)
 
 	func _draw_polygon(points: PackedVector2Array, color: Color, offset_y: float) -> void:
 		var shifted: PackedVector2Array = PackedVector2Array()
@@ -256,14 +257,21 @@ class Scoreboard extends Control:
 		closed.push_back(points[0])
 		draw_polyline(closed, color, width, true)
 
+	func _draw_glow_outline(points: PackedVector2Array, color: Color) -> void:
+		var closed: PackedVector2Array = PackedVector2Array(points)
+		closed.push_back(points[0])
+		draw_polyline(closed, WlPalette.alpha(color, 0.18), 5.0, true)
+		draw_polyline(closed, color, 1.5, true)
+
 	func _make_label(font_size: int, alignment: HorizontalAlignment) -> Label:
 		var label: Label = Label.new()
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.horizontal_alignment = alignment
+		label.add_theme_font_override("font", WlType.font_mono())
 		label.add_theme_font_size_override("font_size", font_size)
 		label.add_theme_color_override("font_color", MatchHUD.WHITE)
-		label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.08, 0.95))
-		label.add_theme_constant_override("outline_size", 8)
+		label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
+		label.add_theme_constant_override("outline_size", 6)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		return label
 
@@ -271,7 +279,7 @@ class Scoreboard extends Control:
 ## Circular boost gauge in the bottom-right corner.
 class BoostGauge extends Control:
 	var boost: float = 0.0
-	var display_color: Color = Color(0.35, 0.95, 1.0)
+	var display_color: Color = WlPalette.CYAN
 
 	var _value_label: Label
 	var _caption_label: Label
@@ -283,10 +291,11 @@ class BoostGauge extends Control:
 		_caption_label.text = "BOOST"
 		_caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_caption_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_caption_label.add_theme_font_size_override("font_size", 13)
-		_caption_label.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
+		_caption_label.add_theme_font_override("font", WlType.font_mono())
+		_caption_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+		_caption_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 		_caption_label.add_theme_constant_override("outline_size", 5)
-		_caption_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.08, 0.9))
+		_caption_label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
 		_caption_label.position = Vector2(0.0, 62.0)
 		_caption_label.size = Vector2(MatchHUD.GAUGE_SIZE, 18.0)
 		add_child(_caption_label)
@@ -294,9 +303,10 @@ class BoostGauge extends Control:
 		_value_label = Label.new()
 		_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_value_label.add_theme_font_override("font", WlType.font_mono())
 		_value_label.add_theme_font_size_override("font_size", 27)
 		_value_label.add_theme_constant_override("outline_size", 7)
-		_value_label.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.08, 0.95))
+		_value_label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
 		_value_label.position = Vector2(0.0, 78.0)
 		_value_label.size = Vector2(MatchHUD.GAUGE_SIZE, 34.0)
 		add_child(_value_label)
@@ -316,10 +326,10 @@ class BoostGauge extends Control:
 		var center: Vector2 = Vector2(MatchHUD.GAUGE_SIZE * 0.5, MatchHUD.GAUGE_SIZE * 0.5)
 		var radius: float = MatchHUD.GAUGE_SIZE * 0.5 - 9.0
 
-		draw_circle(center + Vector2(0.0, 2.0), radius + 9.0, Color(0.01, 0.02, 0.04, 0.35))
-		draw_circle(center, radius + 9.0, Color(MatchHUD.PANEL_NAVY.r, MatchHUD.PANEL_NAVY.g, MatchHUD.PANEL_NAVY.b, 0.92))
-		draw_arc(center, radius + 9.0, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.22), 2.0, true)
-		draw_arc(center, radius, 0.0, TAU, 48, Color(0.16, 0.22, 0.31), 9.0, true)
+		draw_circle(center + Vector2(0.0, 2.0), radius + 9.0, WlPalette.alpha(WlPalette.NAVY_DEEP, 0.45))
+		draw_circle(center, radius + 9.0, WlPalette.alpha(WlPalette.NAVY_PANEL, 0.92))
+		draw_arc(center, radius + 9.0, 0.0, TAU, 48, WlPalette.alpha(WlPalette.CYAN, 0.22), 2.0, true)
+		draw_arc(center, radius, 0.0, TAU, 48, WlPalette.alpha(WlPalette.CYAN, 0.18), 9.0, true)
 
 		var fraction: float = clampf(boost / 100.0, 0.0, 1.0)
 		if fraction > 0.001:
@@ -341,7 +351,7 @@ class BoostGauge extends Control:
 				start,
 				start + TAU * fraction,
 				48,
-				Color(display_color.r, display_color.g, display_color.b, 0.25),
+				WlPalette.alpha(display_color, 0.25),
 				4.0,
 				true
 			)
@@ -426,14 +436,14 @@ class BallPointer extends Control:
 		if not _active:
 			return
 		draw_set_transform(_anchor, _heading, Vector2.ONE)
-		draw_circle(Vector2.ZERO, 22.0, Color(0.02, 0.05, 0.10, 0.30))
+		draw_circle(Vector2.ZERO, 22.0, WlPalette.alpha(WlPalette.NAVY_DEEP, 0.38))
 		var arrow: PackedVector2Array = PackedVector2Array([
 			Vector2(24.0, 0.0),
 			Vector2(-13.0, -15.0),
 			Vector2(-6.0, 0.0),
 			Vector2(-13.0, 15.0),
 		])
-		draw_colored_polygon(arrow, Color(0.88, 0.98, 1.0, 0.96))
+		draw_colored_polygon(arrow, WlPalette.alpha(WlPalette.CYAN_SOFT, 0.96))
 		var outline: PackedVector2Array = PackedVector2Array([
 			Vector2(24.0, 0.0),
 			Vector2(-13.0, -15.0),
@@ -441,4 +451,5 @@ class BallPointer extends Control:
 			Vector2(-13.0, 15.0),
 			Vector2(24.0, 0.0),
 		])
-		draw_polyline(outline, Color(0.02, 0.05, 0.10, 0.95), 3.0, true)
+		draw_polyline(outline, WlPalette.alpha(WlPalette.CYAN, 0.18), 7.0, true)
+		draw_polyline(outline, WlPalette.NAVY_DEEP, 2.0, true)

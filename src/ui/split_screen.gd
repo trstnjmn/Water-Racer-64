@@ -18,7 +18,7 @@ var _skis: Array[JetSki] = []
 var _ball: Node3D = null
 var _player_count: int = 2
 var _cameras: Array[MatchCamera] = []
-var _boost_bars: Array[ColorRect] = []
+var _boost_bars: Array[WlBar] = []
 var _grid: GridContainer
 
 
@@ -108,20 +108,20 @@ func _build_gauge(index: int) -> CanvasLayer:
 	var label: Label = Label.new()
 	label.text = "P%d  BOOST" % (index + 1)
 	label.position = GAUGE_MARGIN
-	label.add_theme_font_size_override("font_size", 14)
-	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_font_override("font", WlType.font_mono())
+	label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	label.add_theme_color_override("font_color", WlPalette.TEXT)
+	label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
+	label.add_theme_constant_override("outline_size", 4)
 	layer.add_child(label)
 
-	var background: ColorRect = ColorRect.new()
-	background.color = Color(0.0, 0.0, 0.0, 0.55)
-	background.position = GAUGE_MARGIN + Vector2(0.0, 22.0)
-	background.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
-	layer.add_child(background)
-
-	var bar: ColorRect = ColorRect.new()
-	bar.color = _player_color(index)
-	bar.position = background.position
+	var bar: WlBar = WlBar.new()
+	bar.name = "BoostBar"
+	bar.position = GAUGE_MARGIN + Vector2(0.0, 22.0)
 	bar.size = Vector2(GAUGE_WIDTH, GAUGE_HEIGHT)
+	bar.accent = _player_color(index)
+	bar.value = 1.0
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(bar)
 	_boost_bars.append(bar)
 	return layer
@@ -129,10 +129,10 @@ func _build_gauge(index: int) -> CanvasLayer:
 
 func _player_color(index: int) -> Color:
 	match index:
-		0: return Color(0.10, 0.55, 1.0)
-		1: return Color(1.0, 0.40, 0.08)
-		2: return Color(0.35, 0.95, 1.0)
-		_: return Color(0.95, 0.30, 0.55)
+		0: return WlPalette.TEAM_A
+		1: return WlPalette.TEAM_B
+		2: return WlPalette.CYAN_SOFT
+		_: return WlPalette.ORANGE_SOFT
 
 
 func _process(_delta: float) -> void:
@@ -144,4 +144,5 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(_skis[index]):
 			continue
 		var percent: float = float(_skis[index].call("get_boost_percent"))
-		_boost_bars[index].size.x = GAUGE_WIDTH * clampf(percent / 100.0, 0.0, 1.0)
+		var bar: WlBar = _boost_bars[index]
+		bar.value = clampf(percent / 100.0, 0.0, 1.0)

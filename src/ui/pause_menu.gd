@@ -108,30 +108,32 @@ func _ensure_pause_start_action() -> void:
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
+	var root: Control = Control.new()
+	root.name = "PauseRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
+	add_child(root)
+
+	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.color = Color(0.02, 0.04, 0.09, 0.78)
+	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	root.add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
+	var panel: WlPanel = WlPanel.new()
 	panel.name = "PausePanel"
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 24.0
-	style.content_margin_right = 24.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
-	panel.add_theme_stylebox_override("panel", style)
+	panel.accent = WlPalette.CYAN
+	panel.padding = 24.0
+	panel.crosshairs = true
 	center.add_child(panel)
 
 	var content: VBoxContainer = VBoxContainer.new()
@@ -141,7 +143,9 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "PAUSE"
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_override("font", WlType.font_display())
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", WlPalette.TEXT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
 
@@ -168,7 +172,7 @@ func _build_ui() -> void:
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
-	var button: Button = Button.new()
+	var button: WlButton = WlButton.new()
 	button.name = String(button_name)
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 40.0)

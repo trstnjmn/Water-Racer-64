@@ -33,6 +33,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_time += delta * wave_speed
 	queue_redraw()
 

@@ -14,12 +14,12 @@ signal menu_requested
 const TITLE_TEXT: String = "SPIELENDE"
 const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT"]
 const PANEL_WIDTH: float = 470.0
-const TEAM_BLUE: Color = Color(0.35, 0.78, 1.0)
-const TEAM_ORANGE: Color = Color(1.0, 0.62, 0.22)
-const TEXT_WHITE: Color = Color(0.96, 0.98, 1.0)
+const TEAM_BLUE: Color = WlPalette.TEAM_A
+const TEAM_ORANGE: Color = WlPalette.TEAM_B
+const TEXT_WHITE: Color = WlPalette.TEXT
 
 var _match: MatchManager
-var _panel: PanelContainer
+var _panel: WlPanel
 var _winner_label: Label
 var _score_label: Label
 var _info_label: Label
@@ -73,6 +73,9 @@ func _refresh() -> void:
 	var score_b: int = _match.get_score_b()
 	var winner: int = _match.get_winner()
 
+	if _panel != null:
+		_panel.accent = WlPalette.team_color(winner)
+
 	_score_label.text = "%d  :  %d" % [score_a, score_b]
 	match winner:
 		MatchManager.TEAM_A:
@@ -103,32 +106,32 @@ func _duration_label() -> String:
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
+	var root: Control = Control.new()
+	root.name = "ResultsRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
+	add_child(root)
+
+	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.color = Color(0.02, 0.04, 0.09, 0.62)
+	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	root.add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	root.add_child(center)
 
-	_panel = PanelContainer.new()
+	_panel = WlPanel.new()
 	_panel.name = "ResultsPanel"
 	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
-	style.set_corner_radius_all(10)
-	style.border_color = Color(0.35, 0.78, 1.0, 0.55)
-	style.set_border_width_all(2)
-	style.content_margin_left = 30.0
-	style.content_margin_right = 30.0
-	style.content_margin_top = 24.0
-	style.content_margin_bottom = 24.0
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.accent = WlPalette.TEAM_A
+	_panel.padding = 30.0
+	_panel.crosshairs = true
 	center.add_child(_panel)
 
 	var content: VBoxContainer = VBoxContainer.new()
@@ -150,7 +153,7 @@ func _build_ui() -> void:
 
 	_info_label = _make_label("", 14)
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_info_label.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
+	_info_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	content.add_child(_info_label)
 
 	content.add_child(HSeparator.new())
@@ -165,7 +168,7 @@ func _build_ui() -> void:
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
-	var button: Button = Button.new()
+	var button: WlButton = WlButton.new()
 	button.name = String(button_name)
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 44.0)
@@ -176,7 +179,12 @@ func _make_button(text: String, button_name: StringName) -> Button:
 func _make_label(text: String, font_size: int) -> Label:
 	var label: Label = Label.new()
 	label.text = text
+	label.add_theme_font_override(
+		"font", WlType.font_display() if font_size >= 22 else WlType.font_mono()
+	)
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", WlPalette.TEXT)
+	label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
 	return label
 
 

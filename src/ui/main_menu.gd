@@ -2,10 +2,8 @@ class_name MainMenu
 extends CanvasLayer
 ## Procedural, directly operable main menu.
 ##
-## The scene starts here because project.godot cannot be changed for this task:
-## the sandbox owns one instance of this CanvasLayer and shows it before the
-## first kickoff. Everything is built in code, focused buttons work with both
-## keyboard (arrows/Enter/Esc) and gamepad (D-pad/A/Start) without extra wiring.
+## Blueprint-Stil (D03): Raster-Hintergrund, abgeschrägtes Panel, klare
+## Fokus-Ringe. Die Signale und der externen Aufrufer bleiben unverändert.
 
 signal start_requested
 signal resume_requested
@@ -17,7 +15,7 @@ const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot", "L
 const PANEL_WIDTH: float = 460.0
 
 var _settings: MatchSettings
-var _panel: PanelContainer
+var _panel: WlPanel
 var _content: VBoxContainer
 var _mode_option: OptionButton
 var _start_button: Button
@@ -63,30 +61,31 @@ func _release_focus() -> void:
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
+	var root: Control = Control.new()
+	root.name = "MenuRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
+	add_child(root)
+
+	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.color = Color(0.02, 0.04, 0.09, 0.92)
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	root.add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	root.add_child(center)
 
-	_panel = PanelContainer.new()
+	_panel = WlPanel.new()
 	_panel.name = "MenuPanel"
 	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 26.0
-	style.content_margin_right = 26.0
-	style.content_margin_top = 22.0
-	style.content_margin_bottom = 22.0
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.accent = WlPalette.CYAN
+	_panel.padding = 26.0
+	_panel.crosshairs = true
 	center.add_child(_panel)
 
 	_content = VBoxContainer.new()
@@ -99,6 +98,7 @@ func _build_ui() -> void:
 	_content.add_child(title)
 	var subtitle: Label = _make_label(SUBTITLE_TEXT, 14)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	_content.add_child(subtitle)
 
 	_mode_option = OptionButton.new()
@@ -131,7 +131,7 @@ func _build_ui() -> void:
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
-	var button: Button = Button.new()
+	var button: WlButton = WlButton.new()
 	button.name = String(button_name)
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 40.0)
@@ -142,7 +142,11 @@ func _make_button(text: String, button_name: StringName) -> Button:
 func _make_label(text: String, font_size: int) -> Label:
 	var label: Label = Label.new()
 	label.text = text
+	label.add_theme_font_override(
+		"font", WlType.font_display() if font_size >= 26 else WlType.font_mono()
+	)
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", WlPalette.TEXT)
 	return label
 
 
