@@ -144,26 +144,26 @@ func _build_ui() -> void:
 	panel.add_child(content)
 
 	var title: Label = Label.new()
-	title.text = "PAUSE"
+	title.text = WlI18n.t("pause.title")
 	title.add_theme_font_override("font", WlType.font_display())
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", WlPalette.TEXT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
 
-	_resume_button = _make_button("Fortsetzen", &"ResumeButton")
+	_resume_button = _make_button(WlI18n.t("pause.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
 	content.add_child(_resume_button)
 
-	var restart_button: Button = _make_button("Match / Kickoff neu starten", &"RestartButton")
+	var restart_button: Button = _make_button(WlI18n.t("pause.restart"), &"RestartButton")
 	restart_button.pressed.connect(_on_restart_pressed)
 	content.add_child(restart_button)
 
-	_options_button = _make_button("Optionen", &"OptionsButton")
+	_options_button = _make_button(WlI18n.t("pause.options"), &"OptionsButton")
 	_options_button.pressed.connect(_on_options_pressed)
 	content.add_child(_options_button)
 
-	var menu_button: Button = _make_button("Zurück zum Hauptmenü", &"MainMenuButton")
+	var menu_button: Button = _make_button(WlI18n.t("pause.menu"), &"MainMenuButton")
 	menu_button.pressed.connect(_on_main_menu_pressed)
 	content.add_child(menu_button)
 

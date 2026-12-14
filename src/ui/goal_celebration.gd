@@ -55,7 +55,7 @@ func _build() -> void:
 
 	_title = Label.new()
 	_title.name = "GoalTitle"
-	_title.text = "TOR!"
+	_title.text = WlI18n.t("goal.title")
 	_title.add_theme_font_override("font", WlType.font_display())
 	_title.add_theme_font_size_override("font_size", 52)
 	_title.add_theme_color_override("font_color", WlPalette.TEXT)
@@ -64,7 +64,7 @@ func _build() -> void:
 	column.add_child(_title)
 
 	var sub: Label = Label.new()
-	sub.text = "BALL IM NETZ"
+	sub.text = WlI18n.t("goal.sub")
 	sub.add_theme_font_override("font", WlType.font_mono())
 	sub.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
 	sub.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
@@ -78,7 +78,7 @@ func _build() -> void:
 	_banner.padding = 10.0
 	_banner.bevel = 6.0
 	var rule: Label = Label.new()
-	rule.text = "REGEL: TOR ZÄHLT NUR IM WASSER"
+	rule.text = WlI18n.t("goal.rule")
 	rule.add_theme_font_override("font", WlType.font_mono())
 	rule.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
 	rule.add_theme_color_override("font_color", WlPalette.NAVY_DEEP)

@@ -11,7 +11,6 @@ extends CanvasLayer
 signal rematch_requested
 signal menu_requested
 
-const TITLE_TEXT: String = "SPIELENDE"
 const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT"]
 const PANEL_WIDTH: float = 620.0
 const TEAM_BLUE: Color = WlPalette.TEAM_A
@@ -80,13 +79,13 @@ func _refresh() -> void:
 	_score_label.text = "%d  :  %d" % [score_a, score_b]
 	match winner:
 		MatchManager.TEAM_A:
-			_winner_label.text = "BLAU GEWINNT"
+			_winner_label.text = WlI18n.t("results.win_a")
 			_winner_label.add_theme_color_override("font_color", TEAM_BLUE)
 		MatchManager.TEAM_B:
-			_winner_label.text = "ORANGE GEWINNT"
+			_winner_label.text = WlI18n.t("results.win_b")
 			_winner_label.add_theme_color_override("font_color", TEAM_ORANGE)
 		_:
-			_winner_label.text = "UNENTSCHIEDEN"
+			_winner_label.text = WlI18n.t("results.draw")
 			_winner_label.add_theme_color_override("font_color", TEXT_WHITE)
 
 	var rules_text: String = ""
@@ -181,7 +180,7 @@ func _build_ui() -> void:
 	content.add_theme_constant_override("separation", 12)
 	_panel.add_child(content)
 
-	var title: Label = _make_label(TITLE_TEXT, 30)
+	var title: Label = _make_label(WlI18n.t("results.title"), 30)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
 
@@ -207,11 +206,11 @@ func _build_ui() -> void:
 
 	content.add_child(HSeparator.new())
 
-	_rematch_button = _make_button("Nochmal spielen", &"RematchButton")
+	_rematch_button = _make_button(WlI18n.t("results.rematch"), &"RematchButton")
 	_rematch_button.pressed.connect(_on_rematch_pressed)
 	content.add_child(_rematch_button)
 
-	var menu_button: Button = _make_button("Zum Hauptmenü", &"MainMenuButton")
+	var menu_button: Button = _make_button(WlI18n.t("results.menu"), &"MainMenuButton")
 	menu_button.pressed.connect(_on_menu_pressed)
 	content.add_child(menu_button)
 

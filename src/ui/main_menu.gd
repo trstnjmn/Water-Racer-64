@@ -11,7 +11,6 @@ signal quit_requested
 signal options_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
-const SUBTITLE_TEXT: String = "Rocket League trifft Wave Race"
 const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot", "Lokal 2–4"]
 const PANEL_WIDTH: float = 680.0
 
@@ -113,7 +112,7 @@ func _build_ui() -> void:
 	var title: Label = _make_label(TITLE_TEXT, 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_content.add_child(title)
-	var subtitle: Label = _make_label(SUBTITLE_TEXT, 14)
+	var subtitle: Label = _make_label(WlI18n.t("menu.subtitle"), 14)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	_content.add_child(subtitle)
@@ -123,19 +122,19 @@ func _build_ui() -> void:
 	_mode_select.mode_selected.connect(_on_mode_selected)
 	_content.add_child(_mode_select)
 
-	_start_button = _make_button("Match starten", &"StartButton")
+	_start_button = _make_button(WlI18n.t("menu.start"), &"StartButton")
 	_start_button.pressed.connect(_on_start_pressed)
 	_content.add_child(_start_button)
 
-	_resume_button = _make_button("Fortsetzen", &"ResumeButton")
+	_resume_button = _make_button(WlI18n.t("menu.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_content.add_child(_resume_button)
 
-	_options_button = _make_button("Optionen", &"OptionsButton")
+	_options_button = _make_button(WlI18n.t("menu.options"), &"OptionsButton")
 	_options_button.pressed.connect(_on_options_pressed)
 	_content.add_child(_options_button)
 
-	var quit_button: Button = _make_button("Beenden", &"QuitButton")
+	var quit_button: Button = _make_button(WlI18n.t("menu.quit"), &"QuitButton")
 	quit_button.pressed.connect(_on_quit_pressed)
 	_content.add_child(quit_button)
 

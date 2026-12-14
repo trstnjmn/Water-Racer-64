@@ -12,6 +12,7 @@ signal settings_changed
 var _camera_ref: MatchCamera = null
 ## action name -> physical keycode. Leer = InputMap-Default beibehalten.
 var input_bindings: Dictionary = {}
+@export_range(0, 1, 1) var language: int = WlI18n.Language.DE
 
 ## Duration 0 means an unlimited match (training). Mode values mirror
 ## [enum MatchManager.Mode]; kept as int to avoid a cyclic class dependency.
@@ -153,6 +154,12 @@ func set_reduce_motion(enabled: bool) -> void:
 	reduce_motion = enabled
 	settings_changed.emit()
 	apply_all()
+
+
+func set_language(value: int) -> void:
+	language = clampi(value, 0, 1)
+	WlI18n.set_language(language)
+	settings_changed.emit()
 
 
 func get_binding(action: String) -> int:
@@ -304,6 +311,7 @@ func to_store_values() -> Dictionary:
 		"match/duration": duration_sec,
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
+		"ui/language": language,
 		"input/steer_left": get_binding("steer_left"),
 		"input/steer_right": get_binding("steer_right"),
 		"input/throttle": get_binding("throttle"),
@@ -342,6 +350,8 @@ func load_from_user() -> void:
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	language = _clamped_int(values.get("ui/language", language), language, 0, 1)
+	WlI18n.set_language(language)
 	for action: String in ["steer_left", "steer_right", "throttle", "brake_reverse", "jump", "boost", "ball_cam_toggle"]:
 		var raw: Variant = values.get("input/" + action, 0)
 		if raw is int and int(raw) != 0:

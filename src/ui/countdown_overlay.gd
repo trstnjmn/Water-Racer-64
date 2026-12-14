@@ -39,7 +39,7 @@ func _build() -> void:
 
 	_caption = Label.new()
 	_caption.name = "Caption"
-	_caption.text = "KICKOFF"
+	_caption.text = WlI18n.t("countdown.kickoff")
 	_caption.set_anchors_preset(Control.PRESET_CENTER)
 	_caption.position = Vector2(0.0, 78.0)
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

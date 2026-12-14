@@ -56,7 +56,7 @@ func _build() -> void:
 	_panel.add_child(column)
 
 	var title: Label = Label.new()
-	title.text = "TRAINING // STEUERUNG"
+	title.text = WlI18n.t("training.title")
 	title.add_theme_font_override("font", WlType.font_display())
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", WlPalette.TEXT)
@@ -86,7 +86,7 @@ func _build() -> void:
 		column.add_child(row)
 
 	var drills_title: Label = Label.new()
-	drills_title.text = "DRILLS"
+	drills_title.text = WlI18n.t("training.drills")
 	drills_title.add_theme_font_override("font", WlType.font_display())
 	drills_title.add_theme_font_size_override("font_size", 20)
 	drills_title.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT)

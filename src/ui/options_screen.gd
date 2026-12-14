@@ -113,7 +113,7 @@ func _build() -> void:
 
 	var title: Label = Label.new()
 	title.name = "Title"
-	title.text = "OPTIONEN"
+	title.text = WlI18n.t("options.title")
 	title.add_theme_font_override("font", WlType.font_display())
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", WlPalette.TEXT)
@@ -122,7 +122,7 @@ func _build() -> void:
 
 	_back_button = WlButton.new()
 	_back_button.name = "BackButton"
-	_back_button.text = "ZURÜCK"
+	_back_button.text = WlI18n.t("options.back")
 	_back_button.custom_minimum_size = Vector2(160.0, 42.0)
 	_back_button.pressed.connect(_on_back_pressed)
 	header.add_child(_back_button)

@@ -7,7 +7,6 @@ extends WlPanel
 ## and weather are fully wired; the Spec 2.4 gimmicks remain "later phases" and
 ## are therefore not offered as dead buttons.
 
-const TITLE_TEXT: String = "OPTIONEN"
 const PANEL_WIDTH: float = 430.0
 
 var _settings: MatchSettings
@@ -16,6 +15,7 @@ var _weather_option: OptionButton
 var _duration: OptionButton
 var _goal_limit: OptionButton
 var _mercy: OptionButton
+var _language: OptionButton
 var _quality: OptionButton
 var _fov_slider: HSlider
 var _camera_smooth_slider: HSlider
@@ -43,7 +43,7 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", 10)
 	add_child(root)
 
-	var title: Label = _make_label(TITLE_TEXT, 18)
+	var title: Label = _make_label(WlI18n.t("options.title"), 18)
 	root.add_child(title)
 
 	_duration = OptionButton.new()
@@ -52,7 +52,7 @@ func _ready() -> void:
 	for label: String in MatchSettings.DURATION_LABELS:
 		_duration.add_item(label)
 	_duration.item_selected.connect(_on_duration_selected)
-	root.add_child(_make_row("Match-Dauer", _duration, WlIcons.Icon.CLOCK))
+	root.add_child(_make_row(WlI18n.t("options.duration"), _duration, WlIcons.Icon.CLOCK))
 
 	_goal_limit = OptionButton.new()
 	_goal_limit.name = "GoalLimitOption"
@@ -60,7 +60,7 @@ func _ready() -> void:
 	for label: String in MatchSettings.GOAL_LIMIT_LABELS:
 		_goal_limit.add_item(label)
 	_goal_limit.item_selected.connect(_on_goal_limit_selected)
-	root.add_child(_make_row("Tor-Limit", _goal_limit, WlIcons.Icon.GOAL))
+	root.add_child(_make_row(WlI18n.t("options.goal_limit"), _goal_limit, WlIcons.Icon.GOAL))
 
 	_mercy = OptionButton.new()
 	_mercy.name = "MercyOption"
@@ -68,7 +68,15 @@ func _ready() -> void:
 	for label: String in MatchSettings.MERCY_LABELS:
 		_mercy.add_item(label)
 	_mercy.item_selected.connect(_on_mercy_selected)
-	root.add_child(_make_row("Mercy-Regel", _mercy, WlIcons.Icon.GOAL))
+	root.add_child(_make_row(WlI18n.t("options.mercy"), _mercy, WlIcons.Icon.GOAL))
+
+	_language = OptionButton.new()
+	_language.name = "LanguageOption"
+	_language.custom_minimum_size = Vector2(180.0, 0.0)
+	_language.add_item("Deutsch")
+	_language.add_item("English")
+	_language.item_selected.connect(_on_language_selected)
+	root.add_child(_make_row("Sprache / Language", _language, WlIcons.Icon.SOUND))
 
 	root.add_child(_make_label("GRAFIK & KAMERA", 13))
 
@@ -78,23 +86,23 @@ func _ready() -> void:
 	for label: String in ["Niedrig", "Mittel", "Hoch"]:
 		_quality.add_item(label)
 	_quality.item_selected.connect(_on_quality_selected)
-	root.add_child(_make_row("Qualität", _quality, WlIcons.Icon.GEAR))
+	root.add_child(_make_row(WlI18n.t("options.quality"), _quality, WlIcons.Icon.GEAR))
 
 	_fov_slider = _make_slider(70.0, 130.0, 1.0)
 	_fov_slider.value_changed.connect(_on_fov_changed)
-	root.add_child(_make_row("Sichtfeld", _fov_slider, WlIcons.Icon.RADAR))
+	root.add_child(_make_row(WlI18n.t("options.fov"), _fov_slider, WlIcons.Icon.RADAR))
 
 	_camera_smooth_slider = _make_slider(5.0, 35.0, 1.0)
 	_camera_smooth_slider.value_changed.connect(_on_camera_smooth_changed)
-	root.add_child(_make_row("Kamera-Führung", _camera_smooth_slider, WlIcons.Icon.RADAR))
+	root.add_child(_make_row(WlI18n.t("options.camera"), _camera_smooth_slider, WlIcons.Icon.RADAR))
 
 	_look_sensitivity_slider = _make_slider(0.4, 2.0, 0.05)
 	_look_sensitivity_slider.value_changed.connect(_on_look_sensitivity_changed)
-	root.add_child(_make_row("Look-Sensitivität", _look_sensitivity_slider, WlIcons.Icon.INPUT))
+	root.add_child(_make_row(WlI18n.t("options.sensitivity"), _look_sensitivity_slider, WlIcons.Icon.INPUT))
 
 	_look_deadzone_slider = _make_slider(0.02, 0.4, 0.01)
 	_look_deadzone_slider.value_changed.connect(_on_look_deadzone_changed)
-	root.add_child(_make_row("Stick-Totzone", _look_deadzone_slider, WlIcons.Icon.INPUT))
+	root.add_child(_make_row(WlI18n.t("options.deadzone"), _look_deadzone_slider, WlIcons.Icon.INPUT))
 
 	_remap_panel = InputRemapPanel.new()
 	_remap_panel.name = "InputRemap"
@@ -106,7 +114,7 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.TIME_LABELS:
 		_time_option.add_item(label)
 	_time_option.item_selected.connect(_on_time_selected)
-	root.add_child(_make_row("Tageszeit", _time_option, WlIcons.Icon.SUN))
+	root.add_child(_make_row(WlI18n.t("options.time"), _time_option, WlIcons.Icon.SUN))
 
 	_weather_option = OptionButton.new()
 	_weather_option.name = "WeatherOption"
@@ -114,7 +122,7 @@ func _ready() -> void:
 	for label: String in EnvironmentManager.WEATHER_LABELS:
 		_weather_option.add_item(label)
 	_weather_option.item_selected.connect(_on_weather_selected)
-	root.add_child(_make_row("Wetter", _weather_option, WlIcons.Icon.RAIN))
+	root.add_child(_make_row(WlI18n.t("options.weather"), _weather_option, WlIcons.Icon.RAIN))
 
 	_ball_cam = CheckButton.new()
 	_ball_cam.name = "BallCamDefault"
@@ -128,7 +136,7 @@ func _ready() -> void:
 	for count: int in [2, 3, 4]:
 		_local_players.add_item("%d Spieler" % count)
 	_local_players.item_selected.connect(_on_local_players_selected)
-	root.add_child(_make_row("Lokale Spieler", _local_players, WlIcons.Icon.INPUT))
+	root.add_child(_make_row(WlI18n.t("options.local_players"), _local_players, WlIcons.Icon.INPUT))
 
 	_fill_bots = CheckButton.new()
 	_fill_bots.name = "FillBots"
@@ -191,6 +199,7 @@ func _refresh() -> void:
 	_duration.select(_settings.duration_index())
 	_goal_limit.select(_settings.goal_limit_index())
 	_mercy.select(_settings.mercy_index())
+	_language.select(clampi(_settings.language, 0, 1))
 	_quality.select(clampi(_settings.graphics_quality, 0, 2))
 	_fov_slider.set_value_no_signal(_settings.camera_fov)
 	_camera_smooth_slider.set_value_no_signal(_settings.camera_stiffness)
@@ -218,6 +227,11 @@ func _make_slider(min_value: float, max_value: float, step: float) -> HSlider:
 	slider.custom_minimum_size = Vector2(260.0, 22.0)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return slider
+
+
+func _on_language_selected(index: int) -> void:
+	if _settings != null:
+		_settings.set_language(index)
 
 
 func _on_quality_selected(index: int) -> void:
