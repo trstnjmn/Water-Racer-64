@@ -119,6 +119,13 @@ func _set_status(text: String) -> void:
 		_status.text = "› " + text
 
 
+func _input(event: InputEvent) -> void:
+	# Dieses Fenster ist bewusst Tastatur/Maus-only: ein Gamepad darf hier
+	# keine Buttons oder Slider auslösen (passiert sonst versehentlich im Match).
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# F3/F4/F8 liegen jetzt in GameRoot, damit sie auch bei geschlossenem
 	# Fenster funktionieren. Hier nur die Auslöser im sichtbaren Fenster.

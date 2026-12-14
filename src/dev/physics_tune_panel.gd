@@ -158,6 +158,11 @@ func toggle() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Physik-Tuning bleibt Tastatur/Maus-only, damit der Controller während
+	# des Spiels keine Werte versehentlich verstellt.
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		get_viewport().set_input_as_handled()
+		return
 	if not visible:
 		return
 	if event.is_action_pressed("ui_cancel"):
