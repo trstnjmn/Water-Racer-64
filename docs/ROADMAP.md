@@ -87,7 +87,7 @@ Alles wird zur Laufzeit verdrahtet; `run/main_scene` ist aktuell
 | Modi | `MatchManager.Mode` | Training, 1v1, Bot-vs-Bot |
 | AI | `src/ai/bot_controller.gd` | 1 Bot pro Team, Angriff/Verteidigung/Boost/Recovery |
 | Kamera | `src/camera/match_camera.gd`, `dev_free_camera.gd` | Chase-Cam, Ball-Cam, FOV, Free-Cam (F8) |
-| UI | `src/ui/match_hud.gd`, `main_menu.gd`, `pause_menu.gd`, `match_settings.gd`, `options_panel.gd` | HUD, Menüs, Optionen (Audio/Wetter/Gimmicks) |
+| UI | `src/ui/match_hud.gd`, `main_menu.gd`, `pause_menu.gd`, `match_settings.gd`, `options_panel.gd` | HUD, Menüs, Optionen (Audio/Wetter/Gimmicks), Persistenz via `SettingsStore` |
 | Audio | `src/audio/audio_manager.gd` | Synthetisierte Engine/Boost/Musik + 2 echte SFX |
 | Environment | `src/environment/environment_manager.gd`, `coastal_environment.gd`, `model_loader.gd` | Tageszeit, Wetter (Regen/Sturm), Küste |
 | Gimmicks | `src/gimmicks/gimmick_manager.gd` + Einzel-Scripts | Delfinwellen, Delfin-Gegner, Enten, Wal |
@@ -110,7 +110,7 @@ Größe: `S` ≤ halber Tag · `M` 1–2 Tage · `L` 3–5 Tage · `XL` > 1 Woch
 | ID | Task | Größe | Hängt ab von | Status |
 |---|---|---|---|---|
 | WL-001 | Ergebnis-Screen + Match-End-Flow (Soft-Lock beheben) | M | – | DONE |
-| WL-002 | Einstellungen persistent speichern | S | – | TODO |
+| WL-002 | Einstellungen persistent speichern | S | – | DONE |
 | WL-003 | Echte Spiel-Szene + Dev/Release-Trennung | M | – | TODO |
 | WL-004 | Export-Presets, Version, Build-Pipeline | S | WL-003 | TODO |
 | WL-005 | Teilnehmer-/Roster-Refactor (N Skier pro Team) | L | – | TODO |
@@ -664,6 +664,7 @@ Format: `Datum · Agent · Task · Commit · Notiz`
 |---|---|---|---|---|
 | 2026-12-14 | Analyse | – | `04e064c` | Roadmap erstellt |
 | 2026-12-14 | Build-Agent | WL-001 | uncommitted | `src/ui/match_results.gd` + Verdrahtung; Pause öffnet jetzt auch bei `ENDED`; Headless-Check (Results → Rematch → End → Menü) PASS. Spec-Artefakt in `openspec/spec.md` entfernt. |
+| 2026-12-14 | OpenCode | WL-002 | `ce7578a` | `SettingsStore` (ConfigFile in `user://wave_league.cfg`), `MatchSettings.load_from_user()/save_to_user()`, Validierung/Clamping aller Werte. Variante **Debounce 0,5 s** gewählt: Slider erzeugen viele Events, aber nur eine Schreiboperation; zusätzlich Save bei Quit und `_exit_tree`. Defekte Datei → Defaults ohne Fehler. Headless-Roundtrip + Bad-File-Test PASS. |
 
 ---
 
