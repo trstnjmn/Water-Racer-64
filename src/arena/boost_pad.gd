@@ -67,6 +67,13 @@ func set_simulation_time(time_sec: float) -> void:
 	_external_time = true
 
 
+## Beta-Option „Unendlich Boost": Pad unsichtbar und ohne Pickup-Kollision.
+func set_enabled(enabled: bool) -> void:
+	visible = enabled
+	if is_instance_valid(_area):
+		_area.monitoring = enabled
+
+
 func is_on_cooldown() -> bool:
 	return _cooldown_remaining > 0.0
 

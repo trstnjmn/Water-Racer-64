@@ -67,6 +67,9 @@ neuere Version, erscheint ein Dialog mit Versionshinweisen und den Buttons:
 - **Release-Seite** — öffnet die Release-Seite im Browser;
 - **Später** — schließt den Dialog.
 
+In den Optionen gibt es dafür **Automatisch nach Updates suchen** sowie
+**Jetzt nach Update suchen** für eine manuelle Prüfung.
+
 Das eigene Programm kann sich unter Windows nicht selbst überschreiben.
 Deshalb installiert der Updater nicht automatisch, sondern stellt das Archiv
 bereit — du entpackst es über das bestehende Spiel.

@@ -43,7 +43,8 @@ func update_positions() -> void:
 	_pad_active.resize(_pads.size())
 	for index: int in range(_pads.size()):
 		var pad: Node3D = _pads[index]
-		if not is_instance_valid(pad):
+		if not is_instance_valid(pad) or not pad.visible:
+			_pad_active[index] = 0
 			continue
 		_pad_points[index] = _world_to_radar(pad.global_position)
 		_pad_active[index] = 1 if not bool(pad.call("is_on_cooldown")) else 0
@@ -66,7 +67,7 @@ func setup(participants: Array[JetSki], ball: Node3D, arena: Node3D) -> void:
 	if is_instance_valid(arena):
 		var raw_pads: Array = arena.call("get_boost_pads") as Array
 		for pad: Node3D in raw_pads:
-			if is_instance_valid(pad):
+			if is_instance_valid(pad) and pad.visible:
 				_pads.append(pad)
 	_rebuild_geometry()
 

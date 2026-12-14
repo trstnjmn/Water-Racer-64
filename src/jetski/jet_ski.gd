@@ -103,6 +103,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var jump_hold_force: float = 22.0
 @export var jump_cooldown_sec: float = 0.25
 @export var boost_capacity_sec: float = 3.0
+## Debug/Beta-Option: Boost verbraucht keinen Tank und kennt kein Limit.
+@export var infinite_boost: bool = false
 ## Tank level restored by a kickoff reset (Rocket League style partial start).
 @export_range(0.0, 100.0, 1.0) var kickoff_boost_percent: float = 33.0
 
@@ -420,6 +422,8 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 
 ## Current boost tank level as a percentage (0-100).
 func get_boost_percent() -> float:
+	if infinite_boost:
+		return 100.0
 	var capacity: float = maxf(boost_capacity_sec, 0.001)
 	return clampf(_boost_charge / capacity * 100.0, 0.0, 100.0)
 
@@ -478,8 +482,10 @@ func _physics_process(delta: float) -> void:
 	_update_surface_contact()
 	_update_water_state(delta, in_water)
 
-	var boost_active: bool = _controls_enabled and controls.boost and _boost_charge > 0.0
-	if boost_active:
+	var boost_active: bool = (
+		_controls_enabled and controls.boost and (infinite_boost or _boost_charge > 0.0)
+	)
+	if boost_active and not infinite_boost:
 		_boost_charge = maxf(_boost_charge - delta, 0.0)
 	_sync_probe_scales(boost_active)
 

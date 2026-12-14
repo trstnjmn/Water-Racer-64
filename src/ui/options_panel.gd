@@ -23,6 +23,9 @@ var _look_sensitivity_slider: HSlider
 var _look_deadzone_slider: HSlider
 var _remap_panel: InputRemapPanel
 var _font_scale_slider: HSlider
+var _infinite_boost: CheckButton
+var _auto_updates: CheckButton
+var _check_updates_button: Button
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
@@ -157,6 +160,27 @@ func _ready() -> void:
 	_ui_sound.toggled.connect(_on_ui_sound_toggled)
 	root.add_child(_ui_sound)
 
+	root.add_child(_make_label("GAMEPLAY & UPDATES", 13))
+
+	_infinite_boost = CheckButton.new()
+	_infinite_boost.name = "InfiniteBoost"
+	_infinite_boost.text = "Unendlich Boost (Pads ausgeblendet)"
+	_infinite_boost.toggled.connect(_on_infinite_boost_toggled)
+	root.add_child(_infinite_boost)
+
+	_auto_updates = CheckButton.new()
+	_auto_updates.name = "AutoUpdates"
+	_auto_updates.text = "Automatisch nach Updates suchen"
+	_auto_updates.toggled.connect(_on_auto_updates_toggled)
+	root.add_child(_auto_updates)
+
+	_check_updates_button = WlButton.new()
+	_check_updates_button.name = "CheckUpdatesButton"
+	_check_updates_button.text = "JETZT NACH UPDATE SUCHEN"
+	_check_updates_button.custom_minimum_size = Vector2(0.0, 38.0)
+	_check_updates_button.pressed.connect(_on_check_updates_pressed)
+	root.add_child(_check_updates_button)
+
 	_font_scale_slider = _make_slider(0.8, 1.6, 0.05)
 	_font_scale_slider.value_changed.connect(_on_font_scale_changed)
 	root.add_child(_make_row("Schriftgröße", _font_scale_slider, WlIcons.Icon.SOUND))
@@ -218,6 +242,8 @@ func _refresh() -> void:
 	_reduce_motion.set_pressed_no_signal(_settings.reduce_motion)
 	_ui_sound.set_pressed_no_signal(_settings.ui_sound_enabled)
 	_font_scale_slider.set_value_no_signal(_settings.font_scale)
+	_infinite_boost.set_pressed_no_signal(_settings.infinite_boost)
+	_auto_updates.set_pressed_no_signal(_settings.auto_updates)
 	for index: int in range(_gimmick_checks.size()):
 		_gimmick_checks[index].set_pressed_no_signal(_settings.is_gimmick_enabled(index))
 	for bus: StringName in _sliders:
@@ -233,6 +259,21 @@ func _make_slider(min_value: float, max_value: float, step: float) -> HSlider:
 	slider.custom_minimum_size = Vector2(260.0, 22.0)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return slider
+
+
+func _on_infinite_boost_toggled(enabled: bool) -> void:
+	if _settings != null:
+		_settings.set_infinite_boost(enabled)
+
+
+func _on_auto_updates_toggled(enabled: bool) -> void:
+	if _settings != null:
+		_settings.set_auto_updates(enabled)
+
+
+func _on_check_updates_pressed() -> void:
+	if UpdateChecker.instance != null:
+		UpdateChecker.instance.check()
 
 
 func _on_font_scale_changed(value: float) -> void:

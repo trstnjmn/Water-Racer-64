@@ -127,6 +127,7 @@ func _ready() -> void:
 	if _hud != null and _environment_manager != null:
 		_hud.call("set_environment", _environment_manager)
 	PhysicsTuning.apply_all(self)
+	_apply_gameplay_options()
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
@@ -257,8 +258,24 @@ func _create_settings() -> void:
 
 ## Makes the options-panel dev switch effective immediately, also from the
 ## pause menu while the tree is paused.
+func _apply_gameplay_options() -> void:
+	if _settings == null:
+		return
+	for ski: JetSki in _all_skis:
+		if is_instance_valid(ski):
+			ski.set("infinite_boost", _settings.infinite_boost)
+	if is_instance_valid(_arena):
+		var pads: Array = _arena.call("get_boost_pads") as Array
+		for pad: Node3D in pads:
+			if is_instance_valid(pad):
+				pad.call("set_enabled", not _settings.infinite_boost)
+	if _update_checker != null:
+		_update_checker.auto_check_enabled = _settings.auto_updates
+
+
 func _on_settings_changed() -> void:
 	_settings.apply_graphics(_water)
+	_apply_gameplay_options()
 	if _dev_panel != null:
 		_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
 	if _environment_manager != null:
@@ -781,7 +798,12 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
-	if not OS.is_debug_build() and not _update_checked:
+	if (
+		not OS.is_debug_build()
+		and _settings.auto_updates
+		and not _update_checked
+		and _update_checker != null
+	):
 		_update_checked = true
 		_update_checker.call("check")
 	Engine.time_scale = 1.0

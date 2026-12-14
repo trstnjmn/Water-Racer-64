@@ -57,6 +57,8 @@ const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 ## Accessibility / Präsentation (D06).
 @export var reduce_motion: bool = false
 @export var ui_sound_enabled: bool = true
+@export var infinite_boost: bool = false
+@export var auto_updates: bool = true
 @export_range(0.8, 1.6, 0.05) var font_scale: float = 1.0
 
 
@@ -246,6 +248,22 @@ func set_mercy_goal_diff(value: int) -> void:
 	settings_changed.emit()
 
 
+func set_infinite_boost(enabled: bool) -> void:
+	if infinite_boost == enabled:
+		return
+	infinite_boost = enabled
+	settings_changed.emit()
+	apply_all()
+
+
+func set_auto_updates(enabled: bool) -> void:
+	if auto_updates == enabled:
+		return
+	auto_updates = enabled
+	settings_changed.emit()
+	apply_all()
+
+
 func set_font_scale(value: float) -> void:
 	font_scale = clampf(value, 0.8, 1.6)
 	WlType.set_font_scale(font_scale)
@@ -343,6 +361,8 @@ func to_store_values() -> Dictionary:
 		"accessibility/reduce_motion": reduce_motion,
 		"accessibility/ui_sound": ui_sound_enabled,
 		"accessibility/font_scale": font_scale,
+		"gameplay/infinite_boost": infinite_boost,
+		"updates/auto": auto_updates,
 	}
 
 
@@ -388,6 +408,8 @@ func load_from_user() -> void:
 	reduce_motion = _flag(values.get("accessibility/reduce_motion", reduce_motion), reduce_motion)
 	ui_sound_enabled = _flag(values.get("accessibility/ui_sound", ui_sound_enabled), ui_sound_enabled)
 	font_scale = _clamped_float(values.get("accessibility/font_scale", font_scale), font_scale, 0.8, 1.6)
+	infinite_boost = _flag(values.get("gameplay/infinite_boost", infinite_boost), infinite_boost)
+	auto_updates = _flag(values.get("updates/auto", auto_updates), auto_updates)
 	WlType.set_font_scale(font_scale)
 
 

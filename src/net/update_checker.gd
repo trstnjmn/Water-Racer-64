@@ -24,9 +24,13 @@ var latest_version: String = ""
 var latest_notes: String = ""
 var latest_url: String = ""
 var downloaded_path: String = ""
+var auto_check_enabled: bool = true
+
+static var instance: UpdateChecker = null
 
 
 func _ready() -> void:
+	instance = self
 	_http = HTTPRequest.new()
 	_http.name = "ReleaseCheck"
 	add_child(_http)
@@ -35,6 +39,11 @@ func _ready() -> void:
 	_download.name = "AssetDownload"
 	add_child(_download)
 	_download.request_completed.connect(_on_asset_downloaded)
+
+
+func _exit_tree() -> void:
+	if instance == self:
+		instance = null
 
 
 func check() -> void:
