@@ -9,6 +9,8 @@ extends Resource
 
 signal settings_changed
 
+var _camera_ref: MatchCamera = null
+
 ## Duration 0 means an unlimited match (training). Mode values mirror
 ## [enum MatchManager.Mode]; kept as int to avoid a cyclic class dependency.
 const DEFAULT_MODE: int = 1
@@ -40,6 +42,12 @@ const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
+## Grafik/Kamera/Controller (WL-011).
+@export_range(0, 2, 1) var graphics_quality: int = 2
+@export_range(70.0, 130.0, 1.0) var camera_fov: float = 105.0
+@export_range(5.0, 35.0, 1.0) var camera_stiffness: float = 18.0
+@export_range(0.4, 2.0, 0.05) var look_sensitivity: float = 1.0
+@export_range(0.02, 0.4, 0.01) var look_deadzone: float = 0.18
 ## Match-Regeln (WL-006).
 @export var goal_limit: int = 5
 @export var mercy_goal_diff: int = 5
@@ -145,6 +153,39 @@ func set_reduce_motion(enabled: bool) -> void:
 	apply_all()
 
 
+func set_graphics_quality(value: int) -> void:
+	var clamped: int = clampi(value, 0, 2)
+	if graphics_quality == clamped:
+		return
+	graphics_quality = clamped
+	settings_changed.emit()
+	apply_graphics(null)
+
+
+func set_camera_fov(value: float) -> void:
+	camera_fov = clampf(value, 70.0, 130.0)
+	settings_changed.emit()
+	_apply_camera()
+
+
+func set_camera_stiffness(value: float) -> void:
+	camera_stiffness = clampf(value, 5.0, 35.0)
+	settings_changed.emit()
+	_apply_camera()
+
+
+func set_look_sensitivity(value: float) -> void:
+	look_sensitivity = clampf(value, 0.4, 2.0)
+	settings_changed.emit()
+	_apply_camera()
+
+
+func set_look_deadzone(value: float) -> void:
+	look_deadzone = clampf(value, 0.02, 0.4)
+	settings_changed.emit()
+	_apply_camera()
+
+
 func set_goal_limit(value: int) -> void:
 	var clamped: int = clampi(value, 0, 20)
 	if goal_limit == clamped:
@@ -227,6 +268,11 @@ func to_store_values() -> Dictionary:
 		"match/duration": duration_sec,
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
+		"graphics/quality": graphics_quality,
+		"camera/fov": camera_fov,
+		"camera/stiffness": camera_stiffness,
+		"controller/look_sensitivity": look_sensitivity,
+		"controller/look_deadzone": look_deadzone,
 		"match/goal_limit": goal_limit,
 		"match/mercy_diff": mercy_goal_diff,
 		"camera/ball_cam": ball_cam_default,
@@ -253,6 +299,11 @@ func load_from_user() -> void:
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	graphics_quality = _clamped_int(values.get("graphics/quality", graphics_quality), graphics_quality, 0, 2)
+	camera_fov = _clamped_float(values.get("camera/fov", camera_fov), camera_fov, 70.0, 130.0)
+	camera_stiffness = _clamped_float(values.get("camera/stiffness", camera_stiffness), camera_stiffness, 5.0, 35.0)
+	look_sensitivity = _clamped_float(values.get("controller/look_sensitivity", look_sensitivity), look_sensitivity, 0.4, 2.0)
+	look_deadzone = _clamped_float(values.get("controller/look_deadzone", look_deadzone), look_deadzone, 0.02, 0.4)
 	goal_limit = _clamped_int(values.get("match/goal_limit", goal_limit), goal_limit, 0, 20)
 	mercy_goal_diff = _clamped_int(values.get("match/mercy_diff", mercy_goal_diff), mercy_goal_diff, 0, 20)
 	ball_cam_default = _flag(values.get("camera/ball_cam", ball_cam_default), ball_cam_default)
@@ -301,7 +352,28 @@ func apply_all(camera: MatchCamera = null) -> void:
 	BlueprintBackdrop.motion_enabled = not reduce_motion
 	WlUiAudio.enabled = ui_sound_enabled
 	if camera != null:
+		_camera_ref = camera
 		camera.set_ball_cam_enabled(ball_cam_default)
+	_apply_camera()
+
+
+func _apply_camera() -> void:
+	if _camera_ref == null or not is_instance_valid(_camera_ref):
+		return
+	_camera_ref.set("base_fov", camera_fov)
+	_camera_ref.set("camera_stiffness", camera_stiffness)
+	_camera_ref.set("max_look_yaw", 1.75 * look_sensitivity)
+	_camera_ref.set("look_deadzone", look_deadzone)
+
+
+## Water-Mesh-Auflösung an die Qualitätsstufe anpassen (0 = niedrig, 2 = hoch).
+func apply_graphics(water: Node3D) -> void:
+	var segments: Array[Vector2i] = [
+		Vector2i(120, 96), Vector2i(180, 144), Vector2i(240, 195)
+	]
+	var target: Vector2i = segments[clampi(graphics_quality, 0, 2)]
+	if water != null:
+		water.set("mesh_segments", target)
 
 
 func apply_audio() -> void:

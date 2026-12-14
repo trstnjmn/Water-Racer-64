@@ -16,6 +16,11 @@ var _weather_option: OptionButton
 var _duration: OptionButton
 var _goal_limit: OptionButton
 var _mercy: OptionButton
+var _quality: OptionButton
+var _fov_slider: HSlider
+var _camera_smooth_slider: HSlider
+var _look_sensitivity_slider: HSlider
+var _look_deadzone_slider: HSlider
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
@@ -63,6 +68,32 @@ func _ready() -> void:
 		_mercy.add_item(label)
 	_mercy.item_selected.connect(_on_mercy_selected)
 	root.add_child(_make_row("Mercy-Regel", _mercy, WlIcons.Icon.GOAL))
+
+	root.add_child(_make_label("GRAFIK & KAMERA", 13))
+
+	_quality = OptionButton.new()
+	_quality.name = "GraphicsQuality"
+	_quality.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in ["Niedrig", "Mittel", "Hoch"]:
+		_quality.add_item(label)
+	_quality.item_selected.connect(_on_quality_selected)
+	root.add_child(_make_row("Qualität", _quality, WlIcons.Icon.GEAR))
+
+	_fov_slider = _make_slider(70.0, 130.0, 1.0)
+	_fov_slider.value_changed.connect(_on_fov_changed)
+	root.add_child(_make_row("Sichtfeld", _fov_slider, WlIcons.Icon.RADAR))
+
+	_camera_smooth_slider = _make_slider(5.0, 35.0, 1.0)
+	_camera_smooth_slider.value_changed.connect(_on_camera_smooth_changed)
+	root.add_child(_make_row("Kamera-Führung", _camera_smooth_slider, WlIcons.Icon.RADAR))
+
+	_look_sensitivity_slider = _make_slider(0.4, 2.0, 0.05)
+	_look_sensitivity_slider.value_changed.connect(_on_look_sensitivity_changed)
+	root.add_child(_make_row("Look-Sensitivität", _look_sensitivity_slider, WlIcons.Icon.INPUT))
+
+	_look_deadzone_slider = _make_slider(0.02, 0.4, 0.01)
+	_look_deadzone_slider.value_changed.connect(_on_look_deadzone_changed)
+	root.add_child(_make_row("Stick-Totzone", _look_deadzone_slider, WlIcons.Icon.INPUT))
 
 	_time_option = OptionButton.new()
 	_time_option.name = "TimeOfDayOption"
@@ -154,6 +185,11 @@ func _refresh() -> void:
 	_duration.select(_settings.duration_index())
 	_goal_limit.select(_settings.goal_limit_index())
 	_mercy.select(_settings.mercy_index())
+	_quality.select(clampi(_settings.graphics_quality, 0, 2))
+	_fov_slider.set_value_no_signal(_settings.camera_fov)
+	_camera_smooth_slider.set_value_no_signal(_settings.camera_stiffness)
+	_look_sensitivity_slider.set_value_no_signal(_settings.look_sensitivity)
+	_look_deadzone_slider.set_value_no_signal(_settings.look_deadzone)
 	_time_option.select(_settings.time_of_day)
 	_weather_option.select(_settings.weather)
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
@@ -166,6 +202,41 @@ func _refresh() -> void:
 	for bus: StringName in _sliders:
 		var slider: HSlider = _sliders[bus] as HSlider
 		slider.set_value_no_signal(_settings.get_volume(bus))
+
+
+func _make_slider(min_value: float, max_value: float, step: float) -> HSlider:
+	var slider: HSlider = HSlider.new()
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = step
+	slider.custom_minimum_size = Vector2(260.0, 22.0)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return slider
+
+
+func _on_quality_selected(index: int) -> void:
+	if _settings != null:
+		_settings.set_graphics_quality(index)
+
+
+func _on_fov_changed(value: float) -> void:
+	if _settings != null:
+		_settings.set_camera_fov(value)
+
+
+func _on_camera_smooth_changed(value: float) -> void:
+	if _settings != null:
+		_settings.set_camera_stiffness(value)
+
+
+func _on_look_sensitivity_changed(value: float) -> void:
+	if _settings != null:
+		_settings.set_look_sensitivity(value)
+
+
+func _on_look_deadzone_changed(value: float) -> void:
+	if _settings != null:
+		_settings.set_look_deadzone(value)
 
 
 func _make_row(text: String, control: Control, icon: int = -1) -> HBoxContainer:

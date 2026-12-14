@@ -236,6 +236,7 @@ func _create_settings() -> void:
 ## Makes the options-panel dev switch effective immediately, also from the
 ## pause menu while the tree is paused.
 func _on_settings_changed() -> void:
+	_settings.apply_graphics(_water)
 	if _dev_panel != null:
 		_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
 	if _environment_manager != null:
