@@ -609,6 +609,7 @@ func _start_match() -> void:
 	if _transition != null:
 		_transition.call("wipe")
 	_apply_mode(_settings.mode)
+	_match_manager.call("set_rules", _settings.goal_limit, _settings.mercy_goal_diff)
 	var sunset: bool = _settings.time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING
 	var track: int = AudioManager.MusicTrack.MATCH_SUNSET if sunset else AudioManager.MusicTrack.MATCH_SUNNY
 	if _settings.mode == MatchManager.Mode.TRAINING:

@@ -37,6 +37,10 @@ const TEAM_B: int = 1
 @export var initial_countdown_sec: float = 3.0
 @export var kickoff_countdown_sec: float = 2.0
 @export var goal_pause_sec: float = 1.5
+## 0 = kein Tor-Limit. Das erste Team, das dieses Torziel erreicht, gewinnt.
+@export_range(0, 20, 1) var goal_limit: int = 5
+## 0 = Mercy aus. Bei diesem Tordifferenz-Vorsprung endet das Match sofort.
+@export_range(0, 20, 1) var mercy_goal_diff: int = 5
 
 var _arena: WaveArena
 var _ball: RigidBody3D
@@ -51,6 +55,7 @@ var _overtime_elapsed: float = 0.0
 var _last_scoring_team: int = TEAM_A
 var _winner: int = -1
 var _sudden_death_goal: bool = false
+var _pending_end_winner: int = -1
 var _last_countdown_second: int = -1
 var _mode: int = Mode.ONE_V_ONE
 ## The menu owns this: the clock must not run before a match was started and
@@ -76,6 +81,7 @@ func setup(
 	_overtime_elapsed = 0.0
 	_winner = -1
 	_sudden_death_goal = false
+	_pending_end_winner = -1
 
 	if _arena != null:
 		_arena.set_auto_kickoff(false)
@@ -184,7 +190,9 @@ func _process(delta: float) -> void:
 		Phase.GOAL_SCORED:
 			_phase_timer = maxf(_phase_timer - delta, 0.0)
 			if _phase_timer <= 0.0:
-				if _sudden_death_goal:
+				if _pending_end_winner >= 0:
+					_end_match(_pending_end_winner)
+				elif _sudden_death_goal:
 					_end_match(_last_scoring_team)
 				else:
 					_begin_kickoff_countdown()
@@ -241,6 +249,21 @@ func is_overtime() -> bool:
 	return _phase == Phase.OVERTIME
 
 
+func get_goal_limit() -> int:
+	return goal_limit
+
+
+func get_mercy_goal_diff() -> int:
+	return mercy_goal_diff
+
+
+## Wird vom Menü vor dem Kickoff gesetzt, ohne den laufenden Match-State zu
+## verändern.
+func set_rules(limit: int, mercy_diff: int) -> void:
+	goal_limit = clampi(limit, 0, 20)
+	mercy_goal_diff = clampi(mercy_diff, 0, 20)
+
+
 # --- Dev panel triggers ---------------------------------------------------
 
 ## Scores for [param scoring_team]. Only effective in PLAYING / OVERTIME, the
@@ -252,6 +275,7 @@ func trigger_goal(scoring_team: int) -> void:
 func trigger_overtime() -> void:
 	_overtime_elapsed = 0.0
 	_sudden_death_goal = false
+	_pending_end_winner = -1
 	_set_phase(Phase.OVERTIME)
 	_play_cue(AudioManager.Event.OVERTIME, -6.0)
 
@@ -279,6 +303,16 @@ func _on_arena_goal(goal_index: int) -> void:
 	goal_scored.emit(scoring_team)
 	score_changed.emit(_score_a, _score_b)
 	_play_cue(AudioManager.Event.GOAL, -4.0)
+
+	_pending_end_winner = -1
+	if _mode != Mode.TRAINING:
+		var leader: int = TEAM_A if _score_a > _score_b else TEAM_B
+		var diff: int = absi(_score_a - _score_b)
+		if goal_limit > 0 and maxi(_score_a, _score_b) >= goal_limit:
+			_pending_end_winner = leader
+		elif mercy_goal_diff > 0 and diff >= mercy_goal_diff:
+			_pending_end_winner = leader
+
 	_phase_timer = maxf(goal_pause_sec, 0.0)
 	_set_controls(false)
 	_set_phase(Phase.GOAL_SCORED)

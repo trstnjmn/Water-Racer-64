@@ -14,6 +14,8 @@ var _settings: MatchSettings
 var _time_option: OptionButton
 var _weather_option: OptionButton
 var _duration: OptionButton
+var _goal_limit: OptionButton
+var _mercy: OptionButton
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
@@ -45,6 +47,22 @@ func _ready() -> void:
 		_duration.add_item(label)
 	_duration.item_selected.connect(_on_duration_selected)
 	root.add_child(_make_row("Match-Dauer", _duration, WlIcons.Icon.CLOCK))
+
+	_goal_limit = OptionButton.new()
+	_goal_limit.name = "GoalLimitOption"
+	_goal_limit.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in MatchSettings.GOAL_LIMIT_LABELS:
+		_goal_limit.add_item(label)
+	_goal_limit.item_selected.connect(_on_goal_limit_selected)
+	root.add_child(_make_row("Tor-Limit", _goal_limit, WlIcons.Icon.GOAL))
+
+	_mercy = OptionButton.new()
+	_mercy.name = "MercyOption"
+	_mercy.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in MatchSettings.MERCY_LABELS:
+		_mercy.add_item(label)
+	_mercy.item_selected.connect(_on_mercy_selected)
+	root.add_child(_make_row("Mercy-Regel", _mercy, WlIcons.Icon.GOAL))
 
 	_time_option = OptionButton.new()
 	_time_option.name = "TimeOfDayOption"
@@ -134,6 +152,8 @@ func _refresh() -> void:
 	if _settings == null:
 		return
 	_duration.select(_settings.duration_index())
+	_goal_limit.select(_settings.goal_limit_index())
+	_mercy.select(_settings.mercy_index())
 	_time_option.select(_settings.time_of_day)
 	_weather_option.select(_settings.weather)
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
@@ -178,6 +198,18 @@ func _on_duration_selected(index: int) -> void:
 	if _settings == null or index < 0 or index >= MatchSettings.DURATION_VALUES.size():
 		return
 	_settings.set_duration(MatchSettings.DURATION_VALUES[index])
+
+
+func _on_goal_limit_selected(index: int) -> void:
+	if _settings == null or index < 0 or index >= MatchSettings.GOAL_LIMIT_VALUES.size():
+		return
+	_settings.set_goal_limit(MatchSettings.GOAL_LIMIT_VALUES[index])
+
+
+func _on_mercy_selected(index: int) -> void:
+	if _settings == null or index < 0 or index >= MatchSettings.MERCY_VALUES.size():
+		return
+	_settings.set_mercy_goal_diff(MatchSettings.MERCY_VALUES[index])
 
 
 func _on_time_selected(index: int) -> void:

@@ -33,7 +33,9 @@ var _arena: Node3D
 var _environment: Node
 var _participants: Array[JetSki] = []
 var _weather_icon: WlIcon
+var _rules_label: Label
 var _last_weather_key: int = -999
+var _last_rules_key: int = -999
 
 
 func _ready() -> void:
@@ -97,6 +99,21 @@ func _build_ui() -> void:
 	_scoreboard.offset_top = 10.0
 	_scoreboard.offset_bottom = 10.0 + SCOREBOARD_HEIGHT
 	root.add_child(_scoreboard)
+
+	_rules_label = Label.new()
+	_rules_label.name = "RulesCaption"
+	_rules_label.anchor_left = 0.5
+	_rules_label.anchor_right = 0.5
+	_rules_label.offset_left = -SCOREBOARD_WIDTH * 0.5
+	_rules_label.offset_right = SCOREBOARD_WIDTH * 0.5
+	_rules_label.offset_top = 116.0
+	_rules_label.offset_bottom = 138.0
+	_rules_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rules_label.add_theme_font_override("font", WlType.font_mono())
+	_rules_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
+	_rules_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+	_rules_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_rules_label)
 
 	_gauge = BoostGauge.new()
 	_gauge.name = "BoostGauge"
@@ -164,6 +181,24 @@ func _refresh() -> void:
 	if _markers != null:
 		_markers.update_markers()
 	_update_weather_icon()
+	_update_rules_caption()
+
+
+func _update_rules_caption() -> void:
+	if _rules_label == null or _match == null:
+		return
+	var limit: int = _match.get_goal_limit()
+	var mercy: int = _match.get_mercy_goal_diff()
+	var key: int = limit * 100 + mercy
+	if key == _last_rules_key:
+		return
+	_last_rules_key = key
+	var parts: Array[String] = []
+	if limit > 0:
+		parts.append("ERSTE ZU %d" % limit)
+	if mercy > 0:
+		parts.append("MERCY +%d" % mercy)
+	_rules_label.text = "  ·  ".join(parts)
 
 
 func _update_weather_icon() -> void:

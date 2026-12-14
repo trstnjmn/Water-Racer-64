@@ -14,6 +14,10 @@ signal settings_changed
 const DEFAULT_MODE: int = 1
 const DURATION_LABELS: Array[String] = ["2 Min.", "3 Min.", "5 Min.", "Unbegrenzt"]
 const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
+const GOAL_LIMIT_LABELS: Array[String] = ["Kein Limit", "3 Tore", "5 Tore", "7 Tore", "10 Tore"]
+const GOAL_LIMIT_VALUES: Array[int] = [0, 3, 5, 7, 10]
+const MERCY_LABELS: Array[String] = ["Aus", "+3", "+5", "+7"]
+const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 
 @export var mode: int = DEFAULT_MODE
 ## Dev environment default: unlimited match time (index 3 in DURATION_VALUES).
@@ -36,6 +40,9 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
+## Match-Regeln (WL-006).
+@export var goal_limit: int = 5
+@export var mercy_goal_diff: int = 5
 ## Accessibility / Präsentation (D06).
 @export var reduce_motion: bool = false
 @export var ui_sound_enabled: bool = true
@@ -138,6 +145,22 @@ func set_reduce_motion(enabled: bool) -> void:
 	apply_all()
 
 
+func set_goal_limit(value: int) -> void:
+	var clamped: int = clampi(value, 0, 20)
+	if goal_limit == clamped:
+		return
+	goal_limit = clamped
+	settings_changed.emit()
+
+
+func set_mercy_goal_diff(value: int) -> void:
+	var clamped: int = clampi(value, 0, 20)
+	if mercy_goal_diff == clamped:
+		return
+	mercy_goal_diff = clamped
+	settings_changed.emit()
+
+
 func set_ui_sound(enabled: bool) -> void:
 	if ui_sound_enabled == enabled:
 		return
@@ -179,6 +202,20 @@ func duration_index() -> int:
 	return 1
 
 
+func goal_limit_index() -> int:
+	for index: int in range(GOAL_LIMIT_VALUES.size()):
+		if GOAL_LIMIT_VALUES[index] == goal_limit:
+			return index
+	return 2
+
+
+func mercy_index() -> int:
+	for index: int in range(MERCY_VALUES.size()):
+		if MERCY_VALUES[index] == mercy_goal_diff:
+			return index
+	return 2
+
+
 ## Flache Map für SettingsStore. Neue Optionen müssen hier und in
 ## load_from_user() ergänzt werden — die Reihenfolge ist egal.
 func to_store_values() -> Dictionary:
@@ -190,6 +227,8 @@ func to_store_values() -> Dictionary:
 		"match/duration": duration_sec,
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
+		"match/goal_limit": goal_limit,
+		"match/mercy_diff": mercy_goal_diff,
 		"camera/ball_cam": ball_cam_default,
 		"environment/time_of_day": time_of_day,
 		"environment/weather": weather,
@@ -214,6 +253,8 @@ func load_from_user() -> void:
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	goal_limit = _clamped_int(values.get("match/goal_limit", goal_limit), goal_limit, 0, 20)
+	mercy_goal_diff = _clamped_int(values.get("match/mercy_diff", mercy_goal_diff), mercy_goal_diff, 0, 20)
 	ball_cam_default = _flag(values.get("camera/ball_cam", ball_cam_default), ball_cam_default)
 	time_of_day = _clamped_int(
 		values.get("environment/time_of_day", time_of_day), time_of_day,

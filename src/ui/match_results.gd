@@ -88,7 +88,16 @@ func _refresh() -> void:
 			_winner_label.text = "UNENTSCHIEDEN"
 			_winner_label.add_theme_color_override("font_color", TEXT_WHITE)
 
+	var rules_text: String = ""
+	if _match.get_goal_limit() > 0:
+		rules_text = "ERSTE ZU %d" % _match.get_goal_limit()
+	if _match.get_mercy_goal_diff() > 0:
+		if not rules_text.is_empty():
+			rules_text += "  ·  "
+		rules_text += "MERCY +%d" % _match.get_mercy_goal_diff()
 	_info_label.text = "%s   ·   %s" % [_mode_label(), _duration_label()]
+	if not rules_text.is_empty():
+		_info_label.text += "\n" + rules_text
 
 
 func _mode_label() -> String:
