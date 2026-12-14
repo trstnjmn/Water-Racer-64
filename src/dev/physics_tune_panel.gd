@@ -123,6 +123,9 @@ var _ball: GameBall
 var _root: Node
 var _sliders: Dictionary = {}
 var _value_labels: Dictionary = {}
+var _original_labels: Dictionary = {}
+var _original_values: Dictionary = {}
+var _group_boxes: Dictionary = {}
 var _status: Label = null
 var _save_dialog: FileDialog = null
 
@@ -273,7 +276,46 @@ func _build() -> void:
 	rows.add_theme_constant_override("separation", 4)
 	scroll.add_child(rows)
 
+	var groups: Dictionary = {}
+	for src: String in ["jetski", "jetski_probe", "ball", "ball_probe"]:
+		var group_box: VBoxContainer = VBoxContainer.new()
+		group_box.name = "Group_" + src
+		group_box.add_theme_constant_override("separation", 2)
+		rows.add_child(group_box)
+
+		var group_header: HBoxContainer = HBoxContainer.new()
+		group_box.add_child(group_header)
+
+		var check: CheckButton = CheckButton.new()
+		check.custom_minimum_size = Vector2(46.0, 0.0)
+		check.set_pressed_no_signal(true)
+		check.toggled.connect(_on_group_toggled.bind(src))
+		group_header.add_child(check)
+
+		var fold: WlButton = WlButton.new()
+		fold.text = "▾"
+		fold.custom_minimum_size = Vector2(36.0, 28.0)
+		fold.pressed.connect(_on_group_fold.bind(src, fold, group_box))
+		group_header.add_child(fold)
+
+		var group_title: Label = Label.new()
+		group_title.text = _target_name(src)
+		group_title.add_theme_font_override("font", WlType.font_display())
+		group_title.add_theme_font_size_override("font_size", 18)
+		group_title.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT if src.ends_with("probe") else WlPalette.CYAN_SOFT)
+		group_header.add_child(group_title)
+
+		var group_rows: VBoxContainer = VBoxContainer.new()
+		group_rows.name = "Rows"
+		group_box.add_child(group_rows)
+		groups[src] = group_rows
+		_group_boxes[src] = group_box
+
 	for param: Dictionary in PARAMS:
+		var src: String = String(param["src"])
+		if not groups.has(src):
+			continue
+		var parent_rows: VBoxContainer = groups[src] as VBoxContainer
 		var param_box: VBoxContainer = VBoxContainer.new()
 		param_box.add_theme_constant_override("separation", 0)
 		var row: HBoxContainer = HBoxContainer.new()
@@ -287,11 +329,11 @@ func _build() -> void:
 		row.add_child(label)
 
 		var target: Label = Label.new()
-		target.text = _target_name(String(param["src"]))
+		target.text = _target_name(src)
 		target.custom_minimum_size = Vector2(110.0, 0.0)
 		target.add_theme_font_override("font", WlType.font_mono())
 		target.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-		target.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT if String(param["src"]).ends_with("probe") else WlPalette.CYAN_SOFT)
+		target.add_theme_color_override("font_color", WlPalette.ORANGE_SOFT if src.ends_with("probe") else WlPalette.CYAN_SOFT)
 		row.add_child(target)
 
 		var slider: HSlider = HSlider.new()
@@ -313,6 +355,20 @@ func _build() -> void:
 		_value_labels[path] = value_label
 		row.add_child(value_label)
 
+		var original_label: Label = Label.new()
+		original_label.custom_minimum_size = Vector2(80.0, 0.0)
+		original_label.add_theme_font_override("font", WlType.font_mono())
+		original_label.add_theme_font_size_override("font_size", 11)
+		original_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+		_original_labels[path] = original_label
+		row.add_child(original_label)
+
+		var reset_button: WlButton = WlButton.new()
+		reset_button.text = "↺"
+		reset_button.custom_minimum_size = Vector2(38.0, 26.0)
+		reset_button.pressed.connect(_on_reset_value.bind(path))
+		row.add_child(reset_button)
+
 		var desc: Label = Label.new()
 		desc.text = String(param.get("desc", ""))
 		desc.add_theme_font_override("font", WlType.font_mono())
@@ -321,7 +377,22 @@ func _build() -> void:
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		param_box.add_child(row)
 		param_box.add_child(desc)
-		rows.add_child(param_box)
+		parent_rows.add_child(param_box)
+
+func _on_group_toggled(enabled: bool, src: String) -> void:
+	if _group_boxes.has(src):
+		var box: Node = _group_boxes[src] as Node
+		if box is CanvasItem:
+			(box as CanvasItem).visible = enabled
+
+
+func _on_group_fold(src: String, button: Button, box: VBoxContainer) -> void:
+	var rows_box: Node = box.get_node_or_null("Rows")
+	if rows_box == null or not (rows_box is CanvasItem):
+		return
+	var folded: bool = (rows_box as CanvasItem).visible
+	(rows_box as CanvasItem).visible = not folded
+	button.text = "▸" if folded else "▾"
 
 
 func _add_button(parent: HBoxContainer, text: String, callback: Callable) -> void:
@@ -352,11 +423,31 @@ func _refresh_values() -> void:
 		var path: String = String(param["path"])
 		var source: Object = _source_node(String(param["src"]))
 		var fallback: float = float(source.get(String(param["prop"]))) if source != null else float(param["default"])
-		PhysicsTuning.register(path, fallback)
-		var value: float = PhysicsTuning.get_value(path, fallback)
+		if not _original_values.has(path):
+			_original_values[path] = fallback
+		var original: float = float(_original_values[path])
+		PhysicsTuning.register(path, original)
+		var value: float = PhysicsTuning.get_value(path, original)
 		var slider: HSlider = _sliders[path] as HSlider
 		slider.set_value_no_signal(value)
 		_update_value_label(path)
+		if _original_labels.has(path):
+			var original_label: Label = _original_labels[path] as Label
+			original_label.text = "orig %0.3f" % original
+
+
+func _on_reset_value(path: String) -> void:
+	if not _original_values.has(path):
+		return
+	var original: float = float(_original_values[path])
+	PhysicsTuning.set_value(path, original)
+	PhysicsTuning.apply_all(_root)
+	var slider: HSlider = _sliders[path] as HSlider
+	if slider != null:
+		slider.set_value_no_signal(original)
+	_update_value_label(path)
+	if _status != null:
+		_status.text = "Zurückgesetzt: %s = %0.3f" % [path, original]
 
 
 func _on_save_user() -> void:
@@ -393,10 +484,11 @@ func _on_load_user() -> void:
 
 
 func _on_reset() -> void:
-	PhysicsTuning.reset()
+	for raw_path: Variant in _original_values.keys():
+		PhysicsTuning.set_value(String(raw_path), float(_original_values[raw_path]))
 	PhysicsTuning.apply_all(_root)
 	_refresh_values()
-	_status.text = "Zurückgesetzt auf Code-Defaults"
+	_status.text = "Alle Werte auf Original zurückgesetzt"
 
 
 func _on_close() -> void:

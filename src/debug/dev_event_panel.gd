@@ -1,5 +1,7 @@
 class_name DevEventPanel
 extends Window
+
+signal debug_visual_toggled
 ## Togglebares Dev-Fenster (F3) als eigenes OS-Fenster, außerhalb des
 ## Spielfelds. F4-F7 feuern echte Systeme, F8 ist der Free-Cam-Hotkey.
 ##
@@ -213,6 +215,7 @@ func _build_ui() -> void:
 	_button(content, "Boost 100 %  (F7)", Callable(self, "_trigger_boost_full"))
 	_button(content, "Boost 0 %", Callable(self, "_trigger_boost_empty"))
 	_button(content, "Jetski zurücksetzen", Callable(self, "_trigger_ski_reset"))
+	_button(content, "◇ Proben & Hitbox ein/aus", Callable(self, "_toggle_debug_visual"))
 
 	_section(content, "AUDIO")
 	_button(content, "Horn", Callable(self, "_audio_horn"))
@@ -253,6 +256,11 @@ func _button(parent: VBoxContainer, text: String, handler: Callable) -> Button:
 	var button: Button = _make_button(parent, text)
 	button.pressed.connect(handler)
 	return button
+
+
+func _toggle_debug_visual() -> void:
+	debug_visual_toggled.emit()
+	_set_status("Proben & Hitbox umgeschaltet")
 
 
 func _make_button(parent: VBoxContainer, text: String) -> Button:

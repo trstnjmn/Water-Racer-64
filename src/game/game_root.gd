@@ -36,6 +36,7 @@ const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay
 const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
 const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd")
 const PHYSICS_TUNE_PANEL_SCRIPT: GDScript = preload("res://src/dev/physics_tune_panel.gd")
+const PHYSICS_DEBUG_SCRIPT: GDScript = preload("res://src/debug/physics_debug.gd")
 const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd")
 const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
 
@@ -81,6 +82,7 @@ var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
 var _tune_panel: PhysicsTunePanel
+var _physics_debug: PhysicsDebug
 var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
 var _update_checked: bool = false
@@ -226,6 +228,11 @@ func _create_dev_panel() -> void:
 		_gimmick_manager,
 		self
 	)
+	_physics_debug = PHYSICS_DEBUG_SCRIPT.new() as PhysicsDebug
+	_physics_debug.name = "PhysicsDebug"
+	add_child(_physics_debug)
+	_physics_debug.setup(self)
+	_dev_panel.debug_visual_toggled.connect(_physics_debug.toggle)
 	_dev_panel.set_overlay_enabled(_settings.dev_overlay_enabled)
 
 
