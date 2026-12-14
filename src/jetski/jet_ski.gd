@@ -77,8 +77,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## steering to avoid a sudden flip around zero.
 @export var reverse_steer_speed_threshold: float = 0.5
 @export var max_roll_angle: float = 0.4
-@export var roll_stiffness: float = 575.0
-@export var roll_damping: float = 145.0
+@export var roll_stiffness: float = 700.0
+@export var roll_damping: float = 260.0
 @export var max_roll_torque: float = 900.0
 @export var powerslide_grip_scale: float = 0.10
 ## Slide cap in rad/s. The handbrake bypasses the normal speed-scaled cap so a
@@ -188,11 +188,18 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var hard_landing_speed: float = 5.0
 @export var landing_min_airborne_sec: float = 0.15
 ## Wave Race landings settle into the surface instead of springing back up.
-@export var landing_submerge_factor: float = 0.08
+@export var landing_submerge_factor: float = 0.05
 @export var landing_rebound_factor: float = 0.0
 @export var landing_rebound_delay: float = 0.10
-@export var landing_vertical_damping: float = 700.0
+@export var landing_vertical_damping: float = 900.0
 @export var landing_spin_damp: float = 0.65
+
+@export_group("Underwater Recovery")
+## Deep submersion is temporary: after this delay the hull gets an upward
+## corrective force so Wave Race landings never trap it under the surface.
+@export var submerge_recovery_depth: float = 0.35
+@export var submerge_recovery_delay: float = 0.25
+@export var submerge_recovery_accel: float = 11.0
 
 @export_group("Self-Righting")
 @export var self_right_threshold: float = 0.40
@@ -239,6 +246,7 @@ var _self_right_timer: float = 0.0
 var _was_in_water: bool = false
 var _landing_rebound_timer: float = 0.0
 var _landing_rebound_strength: float = 0.0
+var _submerge_timer: float = 0.0
 var _controls_enabled: bool = true
 var _jump_was_pressed: bool = false
 var _external_time: bool = false
@@ -262,7 +270,7 @@ func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.40, 0.0)
 	linear_damp = 0.05
-	angular_damp = 0.14
+	angular_damp = 0.20
 	can_sleep = false
 	continuous_cd = true
 	contact_monitor = true
@@ -392,6 +400,7 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_was_in_water = false
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
+	_submerge_timer = 0.0
 	_wake_timer = 0.0
 	_bow_wave_timer = 0.0
 	_boost_visual_time = 0.0
@@ -499,6 +508,7 @@ func _physics_process(delta: float) -> void:
 		_handle_jump_input(in_water, water_contact, jump_pressed)
 		_apply_jump_hold()
 	_update_landing_rebound(delta, in_water)
+	_apply_submerge_recovery(delta)
 
 	# Keep the hull in its kickoff spot while controls are locked: no forward,
 	# sideways or spin drift, but vertical bobbing on the waves still works.
@@ -940,6 +950,28 @@ func _handle_hard_landing() -> void:
 	if landing_rebound_factor > 0.0:
 		_landing_rebound_timer = landing_rebound_delay
 		_landing_rebound_strength = impact * landing_rebound_factor
+
+
+## Verhindert, dass der Rumpf nach einer harten Landung dauerhaft unter der
+## Oberfläche bleibt. Kurzes Eintauchen bleibt erlaubt, tiefe Tauchphasen
+## werden nach `submerge_recovery_delay` aktiv nach oben korrigiert.
+func _apply_submerge_recovery(delta: float) -> void:
+	if _jump_hold_timer > 0.0 or _flip_active:
+		_submerge_timer = 0.0
+		return
+	var water_y: float = _sample_water_height(global_position, simulation_time)
+	var depth: float = water_y - global_position.y
+	if depth <= submerge_recovery_depth:
+		_submerge_timer = 0.0
+		return
+	_submerge_timer += delta
+	if _submerge_timer < submerge_recovery_delay:
+		return
+	var strength: float = clampf(
+		(depth - submerge_recovery_depth) / maxf(submerge_recovery_depth, 0.01),
+		0.25, 1.5
+	)
+	apply_central_force(Vector3.UP * submerge_recovery_accel * strength * mass)
 
 
 func _update_landing_rebound(delta: float, in_water: bool) -> void:
@@ -1557,10 +1589,10 @@ func _build_probes() -> void:
 		probe.buoyancy_force = 1500.0
 		probe.max_submersion_depth = 0.8
 		# ~critical damping for a 180 kg hull on a 7500 N/m spring.
-		probe.vertical_damping = 560.0
+		probe.vertical_damping = 620.0
 		probe.linear_drag = 25.0
-		probe.angular_drag = 52.0
-		probe.normal_influence = 0.35
+		probe.angular_drag = 95.0
+		probe.normal_influence = 0.20
 		probe.wave_follow = 1.0
 		add_child(probe)
 		_probes.append(probe)
