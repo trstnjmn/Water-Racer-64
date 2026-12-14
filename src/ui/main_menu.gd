@@ -50,6 +50,12 @@ func hide_menu() -> void:
 
 ## A hidden CanvasLayer can keep a focused Button, which would swallow
 ## ui_accept / jump input during the match.
+## Fokus nach dem Schließen der Options-Seite zurückgeben.
+func refocus() -> void:
+	if _start_button != null:
+		_start_button.grab_focus()
+
+
 func _release_focus() -> void:
 	var owner: Control = get_viewport().gui_get_focus_owner()
 	if owner != null and is_ancestor_of(owner):

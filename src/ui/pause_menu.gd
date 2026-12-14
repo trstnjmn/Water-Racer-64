@@ -74,6 +74,12 @@ func close() -> void:
 	_release_focus()
 
 
+## Fokus nach dem Schließen der Options-Seite zurückgeben.
+func refocus() -> void:
+	if _resume_button != null:
+		_resume_button.grab_focus()
+
+
 func _release_focus() -> void:
 	var owner: Control = get_viewport().gui_get_focus_owner()
 	if owner != null and is_ancestor_of(owner):
@@ -84,7 +90,7 @@ func _release_focus() -> void:
 ## while the tree is paused, and it works for keyboard, gamepad and synthetic
 ## input alike. Esc maps to the built-in ui_cancel action.
 func _process(_delta: float) -> void:
-	if not _active:
+	if not _active or OptionsScreen.is_open:
 		return
 	if Input.is_action_just_pressed("ui_cancel") or Input.is_action_just_pressed(PAUSE_START_ACTION):
 		toggle()

@@ -5,8 +5,11 @@ extends CanvasLayer
 
 signal back_requested
 
+## Damit PauseMenu ui_cancel nicht gleichzeitig verarbeitet (sonst friert das
+## Spiel mit gepausstem Baum und ohne sichtbares Menü ein).
+static var is_open: bool = false
+
 const PANEL_WIDTH: float = 900.0
-const SCROLL_HEIGHT: float = 620.0
 
 var _settings: MatchSettings
 var _options: OptionsPanel
@@ -18,6 +21,7 @@ func _ready() -> void:
 	layer = 35
 	_build()
 	visible = false
+	is_open = false
 
 
 func setup(settings: MatchSettings) -> void:
@@ -31,6 +35,7 @@ func show_options() -> void:
 	if _options == null:
 		return
 	visible = true
+	is_open = true
 	_options.refresh()
 	_back_button.grab_focus()
 
@@ -39,6 +44,7 @@ func hide_options() -> void:
 	if not visible:
 		return
 	visible = false
+	is_open = false
 	_release_focus()
 
 
@@ -72,24 +78,30 @@ func _build() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.name = "Center"
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(center)
-
+	# Das Panel nutzt fast den ganzen Bildschirm. Der Scrollbereich bekommt
+	# die verbleibende Höhe; Zurück bleibt immer oben sichtbar.
 	var panel: WlPanel = WlPanel.new()
 	panel.name = "OptionsPage"
+	panel.anchor_left = 0.06
+	panel.anchor_top = 0.04
+	panel.anchor_right = 0.94
+	panel.anchor_bottom = 0.96
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
 	panel.accent = WlPalette.CYAN
 	panel.padding = 22.0
 	panel.crosshairs = true
-	center.add_child(panel)
+	root.add_child(panel)
 
 	var column: VBoxContainer = VBoxContainer.new()
 	column.name = "PageContent"
+	column.set_anchors_preset(Control.PRESET_FULL_RECT)
 	column.add_theme_constant_override("separation", 14)
 	panel.add_child(column)
+
+	var header: HBoxContainer = HBoxContainer.new()
+	header.name = "Header"
+	header.add_theme_constant_override("separation", 16)
+	column.add_child(header)
 
 	var title: Label = Label.new()
 	title.name = "Title"
@@ -97,12 +109,19 @@ func _build() -> void:
 	title.add_theme_font_override("font", WlType.font_display())
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", WlPalette.TEXT)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+
+	_back_button = WlButton.new()
+	_back_button.name = "BackButton"
+	_back_button.text = "ZURÜCK"
+	_back_button.custom_minimum_size = Vector2(160.0, 42.0)
+	_back_button.pressed.connect(_on_back_pressed)
+	header.add_child(_back_button)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.name = "OptionsScroll"
-	scroll.custom_minimum_size = Vector2(0.0, SCROLL_HEIGHT)
+	scroll.custom_minimum_size = Vector2(0.0, 200.0)
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
@@ -115,13 +134,6 @@ func _build() -> void:
 	_options.custom_minimum_size = Vector2(PANEL_WIDTH - 70.0, 0.0)
 	_options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_options.padding = 14.0
-
-	_back_button = WlButton.new()
-	_back_button.name = "BackButton"
-	_back_button.text = "ZURÜCK"
-	_back_button.custom_minimum_size = Vector2(0.0, 42.0)
-	_back_button.pressed.connect(_on_back_pressed)
-	column.add_child(_back_button)
 
 
 func _on_back_pressed() -> void:
