@@ -63,6 +63,9 @@ const ROOF_COLORS: Array[Color] = [
 
 var _materials: Dictionary = {}
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Alle dekorativen Meshes (Terrain, Stadt, Palmen, Piers, Boote, Surf).
+## Beleuchtung bleibt direkt am Knoten und wird nie ausgeblendet.
+var _decor: Node3D
 
 
 func _ready() -> void:
@@ -77,6 +80,30 @@ func _ready() -> void:
 	_build_piers()
 	_build_boats()
 	_build_surf()
+	_group_decor()
+
+
+## Reparentet alle dekorativen Nodes unter _decor und nimmt ihnen den
+## Schattenwurf. Die Küste ist Kulisse ausserhalb des Spielfelds: im 4er-Split
+## wird sie ausgeblendet, und vier Sonnen-Schattenatlas-Passes braucht sie
+## ohnehin nicht.
+func _group_decor() -> void:
+	_decor = Node3D.new()
+	_decor.name = "Decor"
+	add_child(_decor)
+	for child: Node in get_children():
+		if child == _decor or child.name in ["WorldEnvironment", "Sun", "SkyFill"]:
+			continue
+		remove_child(child)
+		_decor.add_child(child)
+	for visual: Node in _decor.find_children("*", "MeshInstance3D", true, false):
+		(visual as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Im Splitscreen Kulisse ausblenden (Beleuchtung/Sky bleiben aktiv).
+func set_decor_visible(enabled: bool) -> void:
+	if _decor != null:
+		_decor.visible = enabled
 
 
 # --- Lighting -------------------------------------------------------------

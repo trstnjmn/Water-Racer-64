@@ -113,6 +113,8 @@ func _test_roster_and_wiring() -> void:
 	_check(team_a.size() + team_b.size() == 4, "roster: 2 players + fill_bots covers all 4 hulls")
 	_check(team_a.size() == 2 and team_b.size() == 2, "roster: even/odd slot parity")
 	_check(bool(split.call("is_active")), "roster: split layout active")
+	var decor: Node3D = (game.get("_coast") as Node3D).get("_decor") as Node3D
+	_check(decor != null and not decor.visible, "roster: coastal decor hidden in split")
 	var cameras: Array = split.get("_cameras") as Array
 	_check(cameras.size() == 2, "roster: 2 views for 2 local players")
 	_check(not paused, "roster: tree unpaused")
@@ -192,6 +194,9 @@ func _test_roster_and_wiring() -> void:
 	var loaded: MatchSettings = MatchSettings.new()
 	loaded.load_from_user()
 	_check(loaded.mode == MatchManager.Mode.TWO_V_TWO, "settings: 2v2 mode roundtrip")
+
+	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
+	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")
 
 	game.queue_free()
 	await process_frame

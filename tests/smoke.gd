@@ -33,6 +33,7 @@ func _init() -> void:
 	await _test_cover()
 	await _test_water_perf()
 	await _test_transition()
+	await _test_coast_decor()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -455,6 +456,37 @@ func _test_transition() -> void:
 	_check(int(overlay.get("_state")) == 2, "transition: duration uses real time")
 	Engine.time_scale = 1.0
 	overlay.queue_free()
+	await process_frame
+
+
+## Kuestenkulisse ist gruppiert, wirft keine Schatten und kann ohne
+## Beleuchtung ausgeblendet werden.
+func _test_coast_decor() -> void:
+	var coast: Node3D = Node3D.new()
+	coast.set_script(load("res://src/environment/coastal_environment.gd") as GDScript)
+	root.add_child(coast)
+	await process_frame
+	var decor: Node3D = coast.get("_decor") as Node3D
+	_check(decor != null, "coast: decor group exists")
+	if decor == null:
+		coast.queue_free()
+		return
+	var meshes: Array[Node] = decor.find_children("*", "MeshInstance3D", true, false)
+	_check(meshes.size() > 100, "coast: decor meshes grouped")
+	var no_shadows: bool = true
+	for mesh: Node in meshes:
+		if (mesh as MeshInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			no_shadows = false
+	_check(no_shadows, "coast: decor casts no shadows")
+	var world: Node = coast.get_node_or_null("WorldEnvironment")
+	var sun: Node = coast.get_node_or_null("Sun")
+	_check(
+		world != null and sun != null and world.get_parent() == coast and sun.get_parent() == coast,
+		"coast: lighting outside decor group"
+	)
+	coast.call("set_decor_visible", false)
+	_check(not decor.visible and world != null, "coast: decor hidden, lighting stays")
+	coast.queue_free()
 	await process_frame
 
 

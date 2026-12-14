@@ -714,6 +714,10 @@ func _build_teams(mode: int) -> Dictionary:
 ## stay active. Camera/HUD follow the team-B bot as the spectator focus.
 func _apply_mode(mode: int) -> void:
 	var split: bool = mode == MatchManager.Mode.LOCAL_SPLIT
+	# Kulisse ist im Split nicht sichtbar (4 Viewports) und kostet dort nur
+	# Draw-Calls; Beleuchtung und Sky bleiben aktiv.
+	if is_instance_valid(_coast):
+		_coast.call("set_decor_visible", not split)
 	if split:
 		_apply_split_players()
 		var teams: Dictionary = _build_teams(mode)
@@ -920,6 +924,8 @@ func _show_main_menu() -> void:
 	_hide_results()
 	get_tree().paused = false
 	_simulation_running = false
+	if is_instance_valid(_coast):
+		_coast.call("set_decor_visible", true)
 	_match_manager.call("set_match_running", false)
 	_match_active = false
 
