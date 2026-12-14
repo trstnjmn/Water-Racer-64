@@ -111,7 +111,7 @@ Größe: `S` ≤ halber Tag · `M` 1–2 Tage · `L` 3–5 Tage · `XL` > 1 Woch
 |---|---|---|---|---|
 | WL-001 | Ergebnis-Screen + Match-End-Flow (Soft-Lock beheben) | M | – | DONE |
 | WL-002 | Einstellungen persistent speichern | S | – | DONE |
-| WL-003 | Echte Spiel-Szene + Dev/Release-Trennung | M | – | TODO |
+| WL-003 | Echte Spiel-Szene + Dev/Release-Trennung | M | – | DONE |
 | WL-004 | Export-Presets, Version, Build-Pipeline | S | WL-003 | TODO |
 | WL-005 | Teilnehmer-/Roster-Refactor (N Skier pro Team) | L | – | TODO |
 
@@ -664,6 +664,7 @@ Format: `Datum · Agent · Task · Commit · Notiz`
 |---|---|---|---|---|
 | 2026-12-14 | Analyse | – | `04e064c` | Roadmap erstellt |
 | 2026-12-14 | Build-Agent | WL-001 | uncommitted | `src/ui/match_results.gd` + Verdrahtung; Pause öffnet jetzt auch bei `ENDED`; Headless-Check (Results → Rematch → End → Menü) PASS. Spec-Artefakt in `openspec/spec.md` entfernt. |
+| 2026-12-14 | OpenCode | WL-003 | `e8fe698` | Neuer Produkt-Entry `src/game/main.gd` + `main.tscn`, erbt per Pfad von der Sandbox (kein Copy-Paste). `run/main_scene` umgestellt. Dev-Panel, Free-Cam, R-Kickoff und prints an `OS.is_debug_build()` gebunden. **Abweichung:** Der Dev-Overlay-Schalter bleibt auf ausdrücklichen Wunsch auch im Debug-Build nicht mehr in den Optionen; `dev_overlay_enabled` ist Default `false` und nur noch per Code/F3 erreichbar. Debug-Start landet weiter im Hauptmenü, Dev-Tools bleiben im Debug-Build verfügbar. Parse + Smoke PASS. |
 | 2026-12-14 | OpenCode | WL-010 | `18202c3` | `HudRadar` (Arena, Pads aktiv/Cooldown, Ball, alle Teilnehmer), `HudTeamMarkers` (projektierte P1–P8-Plates), Wetter-Icon. Abhängigkeit WL-005 pragmatisch über optionalen `participants`-Parameter in `MatchHUD.setup()` erfüllt; funktioniert mit 2 und 4 Teilnehmern. Geometrie/Pad-Label gecacht → keine Per-Frame-Allokationen. Parse + Smoke + HUD-Instanziierung PASS. |
 | 2026-12-14 | OpenCode | WL-002 | `ce7578a` | `SettingsStore` (ConfigFile in `user://wave_league.cfg`), `MatchSettings.load_from_user()/save_to_user()`, Validierung/Clamping aller Werte. Variante **Debounce 0,5 s** gewählt: Slider erzeugen viele Events, aber nur eine Schreiboperation; zusätzlich Save bei Quit und `_exit_tree`. Defekte Datei → Defaults ohne Fehler. Headless-Roundtrip + Bad-File-Test PASS. |
 
