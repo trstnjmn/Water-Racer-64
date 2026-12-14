@@ -14,6 +14,12 @@ extends Button
 	set(value):
 		padding = maxf(0.0, value)
 		_apply()
+## Ausgewählte Karten (z. B. Moduswahl) bekommen im Ruhezustand eine
+## hellere, gefuellte Umrandung statt des sonst dezenten Rahmens.
+@export var selected: bool = false:
+	set(value):
+		selected = value
+		_apply()
 
 var _normal: WlFrameStyle = null
 var _hover: WlFrameStyle = null
@@ -64,7 +70,10 @@ func _apply() -> void:
 	if _normal == null:
 		return
 
-	_configure(_normal, WlPalette.NAVY_PANEL_TRANSPARENT, WlPalette.CYAN_DIM, 1.0, bevel, padding, true)
+	if selected:
+		_configure(_normal, WlPalette.alpha(accent, 0.18), accent, 2.0, bevel, padding, true)
+	else:
+		_configure(_normal, WlPalette.NAVY_PANEL_TRANSPARENT, WlPalette.alpha(accent, 0.42), 1.0, bevel, padding, true)
 	_configure(_hover, WlPalette.alpha(accent, 0.16), accent, 1.5, bevel, padding, true)
 	_configure(_pressed, WlPalette.alpha(WlPalette.ORANGE, 0.24), WlPalette.ORANGE, 2.0, bevel, padding, false)
 	_configure(_focus, WlPalette.alpha(WlPalette.NAVY_PANEL, 0.94), accent, 2.0, bevel, padding, true)

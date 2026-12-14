@@ -82,11 +82,14 @@ func refresh_localization() -> void:
 	for index: int in range(_buttons.size()):
 		_buttons[index].text = WlI18n.t(LABEL_KEYS[index])
 		_buttons[index].tooltip_text = WlI18n.t(HINT_KEYS[index])
+	_refresh()
 
 
 func _refresh() -> void:
-	for index: int in _buttons.size():
-		_buttons[index].accent = WlPalette.CYAN if index == _selected else WlPalette.TEXT_MUTED
+	for index: int in range(_buttons.size()):
+		var active: bool = index == _selected
+		_buttons[index].accent = WlPalette.CYAN if active else WlPalette.TEXT_MUTED
+		_buttons[index].selected = active
 
 
 func _on_mode_pressed(index: int) -> void:

@@ -56,4 +56,4 @@ The following models are **intended to be animated in a later phase**. §1 expli
 - Transform/node animation is preferred; `.tscn` files stay minimal and code-first (§1).
 - For rigged geometry the baked `ConcavePolygonShape3D` collider (`Whale._bake_model_trimesh()`) must be kept in sync, or animated parts must be excluded from it. Shader-only vertex animation does **not** move collision shapes.
 - Procedural targets (duck, rider) need no asset change; only the whale and dolphin could require authored rigged `.glb` variants.
-- **Deferred audio:** the duck contact sound (`DUCK_QUACK` on `body_entered`) was removed deliberately; a different cue will be added in a later phase.
+- **Audio:** duck contact uses the authored `assets/audio/sfx/duck-quack.mp3` (with 0.6 s cooldown); the earlier synth cue was replaced.

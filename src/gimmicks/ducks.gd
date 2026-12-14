@@ -7,8 +7,8 @@ extends GimmickBase
 ## Eine vertikale Feder haelt sie auf der gemeinsamen Wellenhoehe
 ## (gravity_scale = 0), horizontale Daempfung laesst sie nach einem Treffer
 ## langsam ausgleiten. Ein Aufricht-Regler dreht sie nach dem Kentern selbst-
-## staendig zurueck. Keine Flucht-Animation, kein Kontakt-Sound (kommt spaeter),
-## keine Arena-Collider-Aenderung.
+## staendig zurueck. Keine Flucht-Animation; bei Kontakt mit Jetski/Ball quakt
+## die Ente (authored duck-quack.mp3, mit Cooldown). Keine Arena-Collider-Aenderung.
 
 enum DuckState {
 	GONE,
@@ -34,9 +34,11 @@ enum DuckState {
 @export var upright_damping: float = 8.0
 ## Ab dieser Entfernung vom Mittelpunkt wird eine Ente zurueckgesetzt.
 @export var max_drift_radius: float = 42.0
+@export var quack_cooldown_sec: float = 0.6
 
 var _ducks: Array[RigidBody3D] = []
 var _states: Array[int] = []
+var _quack_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -49,6 +51,7 @@ func _ready() -> void:
 		if MODEL_LOADER.attach(duck, "duck.glb", 1.6, -0.3) == null:
 			build_duck(duck, body_mat, beak)
 		_add_collider(duck)
+		duck.body_entered.connect(_on_duck_hit.bind(index))
 		_set_duck_active(duck, false)
 		_ducks.append(duck)
 		_states.append(DuckState.GONE)
@@ -62,6 +65,8 @@ func _make_duck(index: int) -> RigidBody3D:
 	duck.linear_damp = linear_damping
 	duck.angular_damp = angular_damping
 	duck.can_sleep = false
+	duck.contact_monitor = true
+	duck.max_contacts_reported = 2
 	var material_res: PhysicsMaterial = PhysicsMaterial.new()
 	material_res.friction = collider_friction
 	material_res.bounce = collider_bounce
@@ -135,11 +140,13 @@ func reset() -> void:
 	for index: int in range(_ducks.size()):
 		_set_duck_active(_ducks[index], false)
 		_states[index] = DuckState.GONE
+	_quack_cooldown = 0.0
 
 
-func tick(_delta: float) -> void:
+func tick(delta: float) -> void:
 	if not active:
 		return
+	_quack_cooldown = maxf(_quack_cooldown - delta, 0.0)
 	for index: int in range(_ducks.size()):
 		# Selbstheilung: eine getoggelte Ente ist immer sichtbar und gelandet.
 		if _states[index] == DuckState.GONE or not _ducks[index].visible:
@@ -174,6 +181,17 @@ func _apply_upright(duck: RigidBody3D) -> void:
 	var inertia: float = 0.4 * duck_mass * collider_radius * collider_radius
 	var angular_accel: Vector3 = axis * (angle * upright_stiffness) - duck.angular_velocity * upright_damping
 	duck.apply_torque(angular_accel * inertia)
+
+
+## Kontakt-Quack mit Cooldown, damit ein Jetski nicht bei jedem Physics-Tick
+## ein neues Quack ausloest. Nur Jetski und Ball zaehlen als Treffer.
+func _on_duck_hit(body: Node3D, _index: int) -> void:
+	if not active or _quack_cooldown > 0.0:
+		return
+	if not (body is JetSki or body is GameBall):
+		return
+	_quack_cooldown = quack_cooldown_sec
+	play_cue(AudioManager.Event.DUCK_QUACK, -8.0)
 
 
 func build_duck(parent: Node3D, body: StandardMaterial3D, beak: StandardMaterial3D) -> void:

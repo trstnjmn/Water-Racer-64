@@ -30,6 +30,7 @@ func _init() -> void:
 	await _test_whale_collider()
 	await _test_ducks()
 	await _test_audio()
+	await _test_cover()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -124,6 +125,15 @@ func _test_live_localization() -> void:
 	var menu: MainMenu = MainMenu.new()
 	root.add_child(menu)
 	await process_frame
+	var selector: ModeSelect = menu.get("_mode_select") as ModeSelect
+	var cards: Array = selector.get("_buttons") as Array
+	_check((cards[1] as WlButton).selected, "ui: selected mode is highlighted")
+	selector.select(4)
+	_check(
+		(cards[4] as WlButton).selected and not (cards[1] as WlButton).selected,
+		"ui: highlight follows mode selection"
+	)
+	selector.select(1)
 	var start_button: Button = menu.get("_start_button") as Button
 	var german: String = start_button.text
 	WlI18n.set_language(WlI18n.Language.EN)
@@ -202,6 +212,16 @@ func _test_ducks() -> void:
 	await physics_frame
 	_check(first.collision_layer == 1 and not bool(first.freeze), "ducks: collidable when landed")
 	_check(bool(first.visible), "ducks: visible on the water")
+	var dummy_ski: JetSki = JetSki.new()
+	ducks.call("_on_duck_hit", dummy_ski, 0)
+	_check(float(ducks.get("_quack_cooldown")) > 0.0, "ducks: authored quack fires on contact")
+	var first_cooldown: float = float(ducks.get("_quack_cooldown"))
+	ducks.call("_on_duck_hit", dummy_ski, 0)
+	_check(
+		is_equal_approx(first_cooldown, float(ducks.get("_quack_cooldown"))),
+		"ducks: quack cooldown suppresses repeats"
+	)
+	dummy_ski.free()
 	var start_y: float = first.global_position.y
 	for frame: int in range(90):
 		ducks.call("tick", 1.0 / 60.0)
@@ -255,8 +275,13 @@ func _test_audio() -> void:
 	var engine: AudioStreamPlayer3D = audio.call("play_loop", AudioManager.Event.ENGINE, parent, -30.0) as AudioStreamPlayer3D
 	var engine_stream: AudioStreamOggVorbis = engine.stream as AudioStreamOggVorbis
 	_check(engine_stream != null and engine_stream.loop, "audio: engine stream loops (no 10.7s stop)")
-	var startup: AudioStream = (audio.get("_streams") as Dictionary).get(AudioManager.Event.VOICE_STARTUP) as AudioStream
+	var streams: Dictionary = audio.get("_streams") as Dictionary
+	var startup: AudioStream = streams.get(AudioManager.Event.VOICE_STARTUP) as AudioStream
 	_check(startup is AudioStreamMP3 and startup.get_length() > 0.5, "audio: startup voice loaded")
+	var whale: AudioStream = streams.get(AudioManager.Event.WHALE_RISE) as AudioStream
+	_check(whale is AudioStreamMP3 and whale.get_length() > 3.0, "audio: authored whale sound loaded")
+	var quack: AudioStream = streams.get(AudioManager.Event.DUCK_QUACK) as AudioStream
+	_check(quack is AudioStreamMP3 and quack.get_length() > 0.1, "audio: authored duck quack loaded")
 
 	audio.call("play_ui", AudioManager.Event.GOAL, -4.0, 1.0)
 	var ui: AudioStreamPlayer = audio.get("_ui_player") as AudioStreamPlayer
@@ -304,6 +329,31 @@ func _test_audio() -> void:
 	_check(not crowd.playing, "audio: crowd loop stops")
 	audio.queue_free()
 	parent.queue_free()
+	await process_frame
+
+
+## Start-Cover zeigt Cover.png, fordert Start/A und schliesst sich bei A.
+func _test_cover() -> void:
+	var cover_script: GDScript = load("res://src/ui/cover_splash.gd") as GDScript
+	var cover: CanvasLayer = cover_script.new() as CanvasLayer
+	root.add_child(cover)
+	await process_frame
+	_check(bool(cover.visible), "cover: visible at startup")
+	var images: Array[Node] = cover.find_children("*", "TextureRect", true, false)
+	_check(
+		images.size() == 1 and (images[0] as TextureRect).texture != null,
+		"cover: Cover.png rendered"
+	)
+	var hint: Label = cover.get("_hint") as Label
+	_check(hint.text == WlI18n.t("cover.press_start"), "cover: start/A hint")
+	var dismissed: Array[bool] = [false]
+	cover.dismissed.connect(func() -> void: dismissed[0] = true)
+	var button: InputEventJoypadButton = InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_A
+	button.pressed = true
+	cover.call("_input", button)
+	_check(not bool(cover.visible) and dismissed[0], "cover: gamepad A dismisses it")
+	cover.queue_free()
 	await process_frame
 
 

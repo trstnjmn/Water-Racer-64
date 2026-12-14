@@ -475,8 +475,10 @@ func _build_streams() -> void:
 	_streams[Event.SHIP_HORN] = _load_or_build("ship_horn", SFX_DIRECTORY, _synth_horn())
 	_streams[Event.WEATHER_RAIN] = _load_or_build("rain_ambience", SFX_DIRECTORY, _synth_rain(7717, 0.82, 0.35))
 	_streams[Event.WEATHER_STORM] = _load_or_build("storm_ambience", SFX_DIRECTORY, _synth_rain(9137, 0.91, 0.55))
-	_streams[Event.DUCK_QUACK] = _load_or_build("duck_quack", SFX_DIRECTORY, _synth_quack())
-	_streams[Event.WHALE_RISE] = _load_or_build("whale_rise", SFX_DIRECTORY, _synth_whale_rise())
+	# Authored Ente-Sound (statt Synth-Fallback).
+	_streams[Event.DUCK_QUACK] = _load_or_build("duck-quack", SFX_DIRECTORY, _synth_quack())
+	# Authored Walkloesung (4,1 s) statt Synth-Fallback; Synth bleibt Reserve.
+	_streams[Event.WHALE_RISE] = _load_or_build("whale-sound", SFX_DIRECTORY, _synth_whale_rise())
 	_streams[Event.CROWD] = _load_or_build("crowd_noise", SFX_DIRECTORY, _synth_rain(31337, 0.7, 0.18))
 	# Voice-Platzhalter: fehlende Dateien fallen auf kurze Töne zurück, damit
 	# das Spiel auch ohne die (lizenzgeschützten) Clips vollständig klingt.

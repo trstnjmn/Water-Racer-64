@@ -86,6 +86,20 @@ func _test_roster_and_wiring() -> void:
 		game.queue_free()
 		return
 	_check(skis.size() == 4, "wiring: four hull slots")
+	var timer: Timer = game.get("_startup_voice_timer") as Timer
+	_check(
+		timer != null and is_equal_approx(timer.wait_time, 3.0) and not timer.is_stopped(),
+		"startup: voice delayed by 3s"
+	)
+	_check(
+		timer != null and timer.process_mode == Node.PROCESS_MODE_ALWAYS and timer.ignore_time_scale,
+		"startup: timer ignores pause and time_scale"
+	)
+	var audio: AudioManager = AudioManager.instance
+	_check(
+		audio != null and audio.current_music_track() == AudioManager.MusicTrack.TITLE,
+		"startup: title music plays under cover"
+	)
 
 	settings.set_mode(MatchManager.Mode.LOCAL_SPLIT)
 	settings.set_local_players(2)
@@ -111,6 +125,7 @@ func _test_roster_and_wiring() -> void:
 
 	game.call("_start_match")
 	await process_frame
+	_check((game.get("_startup_voice_timer") as Timer).is_stopped(), "startup: voice cancelled on start")
 	var stats: Array = manager.call("get_stats") as Array
 	_check(stats.size() == 4, "match: stats for all four participants")
 	var viewports: Array[Node] = split.find_children("*", "SubViewport", true, false)

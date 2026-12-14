@@ -50,6 +50,7 @@ const TEXTS: Dictionary = {
 	"goal.sub": ["BALL IM NETZ", "BALL IN THE NET"],
 	"goal.rule": ["REGEL: TOR ZÄHLT NUR IM WASSER", "RULE: GOAL ONLY COUNTS IN WATER"],
 	"countdown.kickoff": ["KICKOFF", "KICKOFF"],
+	"cover.press_start": ["DRÜCKE START ODER A", "PRESS START OR A"],
 	"training.title": ["TRAINING // STEUERUNG", "TRAINING // CONTROLS"],
 	"training.drills": ["DRILLS", "DRILLS"],
 	"training.row.throttle": ["Gas / Bremse", "Throttle / brake"],

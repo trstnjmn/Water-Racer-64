@@ -39,6 +39,7 @@ const PHYSICS_TUNE_PANEL_SCRIPT: GDScript = preload("res://src/dev/physics_tune_
 const PHYSICS_DEBUG_PATH: String = "res://src/debug/physics_debug.gd"
 const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd")
 const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
+const COVER_SPLASH_SCRIPT: GDScript = preload("res://src/ui/cover_splash.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -89,6 +90,8 @@ var _tune_panel: PhysicsTunePanel
 var _physics_debug: Node
 var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
+var _cover: CoverSplash
+var _startup_voice_timer: Timer
 var _update_checked: bool = false
 var _settings_save_timer: Timer
 var _goal_slowmo_timer: float = 0.0
@@ -108,7 +111,6 @@ func _ready() -> void:
 	_create_environment()
 	_create_wave_ship()
 	_create_audio()
-	_audio.call("play_startup_voice")
 	_create_water()
 	_create_arena()
 	_create_ball()
@@ -139,6 +141,8 @@ func _ready() -> void:
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
+	_create_cover_splash()
+	_create_startup_voice_timer()
 	if DevTools.enabled:
 		print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc pause, R kickoff reset. Boost pads float on the waves.")
 
@@ -525,6 +529,43 @@ func _hide_options() -> void:
 		_main_menu.call_deferred("refocus")
 
 
+## Start-Cover wird einmalig nach dem Menue-Aufbau eingehaengt: es liegt
+## ueber allen Dialogen, verbraucht den ersten Start/A-Druck und lasst danach
+## das (bereits fokussierte) Hauptmenue bedienbar.
+## Die Musik startet bereits mit dem Cover; der Ansager kommt erst nach
+## 3 s. Timer ist pausen- und time_scale-fest, damit die Verzoegerung stimmt.
+func _create_startup_voice_timer() -> void:
+	_startup_voice_timer = Timer.new()
+	_startup_voice_timer.name = "StartupVoiceTimer"
+	_startup_voice_timer.one_shot = true
+	_startup_voice_timer.wait_time = 3.0
+	_startup_voice_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_startup_voice_timer.ignore_time_scale = true
+	add_child(_startup_voice_timer)
+	_startup_voice_timer.timeout.connect(_on_startup_voice_timeout)
+	_startup_voice_timer.start()
+
+
+func _on_startup_voice_timeout() -> void:
+	if _audio != null:
+		_audio.call("play_startup_voice")
+
+
+func _create_cover_splash() -> void:
+	_cover = COVER_SPLASH_SCRIPT.new() as CoverSplash
+	_cover.name = "CoverSplash"
+	add_child(_cover)
+	_cover.dismissed.connect(_on_cover_dismissed)
+
+
+func _on_cover_dismissed() -> void:
+	# Schnell gestartet: Ansager nicht mehr mitten ins Match spielen lassen.
+	if _startup_voice_timer != null:
+		_startup_voice_timer.stop()
+	if _main_menu != null:
+		_main_menu.call_deferred("refocus")
+
+
 ## Verteilte Texte nach einem Sprachwechsel neu anwenden. Alle Screens werden
 ## ohnehin zur Laufzeit gebaut, daher genuegt ein erneutes Auftragen der
 ## WlI18n-Texte auf die vorhandenen Controls — kein Szenen-Neustart noetig.
@@ -773,6 +814,8 @@ func _start_match() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_simulation_running = true
+	if _startup_voice_timer != null:
+		_startup_voice_timer.stop()
 	_goal_slowmo_timer = 0.0
 	_goal_cam_timer = 0.0
 	if _transition != null:
