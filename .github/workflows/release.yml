@@ -27,6 +27,9 @@ jobs:
       - name: Import project
         run: godot --headless --path . --editor --quit
 
+      - name: Prepare export directories
+        run: mkdir -p build/linux build/windows build/packages
+
       - name: Export Linux/X11
         run: godot --headless --path . --export-release "Linux/X11" build/linux/WaveLeague.x86_64
 

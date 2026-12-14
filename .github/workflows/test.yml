@@ -9,9 +9,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: game-ci/godot-setup@v1
+      - uses: chickensoft-games/setup-godot@v2
         with:
-          version: '4.8.0'
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: false
       - name: Import scripts and assets
         run: godot --headless --path . --editor --quit
       - name: Run smoke test
