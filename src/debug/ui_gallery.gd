@@ -4,7 +4,8 @@ extends Control
 
 
 func _ready() -> void:
-	if not OS.is_debug_build():
+	DevTools.detect()
+	if not DevTools.enabled:
 		visible = false
 		return
 	set_anchors_preset(Control.PRESET_FULL_RECT)

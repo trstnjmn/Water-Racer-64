@@ -502,5 +502,5 @@ func _set_controls(enabled: bool) -> void:
 func _set_phase(phase: int) -> void:
 	_phase = phase
 	phase_changed.emit(phase)
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		print("Match phase: ", get_phase_name())

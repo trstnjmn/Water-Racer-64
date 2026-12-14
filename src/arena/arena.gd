@@ -572,7 +572,7 @@ func _on_goal_body_entered(body: Node3D, goal_index: int) -> void:
 		return
 
 	goal_scored.emit(goal_index)
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		print("GOAL! Ball crossed the %s goal line." % ("blue" if goal_index == 0 else "orange"))
 
 	if auto_kickoff:

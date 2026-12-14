@@ -1,0 +1,57 @@
+name: Beta Release (Linux + Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Godot 4.8 with export templates
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.8.0
+          use-dotnet: false
+          include-templates: true
+
+      - name: Verify Godot
+        run: godot --version
+
+      - name: Import project
+        run: godot --headless --path . --editor --quit
+
+      - name: Export Linux/X11
+        run: godot --headless --path . --export-release "Linux/X11" build/linux/WaveLeague.x86_64
+
+      - name: Export Windows Desktop
+        run: godot --headless --path . --export-release "Windows Desktop" build/windows/WaveLeague.exe
+
+      - name: Package archives
+        run: |
+          mkdir -p build/packages
+          (cd build/linux && zip -r ../packages/WaveLeague-Linux.zip .)
+          (cd build/windows && zip -r ../packages/WaveLeague-Windows.zip .)
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            build/packages/WaveLeague-Linux.zip
+            build/packages/WaveLeague-Windows.zip
+
+      - name: Upload artifacts (manual dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave-league-beta
+          path: build/packages/*.zip

@@ -21,7 +21,7 @@ static func ensure_loaded() -> void:
 	if loaded:
 		return
 	loaded = true
-	if OS.is_debug_build() and FileAccess.file_exists(USER_PATH):
+	if DevTools.enabled and FileAccess.file_exists(USER_PATH):
 		load_from(USER_PATH)
 
 

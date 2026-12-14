@@ -3,8 +3,8 @@ extends Node3D
 ## Produktive Spiel-Verdrahtung (WL-003/WL-004).
 ##
 ## Baut Wasser, Arena, Ball, Jetskis, Kamera, Match, HUD, Menüs, Overlays und
-## Gimmicks zur Laufzeit. Dev-Werkzeuge sind an OS.is_debug_build() gebunden
-## und werden im Release weder erzeugt noch geladen.
+## Gimmicks zur Laufzeit. Dev-Werkzeuge laufen über DevTools (Debug oder
+## explizites --dev / Config-Datei).
 ##
 ## Die Dev-Szene src/debug/jet_ski_sandbox.tscn erbt von dieser Klasse.
 
@@ -89,6 +89,7 @@ var _extra_bots: Array[Node] = []
 
 
 func _ready() -> void:
+	DevTools.detect()
 	PhysicsTuning.ensure_loaded()
 	var version: String = String(ProjectSettings.get_setting("application/config/version", "dev"))
 	DisplayServer.window_set_title("Wave League %s" % version)
@@ -103,7 +104,7 @@ func _ready() -> void:
 	_create_opponent_jet_ski()
 	_create_extra_players()
 	_create_camera()
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		_create_dev_camera()
 	_bind_arena()
 	_create_match()
@@ -115,7 +116,7 @@ func _ready() -> void:
 	_create_menus()
 	_create_overlay_screens()
 	_create_gimmick_manager()
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		_create_dev_panel()
 	_create_environment_manager()
 	if _hud != null and _environment_manager != null:
@@ -124,7 +125,7 @@ func _ready() -> void:
 	_apply_mode(_settings.mode)
 	_settings.apply_all(_camera as MatchCamera)
 	_show_main_menu()
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		print("Jet-ski sandbox: W/Up throttle, S/Down brake/reverse, A/D or arrows steer, Space jump, Shift boost, Y camera toggle, right stick look, Esc pause, R kickoff reset. Boost pads float on the waves.")
 
 
@@ -162,7 +163,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
 			return
-		if not OS.is_debug_build():
+		if not DevTools.enabled:
 			return
 		if key.physical_keycode == KEY_F3 and _dev_panel != null:
 			_dev_panel.call("toggle")
@@ -173,7 +174,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.physical_keycode == KEY_F8:
 			toggle_dev_free_cam()
 			return
-		if OS.is_debug_build() and key.physical_keycode == KEY_R and _match_active and _arena != null:
+		if DevTools.enabled and key.physical_keycode == KEY_R and _match_active and _arena != null:
 			_arena.call("force_kickoff")
 
 
@@ -502,7 +503,7 @@ func _create_overlay_screens() -> void:
 	_transition.name = "TransitionOverlay"
 	add_child(_transition)
 
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		_tune_panel = PHYSICS_TUNE_PANEL_SCRIPT.new() as PhysicsTunePanel
 		_tune_panel.name = "PhysicsTunePanel"
 		add_child(_tune_panel)
@@ -831,7 +832,7 @@ func _bind_arena() -> void:
 
 
 func _on_goal_scored(goal_index: int) -> void:
-	if OS.is_debug_build():
+	if DevTools.enabled:
 		print("Sandbox: goal event on side ", goal_index)
 
 

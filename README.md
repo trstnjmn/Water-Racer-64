@@ -37,6 +37,23 @@ godot --headless --path . --export-release "Linux/X11" build/linux/WaveLeague.x8
 godot --headless --path . --export-release "Windows Desktop" build/windows/WaveLeague.exe
 ```
 
+## Beta-Builds und Dev-Tools
+
+Ein `v*`-Tag löst `.github/workflows/release.yml` aus: Das Workflow exportiert
+**Linux/X11** und **Windows Desktop** als Release-Builds und hängt beide ZIPs
+an eine Pre-Release.
+
+Die Dev-Tools (F3 Dev-Panel, F4 Physik-Tuning, F8 Free-Cam) sind im Release
+standardmäßig **aus**. Sie lassen sich bewusst aktivieren:
+
+- beim Start mit `--dev`, z. B. `./WaveLeague.x86_64 --dev` bzw. eine
+  Windows-Verknüpfung mit `--dev` als Ziel-Parameter;
+- dauerhaft mit `--enable-dev` (einmalig) — das schreibt
+  `user://wave_league_dev.cfg` mit `[dev] enabled=true`;
+- oder direkt durch Anlegen dieser Config-Datei.
+
+Debug-Builds haben die Tools immer aktiv.
+
 ## Dokumentation
 
 - `docs/ROADMAP.md` — Task Board und Progress-Log
