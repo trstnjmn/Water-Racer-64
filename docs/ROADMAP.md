@@ -123,7 +123,7 @@ Größe: `S` ≤ halber Tag · `M` 1–2 Tage · `L` 3–5 Tage · `XL` > 1 Woch
 | WL-007 | Match-Statistiken + Results-Daten | M | WL-001 | TODO |
 | WL-008 | Goal-Cam, Zeitlupe, Tor-Feier | M | WL-001, WL-007 | TODO |
 | WL-009 | Training: Drills, Onboarding, Steuerungs-Overlay | M | WL-002 | TODO |
-| WL-010 | HUD-Ausbau (Minimap, Team-Marker, Pad-Status) | M | WL-005 | TODO |
+| WL-010 | HUD-Ausbau (Minimap, Team-Marker, Pad-Status) | M | WL-005 | DONE |
 | WL-011 | Grafik-, Kamera- und Controller-Optionen | M | WL-002 | TODO |
 | WL-012 | Input-Remapping + Persistenz | M | WL-002 | TODO |
 | WL-013 | Lokalisierung DE/EN | M | – | TODO |
@@ -664,6 +664,7 @@ Format: `Datum · Agent · Task · Commit · Notiz`
 |---|---|---|---|---|
 | 2026-12-14 | Analyse | – | `04e064c` | Roadmap erstellt |
 | 2026-12-14 | Build-Agent | WL-001 | uncommitted | `src/ui/match_results.gd` + Verdrahtung; Pause öffnet jetzt auch bei `ENDED`; Headless-Check (Results → Rematch → End → Menü) PASS. Spec-Artefakt in `openspec/spec.md` entfernt. |
+| 2026-12-14 | OpenCode | WL-010 | `18202c3` | `HudRadar` (Arena, Pads aktiv/Cooldown, Ball, alle Teilnehmer), `HudTeamMarkers` (projektierte P1–P8-Plates), Wetter-Icon. Abhängigkeit WL-005 pragmatisch über optionalen `participants`-Parameter in `MatchHUD.setup()` erfüllt; funktioniert mit 2 und 4 Teilnehmern. Geometrie/Pad-Label gecacht → keine Per-Frame-Allokationen. Parse + Smoke + HUD-Instanziierung PASS. |
 | 2026-12-14 | OpenCode | WL-002 | `ce7578a` | `SettingsStore` (ConfigFile in `user://wave_league.cfg`), `MatchSettings.load_from_user()/save_to_user()`, Validierung/Clamping aller Werte. Variante **Debounce 0,5 s** gewählt: Slider erzeugen viele Events, aber nur eine Schreiboperation; zusätzlich Save bei Quit und `_exit_tree`. Defekte Datei → Defaults ohne Fehler. Headless-Roundtrip + Bad-File-Test PASS. |
 
 ---
