@@ -22,6 +22,7 @@ var _camera_smooth_slider: HSlider
 var _look_sensitivity_slider: HSlider
 var _look_deadzone_slider: HSlider
 var _remap_panel: InputRemapPanel
+var _font_scale_slider: HSlider
 var _ball_cam: CheckButton
 var _local_players: OptionButton
 var _fill_bots: CheckButton
@@ -156,6 +157,10 @@ func _ready() -> void:
 	_ui_sound.toggled.connect(_on_ui_sound_toggled)
 	root.add_child(_ui_sound)
 
+	_font_scale_slider = _make_slider(0.8, 1.6, 0.05)
+	_font_scale_slider.value_changed.connect(_on_font_scale_changed)
+	root.add_child(_make_row("Schriftgröße", _font_scale_slider, WlIcons.Icon.SOUND))
+
 	root.add_child(_make_label("GIMMICKS  (einzeln schaltbar)", 13))
 	for index: int in range(GimmickManager.COUNT):
 		var check: CheckButton = CheckButton.new()
@@ -212,6 +217,7 @@ func _refresh() -> void:
 	_fill_bots.set_pressed_no_signal(_settings.fill_bots)
 	_reduce_motion.set_pressed_no_signal(_settings.reduce_motion)
 	_ui_sound.set_pressed_no_signal(_settings.ui_sound_enabled)
+	_font_scale_slider.set_value_no_signal(_settings.font_scale)
 	for index: int in range(_gimmick_checks.size()):
 		_gimmick_checks[index].set_pressed_no_signal(_settings.is_gimmick_enabled(index))
 	for bus: StringName in _sliders:
@@ -227,6 +233,11 @@ func _make_slider(min_value: float, max_value: float, step: float) -> HSlider:
 	slider.custom_minimum_size = Vector2(260.0, 22.0)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return slider
+
+
+func _on_font_scale_changed(value: float) -> void:
+	if _settings != null:
+		_settings.set_font_scale(value)
 
 
 func _on_language_selected(index: int) -> void:

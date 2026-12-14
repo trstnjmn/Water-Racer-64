@@ -35,6 +35,19 @@ const VARIATION_SIZES: Array[int] = [
 static var _display_font: Font = null
 static var _mono_font: Font = null
 static var _theme: Theme = null
+static var font_scale: float = 1.0
+signal font_scale_changed
+
+
+## Live-Skalierung der UI-Schrift (WL-014). Neue Themes nutzen den Faktor;
+## bereits gebaute Screens übernehmen ihn beim nächsten Theme-Rebuild.
+static func set_font_scale(value: float) -> void:
+	var next: float = clampf(value, 0.8, 1.6)
+	if is_equal_approx(font_scale, next):
+		return
+	font_scale = next
+	_theme = null
+	font_scale_changed.emit()
 
 
 static func font_display() -> Font:
@@ -64,14 +77,14 @@ static func build_theme() -> Theme:
 	var mono: Font = font_mono()
 	var display: Font = font_display()
 	theme.default_font = mono
-	theme.default_font_size = SIZE_LABEL
+	theme.default_font_size = int(round(float(SIZE_LABEL) * font_scale))
 
 	# Eigene Variations: Headlines fett/schräg, alles andere Mono.
 	for i: int in VARIATION_NAMES.size():
 		var name: String = VARIATION_NAMES[i]
 		var font: Font = display if i <= Variation.HEADING else mono
 		theme.set_font("font", name, font)
-		theme.set_font_size("font_size", name, VARIATION_SIZES[i])
+		theme.set_font_size("font_size", name, int(round(float(VARIATION_SIZES[i]) * font_scale)))
 		theme.set_color("font_color", name, WlPalette.TEXT)
 		theme.set_color("font_outline_color", name, WlPalette.SHADOW)
 		theme.set_constant("outline_size", name, 0)

@@ -57,6 +57,7 @@ const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 ## Accessibility / Präsentation (D06).
 @export var reduce_motion: bool = false
 @export var ui_sound_enabled: bool = true
+@export_range(0.8, 1.6, 0.05) var font_scale: float = 1.0
 
 
 func set_mode(value: int) -> void:
@@ -245,6 +246,12 @@ func set_mercy_goal_diff(value: int) -> void:
 	settings_changed.emit()
 
 
+func set_font_scale(value: float) -> void:
+	font_scale = clampf(value, 0.8, 1.6)
+	WlType.set_font_scale(font_scale)
+	settings_changed.emit()
+
+
 func set_ui_sound(enabled: bool) -> void:
 	if ui_sound_enabled == enabled:
 		return
@@ -335,6 +342,7 @@ func to_store_values() -> Dictionary:
 		"gimmicks/whale": gimmick_whale,
 		"accessibility/reduce_motion": reduce_motion,
 		"accessibility/ui_sound": ui_sound_enabled,
+		"accessibility/font_scale": font_scale,
 	}
 
 
@@ -379,6 +387,8 @@ func load_from_user() -> void:
 	gimmick_whale = _flag(values.get("gimmicks/whale", gimmick_whale), gimmick_whale)
 	reduce_motion = _flag(values.get("accessibility/reduce_motion", reduce_motion), reduce_motion)
 	ui_sound_enabled = _flag(values.get("accessibility/ui_sound", ui_sound_enabled), ui_sound_enabled)
+	font_scale = _clamped_float(values.get("accessibility/font_scale", font_scale), font_scale, 0.8, 1.6)
+	WlType.set_font_scale(font_scale)
 
 
 func save_to_user() -> void:
