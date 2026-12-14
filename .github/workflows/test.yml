@@ -1,0 +1,18 @@
+name: Headless smoke tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: game-ci/godot-setup@v1
+        with:
+          version: '4.8.0'
+      - name: Import scripts and assets
+        run: godot --headless --path . --editor --quit
+      - name: Run smoke test
+        run: godot --headless --path . --script res://tests/smoke.gd
