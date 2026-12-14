@@ -72,6 +72,11 @@ func emit_wave(origin: Vector3, amplitude: float, radius: float, lifetime: float
 	)
 
 
+func first_visual_mesh() -> MeshInstance3D:
+	var meshes: Array[Node] = visual_root().find_children("*", "MeshInstance3D", true, false)
+	return meshes[0] as MeshInstance3D if not meshes.is_empty() else null
+
+
 func water_height(world_pos: Vector3) -> float:
 	if waves == null or not waves.has_method("get_wave_height"):
 		return 0.0

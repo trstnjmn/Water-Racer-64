@@ -44,6 +44,7 @@ var _vy: float = 0.0
 var _flipping: bool = false
 var _flip_angle: float = 0.0
 var _previous_point: Vector2 = Vector2.ZERO
+var _rig: AnimalRig
 
 
 func _ready() -> void:
@@ -51,6 +52,11 @@ func _ready() -> void:
 	if not attach_model("dolphin.glb", 6.0, -0.45):
 		build_dolphin(visual_root(), material(Color(0.32, 0.55, 0.72)))
 	visual_root().rotation.y = deg_to_rad(model_yaw_offset_degrees)
+	var mesh: MeshInstance3D = first_visual_mesh()
+	if mesh != null:
+		_rig = AnimalRig.create(mesh, 2)
+		_rig.swim_speed = 7.0
+		_rig.swim_amplitude = 0.28
 	_build_hitbox()
 	visible = false
 
@@ -112,6 +118,8 @@ func reset() -> void:
 func tick(delta: float) -> void:
 	if not active:
 		return
+	if _rig != null:
+		_rig.swim(delta, 1.0 + crossing_speed / 14.0)
 	if _crossing:
 		_travel += crossing_speed * delta
 		var progress: float = clampf(_travel / _route_length, 0.0, 1.0)
