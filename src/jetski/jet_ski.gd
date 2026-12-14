@@ -157,6 +157,9 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var flip_duration: float = 0.72
 @export var flip_input_threshold: float = 0.25
 @export var flip_impulse: float = 3.5
+## Extra forward push for nose-down flips, so a front flip actually carries the
+## hull toward the ball instead of only spinning in place.
+@export var flip_forward_boost: float = 3.0
 @export var flip_up_fraction: float = 0.35
 @export var flip_stiffness: float = 1200.0
 @export var flip_max_torque: float = 5000.0
@@ -764,6 +767,8 @@ func _start_flip(direction: Vector2) -> void:
 		+ local_up * flip_up_fraction
 	).normalized()
 	apply_central_impulse(impulse_direction * flip_impulse * mass)
+	if forward > 0.0:
+		apply_central_impulse(local_forward * forward * flip_forward_boost * mass)
 
 	# Landing attitude: same heading as at takeoff, but level (up = world up and
 	# the nose horizontal), so the hull does not end the flip nose-down.
