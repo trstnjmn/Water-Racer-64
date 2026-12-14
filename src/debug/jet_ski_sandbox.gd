@@ -422,6 +422,8 @@ func _create_overlay_screens() -> void:
 func _on_match_goal(scoring_team: int) -> void:
 	if _goal_celebration != null:
 		_goal_celebration.call("show_goal", scoring_team)
+	if _audio != null:
+		_audio.call("play_crowd", 1.8)
 
 
 ## Godot 4's built-in ui_accept has no gamepad button, and ui_cancel defaults to
@@ -521,6 +523,11 @@ func start_local_split() -> void:
 
 func _start_match() -> void:
 	_apply_mode(_settings.mode)
+	var sunset: bool = _settings.time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING
+	var track: int = AudioManager.MusicTrack.MATCH_SUNSET if sunset else AudioManager.MusicTrack.MATCH_SUNNY
+	if _settings.mode == MatchManager.Mode.TRAINING:
+		track = AudioManager.MusicTrack.TRAINING
+	_audio.call("play_music_track", track, 0.8)
 	_match_manager.call("set_match_duration", _settings.duration_sec)
 	_match_manager.call("restart")
 	_settings.apply_all(_camera as MatchCamera)
@@ -575,6 +582,8 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
+	if _audio != null:
+		_audio.call("play_music_track", AudioManager.MusicTrack.TITLE, 0.8)
 	_pause_menu.set_match_active(false)
 	if _countdown != null:
 		_countdown.call("hide_overlay")
@@ -658,6 +667,16 @@ func _on_kickoff_started() -> void:
 func _on_match_ended(_winner: int) -> void:
 	if _gimmick_manager != null:
 		_gimmick_manager.reset()
+	if _audio != null:
+		var result_track: int = (
+			AudioManager.MusicTrack.SPLIT_RESULTS
+			if _settings.mode == MatchManager.Mode.LOCAL_SPLIT
+			else (
+				AudioManager.MusicTrack.RESULTS_WIN if _winner == MatchManager.TEAM_A
+				else AudioManager.MusicTrack.RESULTS_LOSE
+			)
+		)
+		_audio.call("play_music_track", result_track, 0.8)
 	_results_pending = true
 	_show_results_after_delay()
 

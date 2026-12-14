@@ -28,7 +28,27 @@ enum Event {
 	WEATHER_STORM,
 	DUCK_QUACK,
 	WHALE_RISE,
+	CROWD,
 }
+
+## Zustandsbasierte Music-Tracks aus dem Wave-Race-64-Platzhalter-Set.
+enum MusicTrack {
+	TITLE,
+	OPTIONS,
+	MODE_SELECT,
+	TRAINING,
+	MATCH_SUNNY,
+	MATCH_SUNSET,
+	RESULTS_WIN,
+	RESULTS_LOSE,
+	SPLIT_RESULTS,
+}
+
+const MUSIC_TRACK_FILES: Array[String] = [
+	"title_theme", "options", "watercraft_select", "dolphin_park",
+	"sunny_beach", "sunset_bay", "place_1st", "place_2nd", "vs_finish",
+]
+const MUSIC_VOLUME_DB: float = -20.0
 
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
 const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
@@ -48,6 +68,10 @@ var _music_player: AudioStreamPlayer
 var _ui_player: AudioStreamPlayer
 var _horn_player: AudioStreamPlayer
 var _ambience_player: AudioStreamPlayer
+var _crowd_player: AudioStreamPlayer
+var _crowd_tween: Tween
+var _music_track_current: int = -1
+var _music_fade_tween: Tween
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -76,6 +100,13 @@ func _exit_tree() -> void:
 	if _ambience_player != null:
 		_ambience_player.stop()
 		_ambience_player.stream = null
+	if _crowd_player != null:
+		_crowd_player.stop()
+		_crowd_player.stream = null
+	if _crowd_tween != null and _crowd_tween.is_valid():
+		_crowd_tween.kill()
+	if _music_fade_tween != null and _music_fade_tween.is_valid():
+		_music_fade_tween.kill()
 	_streams.clear()
 	if instance == self:
 		instance = null
@@ -192,6 +223,60 @@ func play_music(event: Event = Event.MUSIC, volume_db: float = -18.0) -> void:
 	_music_player.play()
 
 
+## Spielt einen zustandsbasierten Music-Track mit sanftem Fade-in.
+## Ein bereits laufender Track wird nicht neu gestartet.
+func play_music_track(track: int, fade_sec: float = 0.8) -> void:
+	var index: int = clampi(track, 0, MUSIC_TRACK_FILES.size() - 1)
+	if index == _music_track_current and _music_player != null and _music_player.playing:
+		return
+	var path: String = MUSIC_DIRECTORY + MUSIC_TRACK_FILES[index] + ".ogg"
+	if not ResourceLoader.exists(path):
+		return
+	var stream: AudioStream = load(path) as AudioStream
+	if stream == null:
+		return
+	if _music_player == null:
+		_music_player = AudioStreamPlayer.new()
+		_music_player.name = "Music"
+		_music_player.bus = MUSIC_BUS_NAME
+		add_child(_music_player)
+	_music_track_current = index
+	_music_player.stream = stream
+	_music_player.play()
+	if fade_sec <= 0.0:
+		_music_player.volume_db = MUSIC_VOLUME_DB
+		return
+	_music_player.volume_db = -60.0
+	if _music_fade_tween != null and _music_fade_tween.is_valid():
+		_music_fade_tween.kill()
+	_music_fade_tween = create_tween()
+	_music_fade_tween.tween_property(_music_player, "volume_db", MUSIC_VOLUME_DB, fade_sec)
+
+
+func current_music_track() -> int:
+	return _music_track_current
+
+
+## Kurzer People-/Jubel-Loop unter der Torfeier.
+func play_crowd(duration_sec: float = 1.8) -> void:
+	if _crowd_player == null:
+		_crowd_player = AudioStreamPlayer.new()
+		_crowd_player.name = "Crowd"
+		_crowd_player.bus = SFX_BUS_NAME
+		add_child(_crowd_player)
+	var stream: AudioStream = _streams.get(Event.CROWD) as AudioStream
+	if stream == null:
+		return
+	_crowd_player.stream = stream
+	_crowd_player.volume_db = -14.0
+	_crowd_player.play()
+	if _crowd_tween != null and _crowd_tween.is_valid():
+		_crowd_tween.kill()
+	_crowd_tween = create_tween()
+	_crowd_tween.tween_interval(maxf(0.1, duration_sec))
+	_crowd_tween.tween_callback(_crowd_player.stop)
+
+
 func _take_player() -> AudioStreamPlayer3D:
 	for player: AudioStreamPlayer3D in _pool:
 		if not player.playing:
@@ -264,6 +349,7 @@ func _build_streams() -> void:
 	_streams[Event.WEATHER_STORM] = _load_or_build("storm_ambience", SFX_DIRECTORY, _synth_rain(9137, 0.91, 0.55))
 	_streams[Event.DUCK_QUACK] = _load_or_build("duck_quack", SFX_DIRECTORY, _synth_quack())
 	_streams[Event.WHALE_RISE] = _load_or_build("whale_rise", SFX_DIRECTORY, _synth_whale_rise())
+	_streams[Event.CROWD] = _load_or_build("crowd_noise", SFX_DIRECTORY, _synth_rain(31337, 0.7, 0.18))
 
 
 func _load_or_build(

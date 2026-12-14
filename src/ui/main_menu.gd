@@ -157,6 +157,12 @@ func _set_options_open(open: bool) -> void:
 	_options_open = open
 	_options.visible = open
 	_options_button.text = "Optionen schließen" if open else "Optionen"
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		audio.play_music_track(
+			AudioManager.MusicTrack.OPTIONS if open else AudioManager.MusicTrack.TITLE,
+			0.4
+		)
 	if open:
 		_options_button.grab_focus()
 
@@ -164,6 +170,9 @@ func _set_options_open(open: bool) -> void:
 func _on_mode_selected(index: int) -> void:
 	if _settings != null:
 		_settings.set_mode(index)
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
 
 
 func _on_start_pressed() -> void:
