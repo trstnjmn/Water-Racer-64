@@ -514,11 +514,5 @@ func _set_controls(enabled: bool) -> void:
 func _set_phase(phase: int) -> void:
 	_phase = phase
 	phase_changed.emit(phase)
-	if phase == Phase.COUNTDOWN:
-		# Die erste Sekunde sofort melden, bevor das erste _process-Delta
-		# laeuft: sonst startet der Ansager bei "two" statt "three".
-		var start_second: int = maxi(ceili(_phase_timer), 0)
-		_last_countdown_second = start_second
-		_announce_countdown(start_second)
 	if DevTools.enabled:
 		print("Match phase: ", get_phase_name())

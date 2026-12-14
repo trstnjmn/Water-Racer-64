@@ -24,7 +24,11 @@ func _wait_phase(mgr: Node, target: int, max_frames: int = 400) -> bool:
 func _init() -> void:
 	await _test_settings()
 	await _test_match_rules_and_stats()
+	await _test_countdown()
 	_test_ui()
+	await _test_live_localization()
+	await _test_whale_collider()
+	await _test_ducks()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -85,6 +89,152 @@ func _test_match_rules_and_stats() -> void:
 	var first: Object = stats[0] if not stats.is_empty() else null
 	_check(first != null and int(first.get("goals")) == 3, "stats: goal attribution")
 	_check(first != null and int(first.get("shots")) >= 1, "stats: shot counted")
+
+
+## Countdown muss 3-2-1 senden (Signal statt einmaligem Phasen-Event) und
+## darf auch bei einem grossen ersten Frame-Delta nicht bei "two" starten.
+func _test_countdown() -> void:
+	var mgr: MatchManager = MatchManager.new()
+	var ticks: Array[int] = []
+	mgr.countdown_tick.connect(func(seconds: int) -> void: ticks.append(seconds))
+	root.add_child(mgr)
+	# Delta explizit treiben: im Headless-Modus ist die Idle-Framerate
+	# unbegrenzt, _process()-Delta waere sonst praktisch 0.
+	mgr.set_process(false)
+	mgr.call("setup", null, null, [], [])
+	for frame: int in range(240):
+		mgr.call("_process", 1.0 / 60.0)
+	_check(ticks.size() >= 3, "countdown: emits per second")
+	_check(not ticks.is_empty() and ticks[0] == 3, "countdown: starts at three")
+	_check(ticks.has(3) and ticks.has(2) and ticks.has(1), "countdown: 3-2-1 complete")
+	mgr.queue_free()
+
+
+## Sprachwechsel muss ohne Szenen-Neustart auf bestehenden Controls wirken.
+func _test_live_localization() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var menu: MainMenu = MainMenu.new()
+	root.add_child(menu)
+	await process_frame
+	var start_button: Button = menu.get("_start_button") as Button
+	var german: String = start_button.text
+	WlI18n.set_language(WlI18n.Language.EN)
+	menu.call("refresh_localization")
+	_check(start_button.text == "Start match", "i18n: live refresh (main menu)")
+	var panel: OptionsPanel = OptionsPanel.new()
+	root.add_child(panel)
+	await process_frame
+	var labels: Array = panel.get("_text_labels") as Array
+	var keys: Array = panel.get("_text_label_keys") as Array
+	var graphics_index: int = keys.find("options.graphics_camera")
+	_check(
+		graphics_index >= 0 and graphics_index < labels.size()
+		and (labels[graphics_index] as Label).text == "GRAPHICS & CAMERA",
+		"i18n: live refresh (hardcoded section label)"
+	)
+	WlI18n.set_language(WlI18n.Language.DE)
+	menu.call("refresh_localization")
+	panel.call("refresh_localization")
+	_check(start_button.text == german, "i18n: switch back to german")
+	panel.queue_free()
+	menu.queue_free()
+
+
+## Der Wal-Collider muss die Modell-Geometrie sein (Rampe), kein grosser Kasten.
+func _test_whale_collider() -> void:
+	var whale: Whale = Whale.new()
+	root.add_child(whale)
+	await process_frame
+	var collider: StaticBody3D = whale.get("_blocker") as StaticBody3D
+	var collision: CollisionShape3D = whale.get("_blocker_shape") as CollisionShape3D
+	_check(collider != null and collision != null, "whale: collider exists")
+	if collider == null or collision == null:
+		whale.queue_free()
+		return
+	_check(collider.get_parent() == whale.call("visual_root"), "whale: collider follows visual root")
+	_check(collision.shape is ConcavePolygonShape3D, "whale: collider is model trimesh")
+	_check(bool(collision.disabled), "whale: collider disabled while idle")
+	var shape: ConcavePolygonShape3D = collision.shape as ConcavePolygonShape3D
+	var faces: PackedVector3Array = shape.get_faces()
+	_check(faces.size() >= 300, "whale: baked from model faces")
+	var bounds: AABB = AABB()
+	for point: Vector3 in faces:
+		bounds = bounds.expand(point)
+	_check(
+		absf(bounds.get_longest_axis_size() - 28.0) < 0.5,
+		"whale: collider length matches model_size"
+	)
+	_check(bounds.size.x < 10.0, "whale: no oversized box width")
+	_check(bounds.size.y < 6.0, "whale: no oversized box height")
+	whale.call("_sync_wave_pose", 1.0)
+	_check(not bool(collision.disabled) and collider.collision_layer == 1, "whale: enabled when surfaced")
+	whale.call("reset")
+	_check(bool(collision.disabled), "whale: disabled again after reset")
+	whale.queue_free()
+
+
+## Enten bleiben auf dem Wasser, sind kollidierbar und sehr leicht.
+func _test_ducks() -> void:
+	var ducks: Ducks = Ducks.new()
+	root.add_child(ducks)
+	await process_frame
+	ducks.call("configure", null, null, null)
+	var bodies: Array = ducks.get("_ducks") as Array
+	_check(bodies.size() == 4, "ducks: four ducks")
+	if bodies.is_empty():
+		ducks.queue_free()
+		return
+	var first: RigidBody3D = bodies[0] as RigidBody3D
+	_check(first != null and first is RigidBody3D, "ducks: rigid bodies")
+	_check(first.mass < 2.0, "ducks: light compared to 180 kg jet-ski")
+	var shape_node: CollisionShape3D = first.get_node_or_null("DuckCollision") as CollisionShape3D
+	_check(shape_node != null and shape_node.shape is SphereShape3D, "ducks: sphere collider")
+	_check(first.collision_layer == 0 and bool(first.freeze), "ducks: no collision while inactive")
+	ducks.call("trigger")
+	await physics_frame
+	_check(first.collision_layer == 1 and not bool(first.freeze), "ducks: collidable when landed")
+	_check(bool(first.visible), "ducks: visible on the water")
+	var start_y: float = first.global_position.y
+	for frame: int in range(90):
+		ducks.call("tick", 1.0 / 60.0)
+		ducks.call("set_simulation_time", float(frame) / 60.0)
+		await physics_frame
+	var end_y: float = first.global_position.y
+	_check(absf(end_y - start_y) < 1.5, "ducks: stay on the water (no fly-away)")
+	# Auf den Kopf legen: die Ente muss sich von allein wieder aufrichten.
+	first.global_rotation = Vector3(0.0, 0.0, PI)
+	first.angular_velocity = Vector3.ZERO
+	for frame: int in range(120):
+		ducks.call("tick", 1.0 / 60.0)
+		ducks.call("set_simulation_time", float(frame) / 60.0 + 2.0)
+		await physics_frame
+	_check(first.global_transform.basis.y.y > 0.8, "ducks: rights itself after capsizing")
+	# GimmickManager.reset() bei Kickoff/Tor/Match-Ende: getoggelt = sichtbar.
+	ducks.call("reset")
+	await physics_frame
+	_check(bool(first.visible) and first.collision_layer == 1, "ducks: stay visible after match reset")
+	ducks.call("tick", 1.0 / 60.0)
+	_check(bool(first.visible), "ducks: tick keeps them visible")
+	ducks.call("deactivate")
+	_check(first.collision_layer == 0 and not bool(first.visible), "ducks: hidden when toggled off")
+	ducks.queue_free()
+	# Echter Kickoff-Pfad: GameRoot -> GimmickManager.reset().
+	var manager: GimmickManager = GimmickManager.new()
+	root.add_child(manager)
+	await process_frame
+	manager.call("setup", null, null, null)
+	manager.call("set_enabled", GimmickManager.Gimmick.DUCKS, true)
+	var gimmicks: Array = manager.get("_gimmicks") as Array
+	var ducks_gimmick: Ducks = gimmicks[GimmickManager.Gimmick.DUCKS] as Ducks
+	var duck_bodies: Array = ducks_gimmick.get("_ducks") as Array
+	var landed: RigidBody3D = duck_bodies[0] as RigidBody3D
+	_check(bool(landed.visible), "ducks: visible when toggled on")
+	manager.call("reset")
+	await physics_frame
+	_check(bool(landed.visible) and landed.collision_layer == 1, "ducks: visible after GimmickManager.reset")
+	manager.call("set_enabled", GimmickManager.Gimmick.DUCKS, false)
+	_check(not bool(landed.visible), "ducks: hidden when toggled off via manager")
+	manager.queue_free()
 
 
 func _test_ui() -> void:

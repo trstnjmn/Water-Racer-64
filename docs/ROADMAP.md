@@ -47,8 +47,10 @@ eigenmächtig treffen.
 - **Code-First:** `.tscn`-Dateien bleiben minimal (nur Root-Node + Script).
   Nodes, UI, Collision, Meshes, Materialien werden in `.gd` aufgebaut.
 - **Scoped Edits:** nur Dateien des aktiven Tasks ändern. Keine Refactors
-  „nebenbei", keine neuen Abstraktionen ohne Not, keine Asset-Änderungen
-  (`.glb`, `.wav`, `.mp3`, `.png`) ohne explizite Anforderung.
+  „nebenbei", keine neuen Abstraktionen ohne Not, keine Audio-/Bild-Asset-
+  Änderungen (`.ogg`, `.wav`, `.mp3`, `.png`) ohne explizite Anforderung.
+  **Animierte/geriggte `.glb`-Varianten sind in expliziten Animations-Tasks
+  erlaubt** (siehe `openspec/spec.md` §1/§4).
 - **Deterministische Wellen:** Wellenhöhe/-normale ausschließlich über
   `WaveManager` (`get_wave_height`, `get_wave_normal`). Rendering und Physik
   müssen dieselbe Quelle nutzen.
@@ -582,6 +584,9 @@ Explizit-Freigabe. Impact/Aufwand als grobe Orientierung.
 - **Interaktive Gimmicks:** Wal blockiert physikalisch, Delfin klaut Ball,
   Enten = „Duck-Ball"-Bonus. *(mittel/M)*
 - **UI-Politur:** Minimap, Team-Marker, Pad-Icons, Scoreboard-Animation. *(mittel/M)*
+- **Modell-Animationen (spätere Phase):** Wal, Delfin, Ente und der Character
+  auf dem Jetski sollen animiert werden — Notiz und Rahmenbedingungen in
+  `openspec/spec.md` §4. *(mittel/M–L)*
 
 ### Technik/Release
 - **Settings-Presets** Low/Med/High, dynamische Auflösung. *(mittel/M)*

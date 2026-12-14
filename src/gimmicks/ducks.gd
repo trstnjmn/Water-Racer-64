@@ -1,48 +1,93 @@
 class_name Ducks
 extends GimmickBase
-## Ducks land briefly on the water and flee when the jet-ski or ball approaches.
+## Enten bleiben auf dem Wasser, wiegen fast nichts und lassen sich von Jetski
+## und Ball anschubsen, ohne das Fahrzeug merklich zu bremsen.
 ##
-## Each duck keeps its own state; all visuals are procedural (or duck.glb when
-## present). No colliders are added, so arena physics stay untouched.
+## Jede Ente ist ein eigener, sehr leichter RigidBody3D mit Kugel-Collider.
+## Eine vertikale Feder haelt sie auf der gemeinsamen Wellenhoehe
+## (gravity_scale = 0), horizontale Daempfung laesst sie nach einem Treffer
+## langsam ausgleiten. Ein Aufricht-Regler dreht sie nach dem Kentern selbst-
+## staendig zurueck. Keine Flucht-Animation, kein Kontakt-Sound (kommt spaeter),
+## keine Arena-Collider-Aenderung.
 
 enum DuckState {
 	GONE,
 	LANDED,
-	FLEEING,
 }
 
 @export var duck_count: int = 4
-@export var flee_distance: float = 9.0
-@export var flee_speed: float = 8.0
-@export var flee_rise: float = 4.0
-@export var flee_sec: float = 2.2
-@export var repeat_interval_sec: float = 16.0
 @export var spawn_radius: float = 24.0
 @export var land_height: float = 0.28
+## Leichte Ente (Jetski: 180 kg) -> kaum Impuls auf das Fahrzeug.
+@export var duck_mass: float = 0.6
+@export var collider_radius: float = 0.5
+@export var collider_offset_y: float = 0.0
+## Feder auf die Wellenoberflaeche, als Beschleunigung (m/s^2 pro Meter).
+@export var water_follow_stiffness: float = 60.0
+@export var water_follow_damping: float = 10.0
+@export var linear_damping: float = 5.0
+@export var angular_damping: float = 4.0
+@export var collider_friction: float = 0.2
+@export var collider_bounce: float = 0.1
+## Aufricht-Regler als Winkelbeschleunigung (rad/s^2 pro Radiant).
+@export var upright_stiffness: float = 20.0
+@export var upright_damping: float = 8.0
+## Ab dieser Entfernung vom Mittelpunkt wird eine Ente zurueckgesetzt.
+@export var max_drift_radius: float = 42.0
 
-var _ducks: Array[Node3D] = []
+var _ducks: Array[RigidBody3D] = []
 var _states: Array[int] = []
-var _timers: Array[float] = []
-var _directions: Array[Vector3] = []
-var _repeat_timer: float = 0.0
-var _quacked: bool = false
 
 
 func _ready() -> void:
 	var root: Node3D = visual_root()
-	var body: StandardMaterial3D = material(Color(0.94, 0.82, 0.32))
+	var body_mat: StandardMaterial3D = material(Color(0.94, 0.82, 0.32))
 	var beak: StandardMaterial3D = material(Color(0.95, 0.48, 0.16))
 	for index: int in range(duck_count):
-		var duck: Node3D = Node3D.new()
-		duck.name = "Duck%d" % index
+		var duck: RigidBody3D = _make_duck(index)
 		root.add_child(duck)
 		if MODEL_LOADER.attach(duck, "duck.glb", 1.6, -0.3) == null:
-			build_duck(duck, body, beak)
-		duck.visible = false
+			build_duck(duck, body_mat, beak)
+		_add_collider(duck)
+		_set_duck_active(duck, false)
 		_ducks.append(duck)
 		_states.append(DuckState.GONE)
-		_timers.append(0.0)
-		_directions.append(Vector3.ZERO)
+
+
+func _make_duck(index: int) -> RigidBody3D:
+	var duck: RigidBody3D = RigidBody3D.new()
+	duck.name = "Duck%d" % index
+	duck.mass = duck_mass
+	duck.gravity_scale = 0.0
+	duck.linear_damp = linear_damping
+	duck.angular_damp = angular_damping
+	duck.can_sleep = false
+	var material_res: PhysicsMaterial = PhysicsMaterial.new()
+	material_res.friction = collider_friction
+	material_res.bounce = collider_bounce
+	duck.physics_material_override = material_res
+	return duck
+
+
+func _add_collider(duck: RigidBody3D) -> void:
+	var shape: SphereShape3D = SphereShape3D.new()
+	shape.radius = collider_radius
+	var collision: CollisionShape3D = CollisionShape3D.new()
+	collision.name = "DuckCollision"
+	collision.shape = shape
+	collision.position = Vector3(0.0, collider_offset_y, 0.0)
+	duck.add_child(collision)
+
+
+## Eine unsichtbare Ente darf auch physikalisch nicht mehr im Weg sein.
+func _set_duck_active(duck: RigidBody3D, enabled: bool) -> void:
+	duck.visible = enabled
+	duck.freeze = not enabled
+	duck.collision_layer = 1 if enabled else 0
+	duck.collision_mask = 1 if enabled else 0
+	if not enabled:
+		duck.linear_velocity = Vector3.ZERO
+		duck.angular_velocity = Vector3.ZERO
 
 
 func activate() -> void:
@@ -57,85 +102,78 @@ func deactivate() -> void:
 
 func trigger() -> void:
 	active = true
-	_quacked = false
 	for index: int in range(_ducks.size()):
-		var angle: float = _rng.randf() * TAU
-		var radius: float = _rng.randf() * spawn_radius
-		var position: Vector3 = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
-		var duck: Node3D = _ducks[index]
-		duck.global_position = Vector3(position.x, water_height(position) + land_height, position.z)
-		duck.visible = true
-		_states[index] = DuckState.LANDED
-		_timers[index] = 0.0
-	_repeat_timer = repeat_interval_sec
+		_land_duck(index)
 
 
+func _land_duck(index: int) -> void:
+	var duck: RigidBody3D = _ducks[index]
+	var position: Vector3 = _spawn_position()
+	duck.global_position = Vector3(
+		position.x, water_height(position) + land_height, position.z
+	)
+	duck.global_rotation = Vector3.ZERO
+	duck.linear_velocity = Vector3.ZERO
+	duck.angular_velocity = Vector3.ZERO
+	_set_duck_active(duck, true)
+	_states[index] = DuckState.LANDED
+
+
+func _spawn_position() -> Vector3:
+	var angle: float = _rng.randf() * TAU
+	var radius: float = _rng.randf() * spawn_radius
+	return Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+
+
+## GimmickManager.reset() feuert bei Kickoff/Tor/Match-Ende. Solange das
+## Gimmick getoggelt ist, duerfen die Enten dadurch nicht verschwinden: sie
+## werden stattdessen sofort neu auf dem Wasser platziert.
 func reset() -> void:
+	if active:
+		trigger()
+		return
 	for index: int in range(_ducks.size()):
-		_ducks[index].visible = false
+		_set_duck_active(_ducks[index], false)
 		_states[index] = DuckState.GONE
-		_timers[index] = 0.0
-	_repeat_timer = repeat_interval_sec
 
 
-func tick(delta: float) -> void:
+func tick(_delta: float) -> void:
 	if not active:
 		return
-	var any_visible: bool = false
 	for index: int in range(_ducks.size()):
-		var state: int = _states[index]
-		if state == DuckState.GONE:
-			continue
-		any_visible = true
-		var duck: Node3D = _ducks[index]
-		_timers[index] += delta
-		if state == DuckState.LANDED:
-			duck.global_position.y = water_height(duck.global_position) + land_height
-			var threat: Vector3 = _nearest_threat(duck.global_position)
-			if threat != Vector3.INF:
-				var away: Vector3 = Vector3(
-					duck.global_position.x - threat.x, 0.0, duck.global_position.z - threat.z
-				)
-				if away.length_squared() < 0.01:
-					away = Vector3(1.0, 0.0, 0.0)
-				_directions[index] = away.normalized()
-				_states[index] = DuckState.FLEEING
-				_timers[index] = 0.0
-				if not _quacked:
-					_quacked = true
-					play_cue(AudioManager.Event.DUCK_QUACK, -8.0)
-		else:
-			var direction: Vector3 = _directions[index]
-			duck.global_position += Vector3(
-				direction.x * flee_speed * delta,
-				flee_rise * delta,
-				direction.z * flee_speed * delta
-			)
-			duck.rotation.y = atan2(-direction.x, -direction.z)
-			if _timers[index] >= flee_sec:
-				duck.visible = false
-				_states[index] = DuckState.GONE
-	if any_visible:
-		return
-	_repeat_timer -= delta
-	if _repeat_timer <= 0.0:
-		trigger()
+		# Selbstheilung: eine getoggelte Ente ist immer sichtbar und gelandet.
+		if _states[index] == DuckState.GONE or not _ducks[index].visible:
+			_land_duck(index)
+		var duck: RigidBody3D = _ducks[index]
+		var position: Vector3 = duck.global_position
+		if Vector2(position.x, position.z).length() > max_drift_radius:
+			_land_duck(index)
+			position = duck.global_position
+		var target_y: float = water_height(position) + land_height
+		var error: float = target_y - position.y
+		var accel: float = error * water_follow_stiffness - duck.linear_velocity.y * water_follow_damping
+		duck.apply_central_force(Vector3.UP * accel * duck_mass)
+		_apply_upright(duck)
 
 
-## Returns the position of the closer threat, or Vector3.INF when both are far.
-func _nearest_threat(position: Vector3) -> Vector3:
-	var best: Vector3 = Vector3.INF
-	var best_distance: float = flee_distance
-	for body: Node3D in [ski as Node3D, ball as Node3D]:
-		if body == null or not is_instance_valid(body):
-			continue
-		var distance: float = Vector2(
-			position.x - body.global_position.x, position.z - body.global_position.z
-		).length()
-		if distance < best_distance:
-			best_distance = distance
-			best = body.global_position
-	return best
+## Richtet eine gekenterte Ente selbstaendig wieder auf: Drehmoment entlang der
+## Achse, die lokales Oben auf Welt-Oben dreht, gedaempft gegen die Winkel-
+## geschwindigkeit. Traegheit ~ Kugel (2/5 * m * r^2), daher skaliert.
+func _apply_upright(duck: RigidBody3D) -> void:
+	var up: Vector3 = duck.global_transform.basis.y.normalized()
+	var axis: Vector3 = up.cross(Vector3.UP)
+	if axis.length_squared() < 0.0001:
+		if up.dot(Vector3.UP) > 0.0:
+			return
+		# Exakt auf dem Kopf: irgendeine horizontale Achse tut es.
+		axis = duck.global_transform.basis.x
+		if axis.length_squared() < 0.0001:
+			return
+	axis = axis.normalized()
+	var angle: float = acos(clampf(up.dot(Vector3.UP), -1.0, 1.0))
+	var inertia: float = 0.4 * duck_mass * collider_radius * collider_radius
+	var angular_accel: Vector3 = axis * (angle * upright_stiffness) - duck.angular_velocity * upright_damping
+	duck.apply_torque(angular_accel * inertia)
 
 
 func build_duck(parent: Node3D, body: StandardMaterial3D, beak: StandardMaterial3D) -> void:

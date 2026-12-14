@@ -194,8 +194,7 @@ func tick(delta: float) -> void:
 		global_position.y = surface_y
 		_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
 
-	if _velocity.length_squared() > 0.01:
-		global_rotation.y = atan2(-_velocity.x, -_velocity.z)
+	_apply_wave_attitude()
 
 	_hit_timer = maxf(_hit_timer - delta, 0.0)
 	# body_entered only fires when the ball enters the area. A ball that sits
@@ -212,6 +211,23 @@ func tick(delta: float) -> void:
 	if _wake_timer <= 0.0:
 		_wake_timer = wake_interval_sec
 		emit_wave(global_position, wake_amplitude, wake_radius, wake_lifetime_sec)
+
+
+## Auf dem Wasser folgt die Koerperhaltung der Wellen_normale; waehrend eines
+## Sprungs bleibt nur der Yaw, die Flip-Rotation sitzt im Visual-Root.
+func _apply_wave_attitude() -> void:
+	var yaw: float = global_rotation.y
+	if _velocity.length_squared() > 0.01:
+		yaw = atan2(-_velocity.x, -_velocity.z)
+	if _jump_timer > 0.0:
+		global_rotation.y = yaw
+		return
+	var normal: Vector3 = water_normal(global_position)
+	global_rotation = Vector3(
+		clampf(normal.z * 0.40, -0.30, 0.30),
+		yaw,
+		clampf(-normal.x * 0.40, -0.30, 0.30)
+	)
 
 
 func _update_jump(_delta: float, target: Vector3, _surface_y: float) -> void:
@@ -241,9 +257,12 @@ func _launch() -> void:
 func _start_retreat() -> void:
 	_stuck_timer = 0.0
 	_retreat_timer = retreat_sec
+	var ball_pos: Vector3 = (
+		ball.global_position if ball != null and is_instance_valid(ball) else Vector3.ZERO
+	)
 	var away: Vector3 = Vector3(
-		global_position.x - ball.global_position.x, 0.0,
-		global_position.z - ball.global_position.z
+		global_position.x - ball_pos.x, 0.0,
+		global_position.z - ball_pos.z
 	)
 	if away.length_squared() < 0.01:
 		away = Vector3(_rng.randf_range(-1.0, 1.0), 0.0, _rng.randf_range(-1.0, 1.0))
@@ -266,7 +285,9 @@ func _end_jump() -> void:
 
 
 func _on_hit_entered(body: Node3D) -> void:
-	if not (body is GameBall) or _hit_timer > 0.0:
+	if not active or _hit_timer > 0.0:
+		return
+	if not (body is GameBall):
 		return
 	_apply_hit(body as GameBall)
 

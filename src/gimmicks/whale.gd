@@ -5,8 +5,11 @@ extends GimmickBase
 ##
 ## The rise/dive are real vertical animations: the body starts well below the
 ## waterline and only its upper part emerges, so it never floats in the air.
-## The temporary StaticBody3D is created and removed by this gimmick only; the
-## authored arena colliders are never modified. Every state has a hard timeout.
+## The collider is a trimesh baked from the rendered model (or the procedural
+## fallback), parented to the visual root: it has exactly the model's silhouette
+## and follows rise, dive and wave bobbing automatically. That makes the rounded
+## back usable as a ramp instead of an invisible box wall. The authored arena
+## colliders are never modified. Every state has a hard timeout.
 
 enum State {
 	IDLE,
@@ -28,7 +31,11 @@ enum State {
 @export var dive_sec: float = 2.2
 @export var repeat_interval_sec: float = 14.0
 @export var spawn_radius: float = 18.0
-@export var blocker_size: Vector3 = Vector3(14.0, 6.0, 26.0)
+## Ab welchem Auftauch-Fortschritt der Wal Koerperkollision bekommt.
+@export_range(0.0, 1.0, 0.05) var collider_emergence: float = 0.55
+## Niedrige Reibung, damit der Ruecken als Rampe befahrbar ist.
+@export var collider_friction: float = 0.25
+@export var collider_bounce: float = 0.10
 @export var rise_wave_amplitude: float = 0.45
 @export var rise_wave_radius: float = 46.0
 @export var rise_wave_lifetime_sec: float = 4.0
@@ -37,15 +44,18 @@ var _state: int = State.IDLE
 var _state_timer: float = 0.0
 var _repeat_timer: float = 0.0
 var _blocker: StaticBody3D = null
+var _blocker_shape: CollisionShape3D = null
+var _collider_enabled: bool = false
 var _water_y: float = 0.0
 
 
 func _ready() -> void:
 	if not attach_model("whale.glb", model_size, model_base_y):
 		_build_whale(visual_root())
-	# The authored whale model runs along its local X axis; turn it so the body
-	# lies along the pitch instead of across it.
+	# whale.glb laeuft entlang lokaler Z; die Drehung legt den Koerper quer
+	# zum Spielfeld. Der Collider erbt sie als Kind des Visual-Root.
 	visual_root().rotation.y = deg_to_rad(model_yaw_degrees)
+	_create_collider()
 	visible = false
 
 
@@ -70,7 +80,7 @@ func trigger() -> void:
 
 
 func reset() -> void:
-	_remove_blocker()
+	_remove_collider()
 	_state = State.IDLE
 	_state_timer = 0.0
 	_repeat_timer = repeat_interval_sec
@@ -150,48 +160,75 @@ func _start_diving() -> void:
 	emit_wave(global_position, rise_wave_amplitude * 0.6, rise_wave_radius, rise_wave_lifetime_sec)
 
 
-## Der Blocker existiert nur, solange der Walkoerper tatsaechlich aus dem
-## Wasser ragt, und folgt danach in jedem Tick der aktuellen Wellenhoehe.
+## Kollision nur, solange der Koerper tatsaechlich aus dem Wasser ragt.
+## Der Collider haengt am Visual-Root und braucht deshalb keine Positions-
+## Nachfuehrung: er folgt Aufstieg, Abtauchen und Wellen-Bobbing exakt.
 func _sync_wave_pose(emergence: float) -> void:
-	if emergence >= 0.55:
-		if _blocker == null:
-			_create_blocker()
-		_update_blocker()
-	elif _blocker != null:
-		_remove_blocker()
+	_set_collider_enabled(emergence >= collider_emergence)
 
 
-func _create_blocker() -> void:
-	_remove_blocker()
+func _create_collider() -> void:
+	var shape: ConcavePolygonShape3D = _bake_model_trimesh()
 	_blocker = StaticBody3D.new()
-	_blocker.name = "WhaleBlocker"
+	_blocker.name = "WhaleCollider"
 	_blocker.collision_layer = 1
 	_blocker.collision_mask = 0
-	var shape: BoxShape3D = BoxShape3D.new()
-	shape.size = blocker_size
-	var collision: CollisionShape3D = CollisionShape3D.new()
-	collision.shape = shape
-	_blocker.add_child(collision)
-	add_child(_blocker)
-	_update_blocker()
+	var material_res: PhysicsMaterial = PhysicsMaterial.new()
+	material_res.friction = collider_friction
+	material_res.bounce = collider_bounce
+	_blocker.physics_material_override = material_res
+	_blocker_shape = CollisionShape3D.new()
+	_blocker_shape.name = "ModelShape"
+	_blocker_shape.shape = shape
+	_blocker.add_child(_blocker_shape)
+	visual_root().add_child(_blocker)
+	_set_collider_enabled(false)
 
 
-func _update_blocker() -> void:
-	if _blocker == null or not is_instance_valid(_blocker):
+## Baut die Dreiecke aller MeshInstances des Visual-Roots in dessen lokalen
+## Raum um. Damit entspricht der Collider pixelgenau dem dargestellten Modell
+## (inkl. ModelLoader-Skalierung, Basis-Offset und Fallback-Geometrie); die
+## Yaw-Drehung des Visual-Root wirkt anschliessend auf Collider und Modell gleich.
+func _bake_model_trimesh() -> ConcavePolygonShape3D:
+	var root_node: Node3D = visual_root()
+	var to_root: Transform3D = root_node.global_transform.affine_inverse()
+	var faces: PackedVector3Array = PackedVector3Array()
+	for node: Node in root_node.find_children("*", "MeshInstance3D", true, false):
+		var instance: MeshInstance3D = node as MeshInstance3D
+		if instance == null or instance.mesh == null:
+			continue
+		var mesh_faces: PackedVector3Array = instance.mesh.get_faces()
+		if mesh_faces.is_empty():
+			continue
+		var transform: Transform3D = to_root * instance.global_transform
+		for point: Vector3 in mesh_faces:
+			faces.append(transform * point)
+	var shape: ConcavePolygonShape3D = ConcavePolygonShape3D.new()
+	# Duenne Flossen/Schwanz von beiden Seiten kollidieren lassen.
+	shape.backface_collision = true
+	if not faces.is_empty():
+		shape.set_faces(faces)
+	return shape
+
+
+func _set_collider_enabled(enabled: bool) -> void:
+	if _blocker == null or not is_instance_valid(_blocker) or _blocker_shape == null:
 		return
-	_blocker.global_position = Vector3(
-		global_position.x, water_height(global_position) + 0.5, global_position.z
-	)
+	if (
+		_collider_enabled == enabled
+		and _blocker_shape.disabled == not enabled
+		and _blocker.collision_layer == (1 if enabled else 0)
+	):
+		return
+	_collider_enabled = enabled
+	_blocker.collision_layer = 1 if enabled else 0
+	_blocker.collision_mask = 0
+	if _blocker_shape != null:
+		_blocker_shape.disabled = not enabled
 
 
-func _remove_blocker() -> void:
-	if _blocker != null and is_instance_valid(_blocker):
-		# Sofort aus den Physik-Paaren nehmen: queue_free() ist deferred und
-		# wuerde sonst kurz zwei ueberlappende Blocker erzeugen.
-		_blocker.collision_layer = 0
-		_blocker.collision_mask = 0
-		_blocker.queue_free()
-	_blocker = null
+func _remove_collider() -> void:
+	_set_collider_enabled(false)
 
 
 ## Fallback when whale.glb is absent, sized to match the authored model.

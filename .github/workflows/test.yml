@@ -18,3 +18,5 @@ jobs:
         run: godot --headless --path . --editor --quit
       - name: Run smoke test
         run: godot --headless --path . --script res://tests/smoke.gd
+      - name: Run split-screen smoke test
+        run: godot --headless --path . --script res://tests/split_screen_smoke.gd
