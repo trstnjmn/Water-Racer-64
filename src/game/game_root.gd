@@ -477,6 +477,7 @@ func _create_overlay_screens() -> void:
 	_training_overlay = TRAINING_OVERLAY_SCRIPT.new()
 	_training_overlay.name = "TrainingOverlay"
 	add_child(_training_overlay)
+	_training_overlay.call("setup", _match_manager)
 
 	_match_manager.connect("goal_scored", _on_match_goal)
 
