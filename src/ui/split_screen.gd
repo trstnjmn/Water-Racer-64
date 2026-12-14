@@ -43,6 +43,7 @@ func set_simulation_time(clock: float) -> void:
 
 func activate() -> void:
 	visible = true
+	_set_update_mode(SubViewport.UPDATE_ALWAYS)
 	for camera: MatchCamera in _cameras:
 		if is_instance_valid(camera):
 			camera.snap_to_target()
@@ -50,6 +51,18 @@ func activate() -> void:
 
 func deactivate() -> void:
 	visible = false
+	# UPDATE_ALWAYS wuerde sonst weiterhin die komplette Welt pro View rendern,
+	# auch wenn das Control unsichtbar ist (z. B. unter dem Hauptmenue).
+	_set_update_mode(SubViewport.UPDATE_DISABLED)
+
+
+func _set_update_mode(mode: int) -> void:
+	if _grid == null:
+		return
+	for container: Node in _grid.get_children():
+		var viewport: SubViewport = container.get_node_or_null("World") as SubViewport
+		if is_instance_valid(viewport):
+			viewport.render_target_update_mode = mode
 
 
 func is_active() -> bool:

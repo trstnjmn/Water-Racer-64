@@ -238,6 +238,8 @@ func _physics_process(delta: float) -> void:
 func _match_allows_play() -> bool:
 	if match_manager == null:
 		return true
+	if not match_manager.is_running():
+		return false
 	var phase: int = match_manager.get_phase()
 	return phase == MatchManager.Phase.PLAYING or phase == MatchManager.Phase.OVERTIME
 

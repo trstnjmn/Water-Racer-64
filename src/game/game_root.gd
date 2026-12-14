@@ -65,6 +65,10 @@ var _main_menu: MainMenu
 var _pause_menu: PauseMenu
 var _results: MatchResults
 var _simulation_time: float = 0.0
+## Im Hauptmenue wird die geteilte Simulationsuhr angehalten: keine Wellen,
+## Schiffe, Gimmicks oder Kamera-Updates unter dem Menue.
+var _simulation_running: bool = true
+var _wave_manager: Node
 var _match_active: bool = false
 var _match_started: bool = false
 var _results_pending: bool = false
@@ -96,6 +100,7 @@ var _extra_bots: Array[Node] = []
 
 
 func _ready() -> void:
+	_wave_manager = get_node_or_null("/root/WaveManager")
 	DevTools.detect()
 	PhysicsTuning.ensure_loaded()
 	var version: String = String(ProjectSettings.get_setting("application/config/version", "dev"))
@@ -140,6 +145,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_goal_presentation(delta)
+	if not _simulation_running:
+		return
 	_simulation_time += delta
 	if _water != null:
 		_water.call("set_simulation_time", _simulation_time)
@@ -764,11 +771,19 @@ func start_local_split() -> void:
 
 func _start_match() -> void:
 	Engine.time_scale = 1.0
+	get_tree().paused = false
+	_simulation_running = true
 	_goal_slowmo_timer = 0.0
 	_goal_cam_timer = 0.0
 	if _transition != null:
 		_transition.call("wipe")
 	_apply_mode(_settings.mode)
+	# Nach dem Menue zurueckgesetzte Systeme wieder aktivieren. apply_state()
+	# wirkt auch dann, wenn sich die Gimmick-Flags seitdem nicht geaendert haben.
+	if _environment_manager != null:
+		_environment_manager.call("set_simulation_enabled", true)
+	if _gimmick_manager != null:
+		_gimmick_manager.call("apply_state")
 	_match_manager.call("set_rules", _settings.goal_limit, _settings.mercy_goal_diff)
 	var sunset: bool = _settings.time_of_day == EnvironmentManager.TimeOfDay.SUNSET_EVENING
 	var track: int = AudioManager.MusicTrack.MATCH_SUNSET if sunset else AudioManager.MusicTrack.MATCH_SUNNY
@@ -828,6 +843,7 @@ func start_bot_vs_bot() -> void:
 func _resume_match() -> void:
 	_main_menu.hide_menu()
 	get_tree().paused = false
+	_simulation_running = true
 	_match_manager.call("set_match_running", true)
 	_match_active = true
 	_pause_menu.set_match_active(true)
@@ -860,15 +876,37 @@ func _show_main_menu() -> void:
 		_training_overlay.call("set_training_visible", false)
 	_hide_results()
 	get_tree().paused = false
+	_simulation_running = false
 	_match_manager.call("set_match_running", false)
 	_match_active = false
+
+	# Alles, was unter dem Menue weiterlaufen koennte, bewusst stoppen:
+	# Bots, alle Fahrzeuge inkl. P3/P4, Wellen-Impulse, Wetterwind und Viewports.
 	_bot.set_physics_process(false)
 	_bot_a.set_physics_process(false)
+	for bot: Node in _extra_bots:
+		bot.set_physics_process(false)
+	for ski: JetSki in _all_skis:
+		if is_instance_valid(ski):
+			ski.call("set_controls_enabled", false)
+			ski.call("set_parked", true)
+	if _split_screen != null:
+		_split_screen.call("deactivate")
+	if _gimmick_manager != null:
+		_gimmick_manager.call("deactivate_all")
+	if _environment_manager != null:
+		_environment_manager.call("set_simulation_enabled", false)
+	if _wave_manager != null:
+		_wave_manager.call("clear_dynamic_impulses")
+	if is_instance_valid(_arena):
+		# Ball einfrieren und alle Teilnehmer auf die Kickoff-Pose zurueck.
+		_arena.call("force_kickoff", false)
+
 	if _dev_cam != null:
 		_dev_cam.call("set_active", false)
-	_jet_ski.call("set_controls_enabled", false)
-	_opponent_ski.call("set_controls_enabled", false)
-	_main_menu.show_menu(_match_started)
+	# Kein Resume aus dem Hauptmenue: das Match ist beendet, nicht pausiert.
+	_match_started = false
+	_main_menu.show_menu(false)
 
 
 func _on_pause_restart_requested() -> void:

@@ -46,6 +46,8 @@ const WEATHER_LABELS: Array[String] = ["Klar", "Regen", "Sturm"]
 @export var storm_ambience_volume_db: float = -12.0
 
 var simulation_time: float = 0.0
+## Im Hauptmenue keine Boen und keine neuen Wellen-Impulse.
+var _simulation_enabled: bool = true
 
 var _coast: Node3D
 var _ski: JetSki
@@ -87,6 +89,10 @@ func setup(
 
 func set_simulation_time(clock: float) -> void:
 	simulation_time = clock
+
+
+func set_simulation_enabled(enabled: bool) -> void:
+	_simulation_enabled = enabled
 
 
 func get_time_of_day() -> int:
@@ -264,7 +270,7 @@ func _apply_ambience() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _weather != Weather.STORM:
+	if not _simulation_enabled or _weather != Weather.STORM:
 		return
 	_apply_gusts()
 	_update_storm_impulses(delta)

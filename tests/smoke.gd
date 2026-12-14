@@ -90,6 +90,13 @@ func _test_match_rules_and_stats() -> void:
 	var first: Object = stats[0] if not stats.is_empty() else null
 	_check(first != null and int(first.get("goals")) == 3, "stats: goal attribution")
 	_check(first != null and int(first.get("shots")) >= 1, "stats: shot counted")
+	# Hauptmenue: kein Score mehr, obwohl die Phase noch PLAYING/ENDED ist.
+	mgr.call("set_match_running", false)
+	_check(not bool(mgr.call("is_running")), "match: is_running false in menu")
+	var score_before: int = int(mgr.call("get_score_a"))
+	mgr.call("trigger_goal", 0)
+	_check(int(mgr.call("get_score_a")) == score_before, "match: goals ignored while menu active")
+	mgr.call("set_match_running", true)
 
 
 ## Countdown muss 3-2-1 senden (Signal statt einmaligem Phasen-Event) und

@@ -116,6 +116,45 @@ func _test_roster_and_wiring() -> void:
 	var viewports: Array[Node] = split.find_children("*", "SubViewport", true, false)
 	_check(viewports.size() == 2, "match: 2 live viewports")
 
+	# Rueckkehr ins Hauptmenue: Match und Simulation muessen wirklich stehen.
+	settings.set_gimmick(GimmickManager.Gimmick.WHALE, true)
+	game.call("_show_main_menu")
+	await process_frame
+	_check(not bool(game.get("_simulation_running")), "menu: simulation clock stopped")
+	_check(not paused, "menu: tree unpaused")
+	_check(not bool(manager.call("is_running")), "menu: match manager stopped")
+	_check(not bool(game.get("_match_started")), "menu: resume disabled")
+	_check(not bool(split.call("is_active")), "menu: split views deactivated")
+	var menu_viewports: Array[Node] = split.find_children("*", "SubViewport", true, false)
+	_check(
+		not menu_viewports.is_empty()
+		and (menu_viewports[0] as SubViewport).render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"menu: viewports stop rendering"
+	)
+	for ski: JetSki in skis:
+		_check(bool(ski.get("_parked")), "menu: hull parked")
+	_check(not (game.get("_bot_a") as Node).is_physics_processing(), "menu: bots stopped")
+	var environment: Node = game.get("_environment_manager") as Node
+	_check(not bool(environment.get("_simulation_enabled")), "menu: weather wind stopped")
+	var gimmicks: Array = (game.get("_gimmick_manager") as Node).get("_gimmicks") as Array
+	_check(
+		not (gimmicks[GimmickManager.Gimmick.WHALE] as GimmickBase).active,
+		"menu: gimmicks stopped"
+	)
+	_check((game.get("_ball") as RigidBody3D).freeze, "menu: ball frozen")
+
+	# Neustart muss alles wieder herstellen.
+	game.call("_start_match")
+	await process_frame
+	_check(bool(game.get("_simulation_running")), "menu: restart resumes clock")
+	_check(bool(manager.call("is_running")), "menu: restart resumes match")
+	_check(
+		(menu_viewports[0] as SubViewport).render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"menu: restart resumes viewport rendering"
+	)
+	_check((gimmicks[GimmickManager.Gimmick.WHALE] as GimmickBase).active, "menu: restart reactivates gimmicks")
+	_check(bool(environment.get("_simulation_enabled")), "menu: restart reactivates weather")
+
 	for count: int in [3, 4]:
 		settings.set_local_players(count)
 		game.call("_apply_split_players")

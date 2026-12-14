@@ -78,6 +78,13 @@ func apply_state() -> void:
 			_gimmicks[index].deactivate()
 
 
+## Hauptmenue: alle Gimmicks anhalten, ohne die getoggleten Flags zu aendern.
+## apply_state() aktiviert sie beim Matchstart wieder.
+func deactivate_all() -> void:
+	for gimmick: GimmickBase in _gimmicks:
+		gimmick.deactivate()
+
+
 ## Starts one gimmick's event immediately (dev panel / direct trigger).
 func trigger(index: int) -> void:
 	if index < 0 or index >= COUNT or index >= _gimmicks.size():

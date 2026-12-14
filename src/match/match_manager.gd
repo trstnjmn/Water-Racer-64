@@ -178,6 +178,12 @@ func can_pause() -> bool:
 	return _running and _phase != Phase.ENDED
 
 
+## False, solange das Hauptmenue aktiv ist: Bots und Goal-Trigger duerfen
+## unter dem Menue nicht weiterlaufen, auch wenn die Phase PLAYING geblieben ist.
+func is_running() -> bool:
+	return _running
+
+
 func set_match_running(running: bool) -> void:
 	_running = running
 
@@ -405,6 +411,8 @@ func reset_match_timer() -> void:
 
 
 func _on_arena_goal(goal_index: int) -> void:
+	if not _running:
+		return
 	if _phase != Phase.PLAYING and _phase != Phase.OVERTIME:
 		return
 
