@@ -21,7 +21,9 @@ oder mit einer entsprechenden Freigabe versehen werden. Ein Austausch ist ohne
 Quellen waren MP3; konvertiert mit `ffmpeg -c:a libvorbis -q:a 4` (44,1 kHz,
 Stereo) nach `.ogg`. Die Musik-Rohdateien liegen **nicht** im Repo; die
 Voice-MP3s jedoch schon (`voices/`). Der Goal-Stinger und der Abpfiff-Stinger
-wurden auf je 4 s gekürzt.
+wurden auf je 4 s gekürzt. Der Motor-Loop stammt aus
+https://freesound.org/people/richwise/sounds/432304/ (CC0 1.0, Tags „deep/twin/loop").
+Der ursprünglich gewünschte SFXMint-V-Twin war nicht erreichbar (HTTP 429).
 
 | Datei | Quell-Track |
 |---|---|
@@ -39,6 +41,7 @@ wurden auf je 4 s gekürzt.
 | `sfx/crowd_noise.ogg` | Gamerip 31 — Crowd Noise |
 | `sfx/overtime.ogg` | Gamerip 25 — Final Lap |
 | `sfx/match_end.ogg` | OST 21 — Game Over (4 s) |
+| `sfx/engine_loop.ogg` | Freesound *XSR700 tickover loop* by richwise — CC0 1.0, HQ-Preview konvertiert. Boost nutzt denselben Loop mit 1,45× Pitch. |
 
 ### Noch offen
 

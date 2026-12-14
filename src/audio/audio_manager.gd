@@ -362,8 +362,10 @@ func set_bus_volume(bus_name: StringName, linear: float) -> void:
 
 
 func _build_streams() -> void:
-	_streams[Event.ENGINE] = _load_or_build("engine_loop", SFX_DIRECTORY, _synth_engine())
-	_streams[Event.BOOST] = _load_or_build("boost_loop", SFX_DIRECTORY, _synth_boost())
+	var engine_stream: AudioStream = _load_or_build("engine_loop", SFX_DIRECTORY, _synth_engine())
+	_streams[Event.ENGINE] = engine_stream
+	# Boost ist derselbe Loop, nur schneller (Pitch in JetSki._update_audio).
+	_streams[Event.BOOST] = engine_stream
 	_streams[Event.CARVE] = _load_or_build("carve_loop", SFX_DIRECTORY, _synth_carve())
 	_streams[Event.SPLASH] = _load_or_build("splash", SFX_DIRECTORY, _synth_splash())
 	_streams[Event.BALL_HIT] = _load_or_build("ball_hit", SFX_DIRECTORY, _synth_ball_hit())

@@ -1835,7 +1835,8 @@ func _update_audio(
 	_carve_player.pitch_scale = 0.9 + carve_gain * 0.5
 
 	_boost_player.volume_db = -9.0 if boosting else -60.0
-	_boost_player.pitch_scale = 1.0 + clampf(speed / 40.0, 0.0, 0.25)
+	# Kein eigener Boost-Sound mehr: exakt derselbe Motor, nur schneller.
+	_boost_player.pitch_scale = clampf(_engine_player.pitch_scale * 1.45, 0.9, 1.9)
 
 
 func _play_splash_audio(impact: float) -> void:
