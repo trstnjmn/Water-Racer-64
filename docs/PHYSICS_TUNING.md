@@ -4,7 +4,14 @@ Live-Overlay für alle physikalischen Parameter — nur im Debug-Build.
 
 ## Bedienung
 
-- **F4** öffnet/schließt das Panel (F3 bleibt das alte Dev-Panel).
+- **F3** öffnet das Dev-Panel, **F4** das Physik-Panel. Beide sind jetzt
+  **eigene Fenster** außerhalb des Spielfelds (`embed_subwindows=false`) und
+  lassen sich frei verschieben; F8 bleibt der Free-Cam-Hotkey, das Schiff
+  wird im Dev-Panel jetzt mit **F9** ausgelöst.
+- Jede Zeile zeigt **Parameter, betroffenes Objekt, Slider, Wert** und darunter
+  eine kurze Erklärung. Es gibt 110 sicher verstellbare Werte für Jetski,
+  Jetski-Probes, Ball und Ball-Probes — inklusive aller Boost-, Geschwindigkeits-,
+  Luft-, Flip- und Landungsparameter.
 - Slider ändern Werte **sofort** an allen Jetskis, Bällen und deren
   Buoyancy-Probes — auch an Objekten, die nach einem Kickoff neu erzeugt werden.
 - **Speichern** schreibt `user://wave_league_physics.json` (Arbeitsstand,
@@ -41,8 +48,10 @@ enthält den aktuellen Stand aller Parameter als Startpunkt.
 
 ## Wichtig
 
-- Masse, Kollisionsformen und Wellenmathematik sind **keine** Tuning-Werte —
+- Masse, Kollisionsformen, Fonts und Wellenmathematik sind **keine** Tuning-Werte —
   die bleiben Code-Konstanten, sonst kann die Simulation instabil werden.
+- `restitution`/`friction` werden beim Anwenden auch direkt in das
+  `PhysicsMaterial` des Balls geschrieben.
 - Im Release wird `PhysicsTuning` nicht verwendet; die `@export`-Defaults
   gelten. Nach Freigabe der Werte werden sie als neue Defaults übernommen und
   das Panel kann entfernt oder weiterhin debug-only belassen werden.

@@ -63,6 +63,13 @@ static func apply_all(root: Node) -> void:
 		apply_to(ski, "jetski")
 	for ball: Node in root.find_children("*", "GameBall", true, false):
 		apply_to(ball, "ball")
+		# restitution/friction sitzen im PhysicsMaterial, nicht direkt am Ball.
+		var physics_material: PhysicsMaterial = ball.get("physics_material_override") as PhysicsMaterial
+		if physics_material != null:
+			if values.has("ball/restitution"):
+				physics_material.bounce = float(values["ball/restitution"])
+			if values.has("ball/friction"):
+				physics_material.friction = float(values["ball/friction"])
 	for probe: Node in root.find_children("*", "BuoyancyProbe", true, false):
 		var parent: Node = probe.get_parent()
 		if parent is GameBall:

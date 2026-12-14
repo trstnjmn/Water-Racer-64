@@ -78,7 +78,7 @@ var _goal_celebration: CanvasLayer
 var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
-var _tune_panel: CanvasLayer
+var _tune_panel: PhysicsTunePanel
 var _settings_save_timer: Timer
 var _goal_slowmo_timer: float = 0.0
 var _goal_cam_timer: float = 0.0
@@ -162,8 +162,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: InputEventKey = event as InputEventKey
 		if not key.pressed or key.echo:
 			return
-		if OS.is_debug_build() and key.physical_keycode == KEY_F4 and _tune_panel != null:
+		if not OS.is_debug_build():
+			return
+		if key.physical_keycode == KEY_F3 and _dev_panel != null:
+			_dev_panel.call("toggle")
+			return
+		if key.physical_keycode == KEY_F4 and _tune_panel != null:
 			_tune_panel.call("toggle")
+			return
+		if key.physical_keycode == KEY_F8:
+			toggle_dev_free_cam()
 			return
 		if OS.is_debug_build() and key.physical_keycode == KEY_R and _match_active and _arena != null:
 			_arena.call("force_kickoff")
@@ -495,7 +503,7 @@ func _create_overlay_screens() -> void:
 	add_child(_transition)
 
 	if OS.is_debug_build():
-		_tune_panel = PHYSICS_TUNE_PANEL_SCRIPT.new()
+		_tune_panel = PHYSICS_TUNE_PANEL_SCRIPT.new() as PhysicsTunePanel
 		_tune_panel.name = "PhysicsTunePanel"
 		add_child(_tune_panel)
 		_tune_panel.call("setup", self, _jet_ski, _ball as GameBall)

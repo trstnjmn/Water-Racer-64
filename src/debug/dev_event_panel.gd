@@ -1,6 +1,7 @@
 class_name DevEventPanel
-extends CanvasLayer
-## Toggleable in-game dev event / debug overlay.
+extends Window
+## Togglebares Dev-Fenster (F3) als eigenes OS-Fenster, außerhalb des
+## Spielfelds. F4-F7 feuern echte Systeme, F8 ist der Free-Cam-Hotkey.
 ##
 ## F3 shows or hides it. Buttons and F4-F7 shortcuts fire the project's real
 ## systems directly (ship, cross waves, match loop, ball, boost, audio), so a
@@ -33,11 +34,18 @@ var _clock: float = 0.0
 var _status: Label
 
 
+func _init() -> void:
+	initial_position = Window.WINDOW_INITIAL_POSITION_ABSOLUTE
+	title = "Wave League — Dev-Panel (F3)"
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Above the main / pause menus so the dev environment is always visible and
-	# operable, including while a menu is open.
-	layer = 40
+	always_on_top = true
+	size = Vector2i(440, 700)
+	var main_pos: Vector2i = DisplayServer.window_get_position(DisplayServer.MAIN_WINDOW_ID)
+	var main_size: Vector2i = DisplayServer.window_get_size(DisplayServer.MAIN_WINDOW_ID)
+	position = main_pos + Vector2i(main_size.x + 24, 40)
 	_ensure_dev_actions()
 	_build_ui()
 	visible = false
@@ -72,12 +80,18 @@ func set_simulation_time(clock: float) -> void:
 func set_overlay_enabled(enabled: bool) -> void:
 	visible = enabled
 	if enabled:
-		_set_status("Dev-Overlay aktiv  |  F3 ausblenden")
+		_set_status("Dev-Overlay  |  F9 Schiff  F5 Kickoff  F6 Ball  F7 Boost  F8 Free-Cam")
+
+
+func toggle() -> void:
+	visible = not visible
+	if visible:
+		_set_status("Dev-Overlay  |  F9 Schiff  F5 Kickoff  F6 Ball  F7 Boost  F8 Free-Cam")
 
 
 func _ensure_dev_actions() -> void:
 	_add_key_action(TOGGLE_ACTION, KEY_F3)
-	_add_key_action(SHIP_ACTION, KEY_F4)
+	_add_key_action(SHIP_ACTION, KEY_F9)
 	_add_key_action(KICKOFF_ACTION, KEY_F5)
 	_add_key_action(BALL_ACTION, KEY_F6)
 	_add_key_action(BOOST_ACTION, KEY_F7)
@@ -106,17 +120,8 @@ func _set_status(text: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# F8 works even while the overlay is hidden.
-	if event.is_action_pressed("dev_free_cam_toggle"):
-		_trigger_free_cam()
-		get_viewport().set_input_as_handled()
-		return
-	if event.is_action_pressed(TOGGLE_ACTION):
-		visible = not visible
-		if visible:
-			_set_status("F3 Overlay | F4 Schiff | F5 Kickoff | F6 Ball | F7 Boost")
-		get_viewport().set_input_as_handled()
-		return
+	# F3/F4/F8 liegen jetzt in GameRoot, damit sie auch bei geschlossenem
+	# Fenster funktionieren. Hier nur die Auslöser im sichtbaren Fenster.
 	if not visible or _clock < 0.0:
 		return
 	if event.is_action_pressed(SHIP_ACTION):
