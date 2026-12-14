@@ -40,6 +40,11 @@ const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd"
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
 const WATER_SEGMENTS: Vector2i = Vector2i(240, 195)
 
+## WL-008: kurze Zeitlupe und Ball-Cam beim Tor.
+@export var goal_slowmo_scale: float = 0.35
+@export var goal_slowmo_sec: float = 0.9
+@export var goal_cam_sec: float = 1.6
+
 var _camera: Camera3D
 var _water: MeshInstance3D
 var _audio: Node
@@ -73,6 +78,9 @@ var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
 var _settings_save_timer: Timer
+var _goal_slowmo_timer: float = 0.0
+var _goal_cam_timer: float = 0.0
+var _saved_ball_cam: bool = false
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
@@ -117,6 +125,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_goal_presentation(delta)
 	_simulation_time += delta
 	if _water != null:
 		_water.call("set_simulation_time", _simulation_time)
@@ -476,7 +485,26 @@ func _create_overlay_screens() -> void:
 	add_child(_transition)
 
 
+## Echtzeit-Timer trotz Engine.time_scale, damit die Zeitlupe sauber endet.
+func _update_goal_presentation(delta: float) -> void:
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.01)
+	if _goal_slowmo_timer > 0.0:
+		_goal_slowmo_timer -= real_delta
+		if _goal_slowmo_timer <= 0.0:
+			Engine.time_scale = 1.0
+	if _goal_cam_timer > 0.0:
+		_goal_cam_timer -= real_delta
+		if _goal_cam_timer <= 0.0 and is_instance_valid(_camera):
+			_camera.call("set_ball_cam_enabled", _saved_ball_cam)
+
+
 func _on_match_goal(scoring_team: int) -> void:
+	if is_instance_valid(_camera):
+		_saved_ball_cam = bool(_camera.call("is_ball_cam_enabled"))
+		_camera.call("set_ball_cam_enabled", true)
+		_goal_cam_timer = goal_cam_sec
+	Engine.time_scale = maxf(goal_slowmo_scale, 0.05)
+	_goal_slowmo_timer = goal_slowmo_sec
 	if _goal_celebration != null:
 		_goal_celebration.call("show_goal", scoring_team)
 	if _audio != null:
@@ -606,6 +634,9 @@ func start_local_split() -> void:
 
 
 func _start_match() -> void:
+	Engine.time_scale = 1.0
+	_goal_slowmo_timer = 0.0
+	_goal_cam_timer = 0.0
 	if _transition != null:
 		_transition.call("wipe")
 	_apply_mode(_settings.mode)
@@ -669,6 +700,9 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
+	Engine.time_scale = 1.0
+	_goal_slowmo_timer = 0.0
+	_goal_cam_timer = 0.0
 	_hide_options()
 	if _transition != null:
 		_transition.call("wipe")
@@ -718,6 +752,7 @@ func _on_quit_requested() -> void:
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	# Auch beim Fenster-Schließen (ohne Menü-Klick) nichts verlieren.
 	_save_settings()
 

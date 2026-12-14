@@ -102,6 +102,6 @@ func hide_goal() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	_time_left -= delta
+	_time_left -= delta / maxf(Engine.time_scale, 0.01)
 	if _time_left <= 0.0:
 		hide_goal()
