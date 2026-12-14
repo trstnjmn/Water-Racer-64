@@ -20,13 +20,15 @@ const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 @export var friction: float = 0.35
 @export var air_linear_damping: float = 0.06
 @export var air_angular_damping: float = 0.1
-@export var water_drag: float = 8.0
+## Low enough that momentum carries the ball across the surface for a moment;
+## buoyancy damping still settles the vertical motion quickly.
+@export var water_drag: float = 0.8
 @export var max_speed: float = 32.0
 ## Stärkerer Auftrieb, damit ein Jetski den Ball nicht dauerhaft unterdrücken
 ## kann. Die höhere Dämpfung verhindert, dass er aus dem Wasser katapultiert.
 @export var probe_buoyancy_force: float = 3.2
 @export var probe_max_depth: float = 0.65
-@export var probe_linear_drag: float = 1.0
+@export var probe_linear_drag: float = 0.08
 @export var probe_angular_drag: float = 1.5
 @export var probe_normal_influence: float = 0.1
 @export var probe_vertical_damping: float = 1.4
