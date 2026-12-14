@@ -22,7 +22,10 @@ Live-Overlay für alle physikalischen Parameter — nur im Debug-Build.
 - **Laden** liest den Arbeitsstand, **Reset** stellt alle Code-Defaults wieder
   her. **Esc** schließt das Panel.
 - Die vier Kategorien (**Jetski**, **Jetski-Probe**, **Ball**, **Ball-Probe**)
-  lassen sich per Checkbox ein-/ausblenden und über **▾/▸** einzeln auf-/zuklappen.
+  lassen sich über **▾/▸** auf-/zuklappen.
+- Mit **★/☆** neben einem Parameter markierst du Favoriten. Sie erscheinen
+  zusätzlich ganz oben unter **FAVORITEN** und bleiben in
+  `user://wave_league_physics_favorites.json` erhalten.
 - Im F3-Dev-Panel gibt es den Button **„◇ Proben & Hitbox ein/aus"**: Er zeigt
   die Auftriebspunkte als Drahtkugeln und die Kollisionsformen als Drahtgitter.
 
