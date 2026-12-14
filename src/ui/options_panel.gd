@@ -2,14 +2,16 @@ class_name OptionsPanel
 extends PanelContainer
 ## Procedural options panel shared by the main menu and the pause menu.
 ##
-## Only options that actually drive existing systems are exposed. Weather,
-## time-of-day and gimmick toggles are explicitly "later phases" in the spec and
+## Only options that actually drive existing systems are exposed. Time of day
+## and weather are fully wired; the Spec 2.4 gimmicks remain "later phases" and
 ## are therefore not offered as dead buttons.
 
 const TITLE_TEXT: String = "OPTIONEN"
 const PANEL_WIDTH: float = 430.0
 
 var _settings: MatchSettings
+var _time_option: OptionButton
+var _weather_option: OptionButton
 var _duration: OptionButton
 var _ball_cam: CheckButton
 var _dev_overlay: CheckButton
@@ -42,6 +44,22 @@ func _ready() -> void:
 		_duration.add_item(label)
 	_duration.item_selected.connect(_on_duration_selected)
 	root.add_child(_make_row("Match-Dauer", _duration))
+
+	_time_option = OptionButton.new()
+	_time_option.name = "TimeOfDayOption"
+	_time_option.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in EnvironmentManager.TIME_LABELS:
+		_time_option.add_item(label)
+	_time_option.item_selected.connect(_on_time_selected)
+	root.add_child(_make_row("Tageszeit", _time_option))
+
+	_weather_option = OptionButton.new()
+	_weather_option.name = "WeatherOption"
+	_weather_option.custom_minimum_size = Vector2(180.0, 0.0)
+	for label: String in EnvironmentManager.WEATHER_LABELS:
+		_weather_option.add_item(label)
+	_weather_option.item_selected.connect(_on_weather_selected)
+	root.add_child(_make_row("Wetter", _weather_option))
 
 	_ball_cam = CheckButton.new()
 	_ball_cam.name = "BallCamDefault"
@@ -85,6 +103,8 @@ func _refresh() -> void:
 	if _settings == null:
 		return
 	_duration.select(_settings.duration_index())
+	_time_option.select(_settings.time_of_day)
+	_weather_option.select(_settings.weather)
 	_ball_cam.set_pressed_no_signal(_settings.ball_cam_default)
 	_dev_overlay.set_pressed_no_signal(_settings.dev_overlay_enabled)
 	for bus: StringName in _sliders:
@@ -113,6 +133,18 @@ func _on_duration_selected(index: int) -> void:
 	if _settings == null or index < 0 or index >= MatchSettings.DURATION_VALUES.size():
 		return
 	_settings.set_duration(MatchSettings.DURATION_VALUES[index])
+
+
+func _on_time_selected(index: int) -> void:
+	if _settings == null:
+		return
+	_settings.set_time_of_day(index)
+
+
+func _on_weather_selected(index: int) -> void:
+	if _settings == null:
+		return
+	_settings.set_weather(index)
 
 
 func _on_ball_cam_toggled(enabled: bool) -> void:

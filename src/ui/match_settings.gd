@@ -20,6 +20,9 @@ const DURATION_VALUES: Array[float] = [120.0, 180.0, 300.0, 0.0]
 @export var ball_cam_default: bool = true
 ## Dev environment is on by default; switchable in the options panel.
 @export var dev_overlay_enabled: bool = true
+## Spec 2.4 mood and weather, individually switchable at runtime.
+@export var time_of_day: int = EnvironmentManager.TimeOfDay.SUNNY_DAY
+@export var weather: int = EnvironmentManager.Weather.CLEAR
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -50,6 +53,22 @@ func set_dev_overlay(enabled: bool) -> void:
 	if dev_overlay_enabled == enabled:
 		return
 	dev_overlay_enabled = enabled
+	settings_changed.emit()
+
+
+func set_time_of_day(value: int) -> void:
+	var clamped: int = clampi(value, 0, EnvironmentManager.TIME_LABELS.size() - 1)
+	if time_of_day == clamped:
+		return
+	time_of_day = clamped
+	settings_changed.emit()
+
+
+func set_weather(value: int) -> void:
+	var clamped: int = clampi(value, 0, EnvironmentManager.WEATHER_LABELS.size() - 1)
+	if weather == clamped:
+		return
+	weather = clamped
 	settings_changed.emit()
 
 

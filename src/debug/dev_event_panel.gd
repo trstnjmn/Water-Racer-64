@@ -26,6 +26,7 @@ var _ball: GameBall = null
 var _ski: JetSki = null
 var _manager: MatchManager = null
 var _spawner: WaveShipSpawner = null
+var _settings: MatchSettings = null
 var _clock: float = 0.0
 var _status: Label
 
@@ -46,13 +47,15 @@ func setup(
 	ball: GameBall,
 	ski: JetSki,
 	manager: MatchManager,
-	spawner: WaveShipSpawner
+	spawner: WaveShipSpawner,
+	settings: MatchSettings
 ) -> void:
 	_arena = arena
 	_ball = ball
 	_ski = ski
 	_manager = manager
 	_spawner = spawner
+	_settings = settings
 
 
 func set_simulation_time(clock: float) -> void:
@@ -87,7 +90,7 @@ func _add_key_action(action: StringName, keycode: Key) -> void:
 	InputMap.action_add_event(action, new_event)
 
 
-func _valid(node: Node) -> bool:
+func _valid(node: Object) -> bool:
 	return node != null and is_instance_valid(node)
 
 
@@ -189,8 +192,14 @@ func _build_ui() -> void:
 	_button(content, "Tor-Sound", Callable(self, "_audio_goal"))
 	_button(content, "Boost-Pad-Sound", Callable(self, "_audio_pad"))
 
-	_section(content, "UMWELT / GIMMICKS  (Spec 2.4: später)")
-	_disabled_button(content, "Wetter / Tageszeit")
+	_section(content, "UMWELT / WETTER")
+	_button(content, "Sonniger Tag", Callable(self, "_trigger_time_sunny"))
+	_button(content, "Sonnenuntergang", Callable(self, "_trigger_time_sunset"))
+	_button(content, "Klar", Callable(self, "_trigger_weather_clear"))
+	_button(content, "Regen", Callable(self, "_trigger_weather_rain"))
+	_button(content, "Sturm", Callable(self, "_trigger_weather_storm"))
+
+	_section(content, "GIMMICKS  (Spec 2.4: später)")
 	_disabled_button(content, "Delfin / Wal / Enten")
 
 	_status = Label.new()
@@ -381,6 +390,45 @@ func _trigger_ski_reset() -> void:
 		yaw = _arena.jet_ski_kickoff_yaw
 	_ski.reset_state(position, yaw)
 	_set_status("Jetski zurückgesetzt")
+
+
+# --- Environment ----------------------------------------------------------
+
+
+func _trigger_time_sunny() -> void:
+	_set_time(EnvironmentManager.TimeOfDay.SUNNY_DAY, "Sonniger Tag")
+
+
+func _trigger_time_sunset() -> void:
+	_set_time(EnvironmentManager.TimeOfDay.SUNSET_EVENING, "Sonnenuntergang")
+
+
+func _set_time(value: int, label: String) -> void:
+	if not _valid(_settings) or not _settings.has_method("set_time_of_day"):
+		_set_status("MatchSettings fehlt")
+		return
+	_settings.set_time_of_day(value)
+	_set_status("Umwelt: " + label)
+
+
+func _trigger_weather_clear() -> void:
+	_set_weather(EnvironmentManager.Weather.CLEAR, "Klar")
+
+
+func _trigger_weather_rain() -> void:
+	_set_weather(EnvironmentManager.Weather.RAIN, "Regen")
+
+
+func _trigger_weather_storm() -> void:
+	_set_weather(EnvironmentManager.Weather.STORM, "Sturm")
+
+
+func _set_weather(value: int, label: String) -> void:
+	if not _valid(_settings) or not _settings.has_method("set_weather"):
+		_set_status("MatchSettings fehlt")
+		return
+	_settings.set_weather(value)
+	_set_status("Umwelt: " + label)
 
 
 # --- Audio ----------------------------------------------------------------

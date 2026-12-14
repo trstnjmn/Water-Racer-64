@@ -24,6 +24,8 @@ enum Event {
 	BOOST_PAD,
 	MUSIC,
 	SHIP_HORN,
+	WEATHER_RAIN,
+	WEATHER_STORM,
 }
 
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
@@ -43,6 +45,7 @@ var _pool_index: int = 0
 var _music_player: AudioStreamPlayer
 var _ui_player: AudioStreamPlayer
 var _horn_player: AudioStreamPlayer
+var _ambience_player: AudioStreamPlayer
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -68,6 +71,9 @@ func _exit_tree() -> void:
 	if _horn_player != null:
 		_horn_player.stop()
 		_horn_player.stream = null
+	if _ambience_player != null:
+		_ambience_player.stop()
+		_ambience_player.stream = null
 	_streams.clear()
 	if instance == self:
 		instance = null
@@ -136,6 +142,31 @@ func play_ui(
 ## how far offshore the ship is, so this deliberately bypasses the positional
 ## one-shot pool (and its inverse-distance attenuation). It also gets its own
 ## player so countdown / goal cues are not interrupted.
+## Looping rain / storm ambience. Uses the authored file when present and a
+## synthesized filtered-noise fallback otherwise, so weather never needs an
+## audio asset to be audible.
+func play_weather_ambience(event: Event, volume_db: float = -16.0) -> void:
+	if _ambience_player == null:
+		_ambience_player = AudioStreamPlayer.new()
+		_ambience_player.name = "WeatherAmbience"
+		_ambience_player.bus = SFX_BUS_NAME
+		add_child(_ambience_player)
+	var stream: AudioStream = _streams.get(event) as AudioStream
+	if stream == null:
+		return
+	if _ambience_player.stream == stream and _ambience_player.playing:
+		_ambience_player.volume_db = volume_db
+		return
+	_ambience_player.stream = stream
+	_ambience_player.volume_db = volume_db
+	_ambience_player.play()
+
+
+func stop_weather_ambience() -> void:
+	if _ambience_player != null:
+		_ambience_player.stop()
+
+
 func play_horn(volume_db: float = -2.0) -> void:
 	if _horn_player == null:
 		_horn_player = AudioStreamPlayer.new()
@@ -227,6 +258,8 @@ func _build_streams() -> void:
 	_streams[Event.BOOST_PAD] = _load_or_build("boost_pad", SFX_DIRECTORY, _synth_boost_pad())
 	_streams[Event.MUSIC] = _load_or_build("match_loop", MUSIC_DIRECTORY, _synth_music())
 	_streams[Event.SHIP_HORN] = _load_or_build("ship_horn", SFX_DIRECTORY, _synth_horn())
+	_streams[Event.WEATHER_RAIN] = _load_or_build("rain_ambience", SFX_DIRECTORY, _synth_rain(7717, 0.82, 0.35))
+	_streams[Event.WEATHER_STORM] = _load_or_build("storm_ambience", SFX_DIRECTORY, _synth_rain(9137, 0.91, 0.55))
 
 
 func _load_or_build(
@@ -374,6 +407,19 @@ func _synth_ball_hit() -> AudioStreamWAV:
 		var click: float = _rng.randf_range(-1.0, 1.0) * exp(-t * 30.0) * 0.28
 		samples[index] = tone + click
 	return _to_wav(samples, false)
+
+
+## Filtered noise loop used as rain/storm ambience fallback.
+func _synth_rain(seed_value: int, smoothing: float, gain: float) -> AudioStreamWAV:
+	var samples: PackedFloat32Array = _new_buffer(2.0)
+	var local_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	local_rng.seed = seed_value
+	var smoothed: float = 0.0
+	for index: int in range(samples.size()):
+		var noise: float = local_rng.randf_range(-1.0, 1.0)
+		smoothed = smoothed * smoothing + noise * (1.0 - smoothing)
+		samples[index] = smoothed * gain
+	return _to_wav(samples, true)
 
 
 ## Deep two-tone foghorn fallback for a passing background ship.
