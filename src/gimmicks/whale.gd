@@ -27,7 +27,10 @@ enum State {
 @export var surface_height: float = 1.0
 @export var warning_sec: float = 1.2
 @export var rise_sec: float = 2.2
-@export var surface_sec: float = 10.0
+## Wie lange der Wal an der Oberflaeche schwimmt, bevor er wieder abtaucht.
+@export var surface_sec: float = 3.0
+## Geschwindigkeit dieser Schwimmfahrt (m/s).
+@export var swim_speed: float = 4.0
 @export var dive_sec: float = 2.2
 @export var repeat_interval_sec: float = 14.0
 @export var spawn_radius: float = 18.0
@@ -47,6 +50,8 @@ var _blocker: StaticBody3D = null
 var _blocker_shape: CollisionShape3D = null
 var _collider_enabled: bool = false
 var _water_y: float = 0.0
+var _swim_direction: Vector2 = Vector2.ZERO
+var _rig: AnimalRig
 
 
 func _ready() -> void:
@@ -56,6 +61,11 @@ func _ready() -> void:
 	# zum Spielfeld. Der Collider erbt sie als Kind des Visual-Root.
 	visual_root().rotation.y = deg_to_rad(model_yaw_degrees)
 	_create_collider()
+	var mesh: MeshInstance3D = first_visual_mesh()
+	if mesh != null:
+		_rig = AnimalRig.create(mesh, 2)
+		_rig.swim_speed = 3.0
+		_rig.swim_amplitude = 0.35
 	visible = false
 
 
@@ -91,6 +101,7 @@ func tick(delta: float) -> void:
 	if not active:
 		return
 	_state_timer += delta
+	_animate(delta)
 	match _state:
 		State.IDLE:
 			_repeat_timer -= delta
@@ -104,13 +115,24 @@ func tick(delta: float) -> void:
 			var eased: float = smoothstep(0.0, 1.0, t)
 			var surface: float = water_height(global_position)
 			global_position.y = lerpf(surface - dive_depth, surface + surface_height, eased)
+			_apply_wave_attitude()
 			_sync_wave_pose(eased)
 			if t >= 1.0:
 				_surface()
 		State.SURFACED:
+			# Sichtbare Schwimmfahrt quer ueber das Feld, Richtung Spielfeldmitte.
+			var limit_x: float = WaveArena.HALF_WIDTH - 6.0
+			var limit_z: float = WaveArena.HALF_LENGTH - 6.0
+			global_position.x = clampf(
+				global_position.x + _swim_direction.x * swim_speed * delta, -limit_x, limit_x
+			)
+			global_position.z = clampf(
+				global_position.z + _swim_direction.y * swim_speed * delta, -limit_z, limit_z
+			)
 			global_position.y = (
 				water_height(global_position) + surface_height + sin(clock * 0.8) * 0.15
 			)
+			_apply_wave_attitude()
 			_sync_wave_pose(1.0)
 			if _state_timer >= surface_sec:
 				_start_diving()
@@ -121,9 +143,20 @@ func tick(delta: float) -> void:
 				dive_surface + surface_height, dive_surface - dive_depth,
 				smoothstep(0.0, 1.0, d)
 			)
+			_apply_wave_attitude()
 			_sync_wave_pose(1.0 - smoothstep(0.0, 1.0, d))
 			if d >= 1.0:
 				reset()
+
+
+## Langsamer Fluke-Schlag beim Auftauchen, ruhiger an der Oberflaeche.
+func _animate(delta: float) -> void:
+	if _rig == null:
+		return
+	var effort: float = 0.8
+	if _state == State.RISING or _state == State.DIVING:
+		effort = 1.0
+	_rig.swim(delta, effort)
 
 
 func _start_warning() -> void:
@@ -132,6 +165,10 @@ func _start_warning() -> void:
 	var angle: float = _rng.randf() * TAU
 	var radius: float = _rng.randf() * spawn_radius
 	var position: Vector3 = Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	var to_center: Vector2 = -Vector2(position.x, position.z)
+	_swim_direction = (
+		to_center.normalized() if to_center.length_squared() > 0.01 else Vector2.RIGHT
+	)
 	_water_y = water_height(position)
 	global_position = Vector3(position.x, _water_y - dive_depth, position.z)
 	visible = false
@@ -158,6 +195,17 @@ func _start_diving() -> void:
 	_state = State.DIVING
 	_state_timer = 0.0
 	emit_wave(global_position, rise_wave_amplitude * 0.6, rise_wave_radius, rise_wave_lifetime_sec)
+
+
+## Der Wal wiegt sich mit der Wellenormale; der Collider haengt am selben
+## Visual-Root und bleibt damit automatisch mit dem Modell ausgerichtet.
+func _apply_wave_attitude() -> void:
+	var normal: Vector3 = water_normal(global_position)
+	visual_root().rotation = Vector3(
+		clampf(normal.z * 0.28, -0.25, 0.25),
+		deg_to_rad(model_yaw_degrees),
+		clampf(-normal.x * 0.28, -0.25, 0.25)
+	)
 
 
 ## Kollision nur, solange der Koerper tatsaechlich aus dem Wasser ragt.

@@ -54,6 +54,7 @@ var _retreat_timer: float = 0.0
 var _retreat_dir: Vector3 = Vector3.ZERO
 var _flip_timer: float = 0.0
 var _flip_angle: float = 0.0
+var _rig: AnimalRig
 
 
 func _ready() -> void:
@@ -61,6 +62,11 @@ func _ready() -> void:
 	if not attach_model("dolphin.glb", 5.0, -0.45):
 		build_dolphin(visual_root(), material(Color(0.18, 0.42, 0.62)))
 	visual_root().rotation.y = deg_to_rad(model_yaw_offset_degrees)
+	var mesh: MeshInstance3D = first_visual_mesh()
+	if mesh != null:
+		_rig = AnimalRig.create(mesh, 2)
+		_rig.swim_speed = 7.0
+		_rig.swim_amplitude = 0.28
 	_build_hitbox()
 	visible = false
 
@@ -135,6 +141,8 @@ func reset() -> void:
 func tick(delta: float) -> void:
 	if not active:
 		return
+	if _rig != null:
+		_rig.swim(delta, 1.0 + _velocity.length() / 11.0)
 	var target: Vector3 = Vector3.ZERO
 	if ball != null and is_instance_valid(ball):
 		target = ball.global_position

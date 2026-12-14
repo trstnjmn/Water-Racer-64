@@ -38,6 +38,9 @@ enum DuckState {
 
 var _ducks: Array[RigidBody3D] = []
 var _states: Array[int] = []
+## Zwei Fluegel-Pivots pro Ente (prozeduraler Fallback), flach abgelegt.
+var _wing_pivots: Array[Node3D] = []
+var _flap_time: float = 0.0
 var _quack_cooldown: float = 0.0
 
 
@@ -49,7 +52,10 @@ func _ready() -> void:
 		var duck: RigidBody3D = _make_duck(index)
 		root.add_child(duck)
 		if MODEL_LOADER.attach(duck, "duck.glb", 1.6, -0.3) == null:
-			build_duck(duck, body_mat, beak)
+			var wings: Array[Node3D] = []
+			build_duck(duck, body_mat, beak, wings)
+			for wing: Node3D in wings:
+				_wing_pivots.append(wing)
 		_add_collider(duck)
 		duck.body_entered.connect(_on_duck_hit.bind(index))
 		_set_duck_active(duck, false)
@@ -147,6 +153,8 @@ func tick(delta: float) -> void:
 	if not active:
 		return
 	_quack_cooldown = maxf(_quack_cooldown - delta, 0.0)
+	_flap_time += delta
+	_animate_wings()
 	for index: int in range(_ducks.size()):
 		# Selbstheilung: eine getoggelte Ente ist immer sichtbar und gelandet.
 		if _states[index] == DuckState.GONE or not _ducks[index].visible:
@@ -194,10 +202,34 @@ func _on_duck_hit(body: Node3D, _index: int) -> void:
 	play_cue(AudioManager.Event.DUCK_QUACK, -8.0)
 
 
-func build_duck(parent: Node3D, body: StandardMaterial3D, beak: StandardMaterial3D) -> void:
+## Leichter Fluegelschlag auf dem Wasser. Bei Lautstaerke/Reduce-Motion gibt es
+## keine Extra-Signale; die Bewegung ist rein visuell und am Pivot.
+func _animate_wings() -> void:
+	for index: int in range(_ducks.size()):
+		if _states[index] == DuckState.GONE:
+			continue
+		var left_index: int = index * 2
+		if left_index + 1 >= _wing_pivots.size():
+			continue
+		var swing: float = sin(_flap_time * 9.0 + float(index) * 1.7) * 0.35
+		_wing_pivots[left_index].rotation.z = swing
+		_wing_pivots[left_index + 1].rotation.z = -swing
+
+
+func build_duck(
+	parent: Node3D,
+	body: StandardMaterial3D,
+	beak: StandardMaterial3D,
+	wings: Array[Node3D]
+) -> void:
 	sphere(parent, 0.42, Vector3.ZERO, Vector3(1.0, 0.8, 1.35), body)
 	sphere(parent, 0.24, Vector3(0.0, 0.42, -0.42), Vector3.ONE, body)
 	box(parent, Vector3(0.22, 0.10, 0.32), Vector3(0.0, 0.36, -0.72), beak)
-	box(parent, Vector3(0.12, 0.10, 0.55), Vector3(0.36, 0.05, 0.05), body)
-	box(parent, Vector3(0.12, 0.10, 0.55), Vector3(-0.36, 0.05, 0.05), body)
+	for side: int in [-1, 1]:
+		var wing: Node3D = Node3D.new()
+		wing.name = "WingPivot%d" % side
+		wing.position = Vector3(float(side) * 0.36, 0.05, 0.05)
+		parent.add_child(wing)
+		box(wing, Vector3(0.12, 0.10, 0.55), Vector3.ZERO, body)
+		wings.append(wing)
 	fin(parent, Vector3(0.4, 0.18, 0.4), Vector3(0.0, 0.16, 0.55), body)

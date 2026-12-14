@@ -271,6 +271,10 @@ var _boost_player: AudioStreamPlayer3D
 var _carve_player: AudioStreamPlayer3D
 var _muffle_timer: float = 0.0
 var _audio_muffled: bool = false
+## Fahrer wird als eigener Pivot aufgebaut, damit Lean/Lenken/Landung
+## animiert werden koennen, ohne die Physik des Rumpfes zu beeinflussen.
+var _rider_pivot: Node3D
+var _rider_head_pivot: Node3D
 var _parked: bool = false
 var _parked_was_player_controlled: bool = true
 
@@ -536,6 +540,7 @@ func _physics_process(delta: float) -> void:
 	_update_bow_wave(delta, local_forward, forward_speed, water_contact)
 	_update_water_jet(forward_speed, water_contact, boost_active)
 	_update_audio(delta, local_forward, forward_speed, water_contact, boost_active)
+	_update_rider_pose(delta)
 
 	_was_in_water = in_water
 
@@ -1492,6 +1497,11 @@ func _build_deck_details() -> void:
 ## Big-headed cartoon rider: red helmet with a brown visor and googly eyes,
 ## white jersey with team-coloured sleeves, black gloves and shorts, yellow zip.
 func _build_rider() -> void:
+	# Alle Fahrerteile haengen an einem Pivot; der Rumpf bleibt physikalisch
+	# unveraendert, nur die Pose wird animiert.
+	_rider_pivot = Node3D.new()
+	_rider_pivot.name = "RiderPivot"
+	add_child(_rider_pivot)
 	var jersey: StandardMaterial3D = _make_material(Color(0.95, 0.96, 0.99), 0.55)
 	var shorts: StandardMaterial3D = _make_material(Color(0.09, 0.10, 0.13), 0.60)
 	var team: StandardMaterial3D = _make_material(hull_color, 0.40)
@@ -1504,55 +1514,95 @@ func _build_rider() -> void:
 
 	var hips: Vector3 = Vector3(0.0, 0.48, 0.42)
 	var shoulders: Vector3 = Vector3(0.0, 0.92, 0.14)
-	_add_limb("RiderTorso", hips, shoulders, 0.215, 0.18, jersey)
-	_add_sphere("RiderHips", hips, 1.0, shorts, 10, 6, Vector3(0.24, 0.16, 0.24))
-	_add_sphere("RiderZip", Vector3(0.0, 0.72, 0.015), 1.0, accent, 6, 4, Vector3(0.045, 0.10, 0.03))
+	_add_limb("RiderTorso", hips, shoulders, 0.215, 0.18, jersey, _rider_pivot)
+	_add_sphere("RiderHips", hips, 1.0, shorts, 10, 6, Vector3(0.24, 0.16, 0.24), _rider_pivot)
+	_add_sphere(
+		"RiderZip", Vector3(0.0, 0.72, 0.015), 1.0, accent, 6, 4,
+		Vector3(0.045, 0.10, 0.03), _rider_pivot
+	)
 
 	var head: Vector3 = Vector3(0.0, 1.13, 0.09)
-	_add_sphere("RiderHelmet", head, 0.235, team, 14, 9)
+	_rider_head_pivot = Node3D.new()
+	_rider_head_pivot.name = "RiderHeadPivot"
+	_rider_head_pivot.position = head
+	_rider_pivot.add_child(_rider_head_pivot)
+	_add_sphere("RiderHelmet", Vector3.ZERO, 0.235, team, 14, 9, Vector3.ONE, _rider_head_pivot)
 	_add_sphere(
 		"RiderHelmetRidge",
-		head + Vector3(0.0, 0.15, 0.03),
+		Vector3(0.0, 0.15, 0.03),
 		1.0,
 		team_dark,
 		9,
 		5,
-		Vector3(0.17, 0.06, 0.21)
+		Vector3(0.17, 0.06, 0.21),
+		_rider_head_pivot
 	)
 	_add_sphere(
 		"RiderFace",
-		head + Vector3(0.0, -0.02, -0.185),
+		Vector3(0.0, -0.02, -0.185),
 		1.0,
 		visor,
 		9,
 		6,
-		Vector3(0.175, 0.125, 0.10)
+		Vector3(0.175, 0.125, 0.10),
+		_rider_head_pivot
 	)
 	for side: int in [-1, 1]:
 		_add_sphere(
 			"RiderEye",
-			head + Vector3(float(side) * 0.075, -0.005, -0.285),
+			Vector3(float(side) * 0.075, -0.005, -0.285),
 			1.0,
 			eye,
 			6,
 			4,
-			Vector3(0.032, 0.047, 0.024)
+			Vector3(0.032, 0.047, 0.024),
+			_rider_head_pivot
 		)
 
 	for side: int in [-1, 1]:
 		var shoulder: Vector3 = shoulders + Vector3(float(side) * 0.18, 0.02, 0.0)
 		var elbow: Vector3 = Vector3(float(side) * 0.30, 0.76, -0.16)
 		var hand: Vector3 = Vector3(float(side) * 0.32, 0.60, -0.55)
-		_add_sphere("RiderShoulder", shoulder, 0.115, team, 8, 6)
-		_add_limb("RiderUpperArm", shoulder, elbow, 0.085, 0.07, team)
-		_add_limb("RiderForearm", elbow, hand, 0.07, 0.058, skin)
-		_add_sphere("RiderGlove", hand, 0.078, glove, 7, 5)
+		_add_sphere("RiderShoulder", shoulder, 0.115, team, 8, 6, Vector3.ONE, _rider_pivot)
+		_add_limb("RiderUpperArm", shoulder, elbow, 0.085, 0.07, team, _rider_pivot)
+		_add_limb("RiderForearm", elbow, hand, 0.07, 0.058, skin, _rider_pivot)
+		_add_sphere("RiderGlove", hand, 0.078, glove, 7, 5, Vector3.ONE, _rider_pivot)
 
 		var hip: Vector3 = hips + Vector3(float(side) * 0.13, -0.02, 0.0)
 		var knee: Vector3 = Vector3(float(side) * 0.23, 0.38, 0.10)
 		var foot: Vector3 = Vector3(float(side) * 0.22, 0.26, -0.14)
-		_add_limb("RiderThigh", hip, knee, 0.11, 0.09, shorts)
-		_add_limb("RiderShin", knee, foot, 0.09, 0.075, shorts)
+		_add_limb("RiderThigh", hip, knee, 0.11, 0.09, shorts, _rider_pivot)
+		_add_limb("RiderShin", knee, foot, 0.09, 0.075, shorts, _rider_pivot)
+
+
+## Fahrer-Pose aus Lenkung, Gewichtsverlagerung und Fahrzustand. Alles
+## passiert am Visual-Pivot; RigidBody3D, Kollision und Auftrieb bleiben unberuehrt.
+func _update_rider_pose(delta: float) -> void:
+	if _rider_pivot == null:
+		return
+	var lean: float = clampf(controls.lean, -1.0, 1.0)
+	var steer: float = clampf(controls.steer + controls.yaw, -1.0, 1.0)
+	var speed: float = clampf(linear_velocity.length() / maxf(boost_max_speed, 1.0), 0.0, 1.0)
+	var wet: bool = _get_water_contact() > 0.02
+	var target_pitch: float = lean * 0.28
+	var target_roll: float = -steer * (0.12 + 0.16 * speed)
+	var target_y: float = -0.06 * speed
+	if not wet:
+		target_pitch += 0.18
+		target_y -= 0.08
+	if _flip_active or _jump_hold_timer > 0.0:
+		target_pitch += 0.22
+		target_roll += 0.18
+	if _landing_rebound_timer > 0.0:
+		target_pitch -= 0.25
+	var weight: float = clampf(delta * 10.0, 0.0, 1.0)
+	_rider_pivot.rotation.x = lerpf(_rider_pivot.rotation.x, target_pitch, weight)
+	_rider_pivot.rotation.z = lerpf(_rider_pivot.rotation.z, target_roll, weight)
+	_rider_pivot.position.y = lerpf(_rider_pivot.position.y, target_y, weight)
+	if _rider_head_pivot != null:
+		_rider_head_pivot.rotation.y = lerpf(
+			_rider_head_pivot.rotation.y, -target_roll * 0.7, weight
+		)
 
 
 func _add_limb(
@@ -1561,7 +1611,8 @@ func _add_limb(
 	to: Vector3,
 	radius_top: float,
 	radius_bottom: float,
-	material: StandardMaterial3D
+	material: StandardMaterial3D,
+	parent: Node3D = null
 ) -> MeshInstance3D:
 	var direction: Vector3 = to - from
 	var length: float = direction.length()
@@ -1584,7 +1635,8 @@ func _add_limb(
 	visual.material_override = material
 	visual.position = (from + to) * 0.5
 	visual.basis = Basis(right, dir, forward)
-	add_child(visual)
+	var target: Node3D = parent if parent != null else self
+	target.add_child(visual)
 	return visual
 
 
@@ -1595,7 +1647,8 @@ func _add_sphere(
 	material: StandardMaterial3D,
 	segments: int,
 	rings: int,
-	scale: Vector3 = Vector3.ONE
+	scale: Vector3 = Vector3.ONE,
+	parent: Node3D = null
 ) -> MeshInstance3D:
 	var visual: MeshInstance3D = MeshInstance3D.new()
 	visual.name = sphere_name
@@ -1608,7 +1661,8 @@ func _add_sphere(
 	visual.material_override = material
 	visual.position = position
 	visual.scale = scale
-	add_child(visual)
+	var target: Node3D = parent if parent != null else self
+	target.add_child(visual)
 	return visual
 
 

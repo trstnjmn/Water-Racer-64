@@ -34,6 +34,7 @@ func _init() -> void:
 	await _test_water_perf()
 	await _test_transition()
 	await _test_coast_decor()
+	await _test_animations()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -189,6 +190,26 @@ func _test_whale_collider() -> void:
 	_check(bounds.size.y < 6.0, "whale: no oversized box height")
 	whale.call("_sync_wave_pose", 1.0)
 	_check(not bool(collision.disabled) and collider.collision_layer == 1, "whale: enabled when surfaced")
+	whale.call("_apply_wave_attitude")
+	var visual: Node3D = whale.call("visual_root") as Node3D
+	_check(
+		visual != null and absf(visual.rotation.y - deg_to_rad(90.0)) < 0.01,
+		"anim: whale keeps model yaw while rolling with waves"
+	)
+	var rig: Object = whale.get("_rig")
+	var skeleton: Skeleton3D = rig.get("skeleton") as Skeleton3D if rig != null else null
+	_check(rig != null and skeleton != null and skeleton.get_bone_count() == 2, "anim: whale has 2-bone rig")
+	if skeleton != null:
+		rig.call("swim", 0.2, 1.0)
+		_check(absf(skeleton.get_bone_pose_rotation(1).x) > 0.01, "anim: whale fluke beats")
+	whale.call("trigger")
+	var start_xz: Vector2 = Vector2(whale.global_position.x, whale.global_position.z)
+	for frame: int in range(420):
+		whale.call("set_simulation_time", float(frame) / 60.0)
+		whale.call("tick", 1.0 / 60.0)
+	var end_xz: Vector2 = Vector2(whale.global_position.x, whale.global_position.z)
+	_check(start_xz.distance_to(end_xz) > 2.0, "anim: whale swims across the pitch")
+	_check(int(whale.get("_state")) != 3, "anim: whale dives after surfacing")
 	whale.call("reset")
 	_check(bool(collision.disabled), "whale: disabled again after reset")
 	whale.queue_free()
@@ -214,6 +235,15 @@ func _test_ducks() -> void:
 	ducks.call("trigger")
 	await physics_frame
 	_check(first.collision_layer == 1 and not bool(first.freeze), "ducks: collidable when landed")
+	var wings: Array = ducks.get("_wing_pivots") as Array
+	_check(wings.size() >= 8, "anim: two wing pivots per duck")
+	if wings.size() > 0:
+		var wing_before: float = (wings[0] as Node3D).rotation.z
+		ducks.call("tick", 0.2)
+		_check(
+			not is_equal_approx((wings[0] as Node3D).rotation.z, wing_before),
+			"anim: duck wings flap"
+		)
 	_check(bool(first.visible), "ducks: visible on the water")
 	var dummy_ski: JetSki = JetSki.new()
 	ducks.call("_on_duck_hit", dummy_ski, 0)
@@ -487,6 +517,47 @@ func _test_coast_decor() -> void:
 	coast.call("set_decor_visible", false)
 	_check(not decor.visible and world != null, "coast: decor hidden, lighting stays")
 	coast.queue_free()
+	await process_frame
+
+
+## Prozedurales Pivot-Rig des Fahrers: Lenken und Lean verformen nur das Visual.
+func _test_animations() -> void:
+	var viewer_scene: PackedScene = load("res://src/debug/model_viewer.tscn") as PackedScene
+	_check(viewer_scene != null, "viewer: debug scene loadable")
+	var ski: JetSki = JetSki.new()
+	root.add_child(ski)
+	await process_frame
+	var pivot: Node3D = ski.get("_rider_pivot") as Node3D
+	_check(pivot != null, "anim: rider pivot exists")
+	if pivot != null:
+		_check(pivot.get_child_count() >= 10, "anim: rider parts under pivot")
+		var controls: JetSkiControls = ski.controls
+		controls.steer = 1.0
+		for i: int in range(30):
+			ski.call("_update_rider_pose", 1.0 / 60.0)
+		_check(pivot.rotation.z < -0.05, "anim: rider leans into the turn")
+		controls.steer = 0.0
+		controls.lean = 1.0
+		for i: int in range(30):
+			ski.call("_update_rider_pose", 1.0 / 60.0)
+		_check(pivot.rotation.x > 0.05, "anim: rider leans forward")
+		var head: Node3D = ski.get("_rider_head_pivot") as Node3D
+		_check(head != null and head.get_child_count() >= 4, "anim: head pivot holds helmet parts")
+	ski.queue_free()
+	await process_frame
+
+	var dolphin_script: GDScript = load("res://src/gimmicks/dolphin_waves.gd") as GDScript
+	var dolphin: Node = dolphin_script.new()
+	root.add_child(dolphin)
+	await process_frame
+	dolphin.call("configure", null, null, null)
+	var rig: Object = dolphin.get("_rig")
+	var skeleton: Skeleton3D = rig.get("skeleton") as Skeleton3D if rig != null else null
+	_check(rig != null and skeleton != null and skeleton.get_bone_count() == 2, "anim: dolphin has 2-bone rig")
+	if skeleton != null:
+		rig.call("swim", 0.2, 1.0)
+		_check(absf(skeleton.get_bone_pose_rotation(1).x) > 0.01, "anim: dolphin fluke beats")
+	dolphin.queue_free()
 	await process_frame
 
 
