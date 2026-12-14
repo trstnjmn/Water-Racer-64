@@ -17,7 +17,7 @@ const PANEL_WIDTH: float = 460.0
 var _settings: MatchSettings
 var _panel: WlPanel
 var _content: VBoxContainer
-var _mode_option: OptionButton
+var _mode_select: ModeSelect
 var _start_button: Button
 var _resume_button: Button
 var _options_button: Button
@@ -36,7 +36,7 @@ func setup(settings: MatchSettings) -> void:
 	if not is_node_ready():
 		await ready
 	_options.setup(settings)
-	_mode_option.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
+	_mode_select.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
 
 
 func show_menu(can_resume: bool) -> void:
@@ -74,6 +74,11 @@ func _build_ui() -> void:
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(backdrop)
 
+	var title_backdrop: TitleScreen = TitleScreen.new()
+	title_backdrop.name = "TitleBackdrop"
+	title_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(title_backdrop)
+
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -101,12 +106,10 @@ func _build_ui() -> void:
 	subtitle.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	_content.add_child(subtitle)
 
-	_mode_option = OptionButton.new()
-	_mode_option.name = "ModeOption"
-	for label: String in MODE_LABELS:
-		_mode_option.add_item(label)
-	_mode_option.item_selected.connect(_on_mode_selected)
-	_content.add_child(_mode_option)
+	_mode_select = ModeSelect.new()
+	_mode_select.name = "ModeSelect"
+	_mode_select.mode_selected.connect(_on_mode_selected)
+	_content.add_child(_mode_select)
 
 	_start_button = _make_button("Match starten", &"StartButton")
 	_start_button.pressed.connect(_on_start_pressed)

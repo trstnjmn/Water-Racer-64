@@ -30,6 +30,9 @@ const ENVIRONMENT_MANAGER_SCRIPT: GDScript = preload("res://src/environment/envi
 const GIMMICK_MANAGER_SCRIPT: GDScript = preload("res://src/gimmicks/gimmick_manager.gd")
 const DEV_FREE_CAMERA_SCRIPT: GDScript = preload("res://src/camera/dev_free_camera.gd")
 const SPLIT_SCREEN_SCRIPT: GDScript = preload("res://src/ui/split_screen.gd")
+const COUNTDOWN_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/countdown_overlay.gd")
+const GOAL_CELEBRATION_SCRIPT: GDScript = preload("res://src/ui/goal_celebration.gd")
+const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -62,6 +65,9 @@ var _gimmick_manager: GimmickManager
 var _bot_a: Node
 var _dev_cam: DevFreeCamera
 var _split_screen: SplitScreen
+var _countdown: CanvasLayer
+var _goal_celebration: CanvasLayer
+var _training_overlay: CanvasLayer
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
@@ -88,6 +94,7 @@ func _ready() -> void:
 	_create_settings()
 	_create_split_screen()
 	_create_menus()
+	_create_overlay_screens()
 	_create_gimmick_manager()
 	_create_dev_panel()
 	_create_environment_manager()
@@ -396,6 +403,27 @@ func _create_menus() -> void:
 	_results.menu_requested.connect(_on_pause_main_menu_requested)
 
 
+func _create_overlay_screens() -> void:
+	_countdown = COUNTDOWN_OVERLAY_SCRIPT.new()
+	_countdown.name = "CountdownOverlay"
+	add_child(_countdown)
+
+	_goal_celebration = GOAL_CELEBRATION_SCRIPT.new()
+	_goal_celebration.name = "GoalCelebration"
+	add_child(_goal_celebration)
+
+	_training_overlay = TRAINING_OVERLAY_SCRIPT.new()
+	_training_overlay.name = "TrainingOverlay"
+	add_child(_training_overlay)
+
+	_match_manager.connect("goal_scored", _on_match_goal)
+
+
+func _on_match_goal(scoring_team: int) -> void:
+	if _goal_celebration != null:
+		_goal_celebration.call("show_goal", scoring_team)
+
+
 ## Godot 4's built-in ui_accept has no gamepad button, and ui_cancel defaults to
 ## JOY_BUTTON_B which this project already uses for boost / air-roll right.
 ## Fix both in memory so project.godot stays untouched: A confirms menus, B is
@@ -548,6 +576,12 @@ func _resume_match() -> void:
 
 func _show_main_menu() -> void:
 	_pause_menu.set_match_active(false)
+	if _countdown != null:
+		_countdown.call("hide_overlay")
+	if _goal_celebration != null:
+		_goal_celebration.call("hide_goal")
+	if _training_overlay != null:
+		_training_overlay.call("set_training_visible", false)
 	_hide_results()
 	get_tree().paused = false
 	_match_manager.call("set_match_running", false)
@@ -588,6 +622,17 @@ func _on_goal_scored(goal_index: int) -> void:
 func _on_phase_changed(phase: int) -> void:
 	if _camera != null:
 		_camera.call("set_countdown_hold", phase == MatchManager.Phase.COUNTDOWN)
+	if _countdown != null:
+		if phase == MatchManager.Phase.COUNTDOWN:
+			var seconds: int = maxi(ceili((_match_manager as MatchManager).get_phase_time_left()), 0)
+			_countdown.call("set_remaining", seconds)
+		else:
+			_countdown.call("hide_overlay")
+	if _training_overlay != null:
+		_training_overlay.call(
+			"set_training_visible",
+			_match_active and _settings.mode == MatchManager.Mode.TRAINING
+		)
 	# Any restart path (results, pause menu, dev panel) leaves ENDED and must
 	# clear a still-visible results overlay.
 	if phase != MatchManager.Phase.ENDED:
