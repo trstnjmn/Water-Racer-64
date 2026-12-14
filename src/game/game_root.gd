@@ -231,6 +231,7 @@ func _create_settings() -> void:
 	_settings_save_timer.wait_time = 0.5
 	add_child(_settings_save_timer)
 	_settings_save_timer.timeout.connect(_save_settings)
+	WlI18n.set_language(_settings.language)
 
 
 ## Makes the options-panel dev switch effective immediately, also from the
@@ -557,6 +558,11 @@ func _build_teams(mode: int) -> Dictionary:
 				team_a.append(ski)
 			else:
 				team_b.append(ski)
+	elif mode == MatchManager.Mode.TWO_V_TWO:
+		team_a.append(_all_skis[0])
+		team_a.append(_all_skis[2])
+		team_b.append(_all_skis[1])
+		team_b.append(_all_skis[3])
 	else:
 		team_a.append(_jet_ski)
 		if mode != MatchManager.Mode.TRAINING:
@@ -580,6 +586,10 @@ func _apply_mode(mode: int) -> void:
 		_camera.current = false
 		_hud.visible = false
 		_apply_bot_processing()
+		return
+
+	if mode == MatchManager.Mode.TWO_V_TWO:
+		_apply_two_v_two(mode)
 		return
 
 	_split_screen.deactivate()
@@ -612,6 +622,33 @@ func _apply_mode(mode: int) -> void:
 	_camera.call("snap_to_target")
 	_hud.call(
 		"setup", _match_manager, focus_ski, _ball, _camera,
+		_all_skis, _arena, null, _jet_ski
+	)
+
+
+## 2v2: Slot 1 ist der Spieler, alle anderen Slots werden von Bots gefahren.
+func _apply_two_v_two(mode: int) -> void:
+	_split_screen.deactivate()
+	_camera.current = true
+	_hud.visible = true
+	for ski: JetSki in _all_skis:
+		ski.call("set_parked", false)
+	_jet_ski.set("is_player_controlled", true)
+	for index: int in range(1, _all_skis.size()):
+		_all_skis[index].set("is_player_controlled", false)
+	_bot.set_physics_process(_match_active)
+	_bot_a.set_physics_process(false)
+	for bot: Node in _extra_bots:
+		bot.set_physics_process(_match_active)
+
+	var teams: Dictionary = _build_teams(mode)
+	_arena.call("set_participants", _ball, teams["a"], teams["b"])
+	_match_manager.call("set_teams", teams["a"], teams["b"])
+	_match_manager.call("set_mode", mode)
+	_camera.call("set_targets", _jet_ski, _ball)
+	_camera.call("snap_to_target")
+	_hud.call(
+		"setup", _match_manager, _jet_ski, _ball, _camera,
 		_all_skis, _arena, null, _jet_ski
 	)
 
@@ -664,6 +701,12 @@ func _start_match() -> void:
 ## Bot processing follows the active mode and only ever runs during a match.
 func _apply_bot_processing() -> void:
 	var mode: int = _settings.mode
+	if mode == MatchManager.Mode.TWO_V_TWO:
+		_bot.set_physics_process(_match_active)
+		_bot_a.set_physics_process(false)
+		for bot: Node in _extra_bots:
+			bot.set_physics_process(_match_active)
+		return
 	if mode == MatchManager.Mode.LOCAL_SPLIT:
 		# Slots 1 and 2 are always human; only slots 3/4 can be bot-filled.
 		_bot_a.set_physics_process(false)

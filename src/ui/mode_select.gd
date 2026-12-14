@@ -4,12 +4,13 @@ extends Control
 
 signal mode_selected(index: int)
 
-const LABELS: Array[String] = ["TRAINING", "1V1 VS. BOT", "BOT VS. BOT", "LOKAL 2–4"]
+const LABELS: Array[String] = ["TRAINING", "1V1 VS. BOT", "BOT VS. BOT", "LOKAL 2–4", "2 VS. 2"]
 const HINTS: Array[String] = [
 	"Freies Training mit Instant-Reset",
 	"Du gegen einen deterministischen Bot",
 	"Zwei Bots, Zuschauermodus",
 	"2–4 Spieler an einem System",
+	"Du + Bot gegen zwei Bots",
 ]
 const ICONS: Array[int] = [
 	WlIcons.Icon.JETSKI,
@@ -63,7 +64,7 @@ func _build() -> void:
 
 	var grid: GridContainer = GridContainer.new()
 	grid.name = "ModeGrid"
-	grid.columns = 4
+	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	root.add_child(grid)

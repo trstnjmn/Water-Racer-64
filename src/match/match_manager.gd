@@ -28,6 +28,7 @@ enum Mode {
 	ONE_V_ONE,
 	BOT_VS_BOT,
 	LOCAL_SPLIT,
+	TWO_V_TWO,
 }
 
 const TEAM_A: int = 0
