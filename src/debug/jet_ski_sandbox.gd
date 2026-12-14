@@ -193,6 +193,7 @@ func _create_match() -> void:
 	_match_manager.name = "MatchManager"
 	_match_manager.set_script(MATCH_MANAGER_SCRIPT)
 	add_child(_match_manager)
+	_match_manager.connect("phase_changed", _on_phase_changed)
 	# Configure participants once so restart() has valid references. The clock
 	# is stopped immediately: the main menu owns when a match really begins.
 	_match_manager.call("setup", _arena, _ball, _jet_ski, _opponent_ski)
@@ -338,6 +339,13 @@ func _bind_arena() -> void:
 
 func _on_goal_scored(goal_index: int) -> void:
 	print("Sandbox: goal event on side ", goal_index)
+
+
+## The ball is hidden and frozen during COUNTDOWN, so the camera must not look
+## at it until the timer expires and drop_ball_for_kickoff() releases it.
+func _on_phase_changed(phase: int) -> void:
+	if _camera != null:
+		_camera.call("set_countdown_hold", phase == MatchManager.Phase.COUNTDOWN)
 
 
 func _on_kickoff_started() -> void:

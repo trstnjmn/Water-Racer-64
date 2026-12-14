@@ -39,6 +39,8 @@ var _wave_manager: Node
 var _look_offset: Vector2 = Vector2.ZERO
 var _ball_cam_enabled: bool = false
 var _ball_cam_suspended: bool = false
+## During kickoff countdown the ball is parked out of play; stay on car cam.
+var _countdown_hold: bool = false
 var _right_stick_idle_time: float = 0.0
 var _snap_next_frame: bool = true
 var _cam_yaw: float = 0.0
@@ -106,6 +108,13 @@ func is_ball_cam_active() -> bool:
 	return _ball_cam_enabled and not _ball_cam_suspended
 
 
+## Holds the stiff car cam while the kickoff countdown runs. The chosen ball-cam
+## mode itself is untouched, so it engages as soon as the timer expires and the
+## ball drops into the pitch.
+func set_countdown_hold(enabled: bool) -> void:
+	_countdown_hold = enabled
+
+
 func _process(delta: float) -> void:
 	if _jet_ski == null:
 		return
@@ -140,7 +149,7 @@ func _process(delta: float) -> void:
 
 
 func _update_mode_blend(delta: float) -> void:
-	var target: float = 1.0 if is_ball_cam_active() else 0.0
+	var target: float = 1.0 if (is_ball_cam_active() and not _countdown_hold) else 0.0
 	_mode_blend = move_toward(_mode_blend, target, delta * transition_speed)
 
 
