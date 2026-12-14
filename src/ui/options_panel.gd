@@ -111,7 +111,8 @@ func _ready() -> void:
 		slider.min_value = 0.0
 		slider.max_value = 1.0
 		slider.step = 0.01
-		slider.custom_minimum_size = Vector2(190.0, 0.0)
+		slider.custom_minimum_size = Vector2(260.0, 22.0)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		slider.value_changed.connect(_on_volume_changed.bind(buses[index]))
 		_sliders[buses[index]] = slider
 		root.add_child(_make_row(String(volumes[index]) + "-Lautstärke", slider, WlIcons.Icon.SOUND))

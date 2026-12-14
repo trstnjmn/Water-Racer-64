@@ -106,11 +106,15 @@ static func build_theme() -> Theme:
 
 	# Slider: Cyan-Schiene, orangener Griff.
 	var slider_bg: StyleBoxFlat = StyleBoxFlat.new()
-	slider_bg.bg_color = WlPalette.alpha(WlPalette.CYAN, 0.18)
+	slider_bg.bg_color = WlPalette.alpha(WlPalette.CYAN, 0.28)
 	slider_bg.set_corner_radius_all(0)
+	slider_bg.content_margin_top = 5.0
+	slider_bg.content_margin_bottom = 5.0
 	var slider_fg: StyleBoxFlat = StyleBoxFlat.new()
 	slider_fg.bg_color = WlPalette.CYAN
 	slider_fg.set_corner_radius_all(0)
+	slider_fg.content_margin_top = 5.0
+	slider_fg.content_margin_bottom = 5.0
 	var grabber: StyleBoxFlat = StyleBoxFlat.new()
 	grabber.bg_color = WlPalette.ORANGE
 	grabber.border_color = WlPalette.TEXT
