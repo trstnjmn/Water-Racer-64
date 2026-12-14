@@ -29,6 +29,16 @@ enum Event {
 	DUCK_QUACK,
 	WHALE_RISE,
 	CROWD,
+	VOICE_COUNT_3,
+	VOICE_COUNT_2,
+	VOICE_COUNT_1,
+	VOICE_GO,
+	VOICE_GOAL,
+	VOICE_BOOST,
+	VOICE_CRASH,
+	VOICE_WIN,
+	VOICE_LOSE,
+	VOICE_WRONG_WAY,
 }
 
 ## Zustandsbasierte Music-Tracks aus dem Wave-Race-64-Platzhalter-Set.
@@ -50,6 +60,7 @@ const MUSIC_TRACK_FILES: Array[String] = [
 ]
 const MUSIC_VOLUME_DB: float = -20.0
 
+const VOICE_DIRECTORY: String = "res://assets/audio/voices/"
 const SFX_DIRECTORY: String = "res://assets/audio/sfx/"
 const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
 const MIX_RATE: int = 22050
@@ -350,6 +361,18 @@ func _build_streams() -> void:
 	_streams[Event.DUCK_QUACK] = _load_or_build("duck_quack", SFX_DIRECTORY, _synth_quack())
 	_streams[Event.WHALE_RISE] = _load_or_build("whale_rise", SFX_DIRECTORY, _synth_whale_rise())
 	_streams[Event.CROWD] = _load_or_build("crowd_noise", SFX_DIRECTORY, _synth_rain(31337, 0.7, 0.18))
+	# Voice-Platzhalter: fehlende Dateien fallen auf kurze Töne zurück, damit
+	# das Spiel auch ohne die (lizenzgeschützten) Clips vollständig klingt.
+	_streams[Event.VOICE_COUNT_3] = _load_or_build("voice_count_3", VOICE_DIRECTORY, _synth_beep(520.0, 0.18))
+	_streams[Event.VOICE_COUNT_2] = _load_or_build("voice_count_2", VOICE_DIRECTORY, _synth_beep(580.0, 0.18))
+	_streams[Event.VOICE_COUNT_1] = _load_or_build("voice_count_1", VOICE_DIRECTORY, _synth_beep(660.0, 0.18))
+	_streams[Event.VOICE_GO] = _load_or_build("voice_go", VOICE_DIRECTORY, _synth_beep(880.0, 0.24))
+	_streams[Event.VOICE_GOAL] = _load_or_build("voice_goal", VOICE_DIRECTORY, _synth_beep(1046.0, 0.30))
+	_streams[Event.VOICE_BOOST] = _load_or_build("voice_boost", VOICE_DIRECTORY, _synth_beep(740.0, 0.14))
+	_streams[Event.VOICE_CRASH] = _load_or_build("voice_crash", VOICE_DIRECTORY, _synth_beep(220.0, 0.28))
+	_streams[Event.VOICE_WIN] = _load_or_build("voice_win", VOICE_DIRECTORY, _synth_beep(784.0, 0.32))
+	_streams[Event.VOICE_LOSE] = _load_or_build("voice_lose", VOICE_DIRECTORY, _synth_beep(392.0, 0.32))
+	_streams[Event.VOICE_WRONG_WAY] = _load_or_build("voice_wrong_way", VOICE_DIRECTORY, _synth_beep(330.0, 0.24))
 
 
 func _load_or_build(

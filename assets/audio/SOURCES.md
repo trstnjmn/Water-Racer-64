@@ -40,6 +40,8 @@ wurde auf 4 s gekürzt.
 
 ### Noch offen
 
-Voice-Clips aus dem 101soundboards-Board sind benannt („Announcer … Two.",
-„Riders … Woo!", „NOOOOO!"), aber noch nicht eingebunden. Sie eignen sich für
-Countdown, Tor-Ruf und Boost-Rufe und kommen in einer zweiten Audio-Runde dazu.
+Voice-Clips aus dem 101soundboards-Board sind benannt („Announcer … Three.",
+„Riders … Woo!", „NOOOOO!"). Die Verkabelung steht bereits: `AudioManager`
+lädt `assets/audio/voices/voice_*.ogg` und nutzt synthetische Fallbacks,
+solange die Dateien fehlen. Countdown (3/2/1/Go), Tor und Results sind
+angeschlossen. Dateien und genaue Quell-Clips siehe `voices/VOICES.md`.

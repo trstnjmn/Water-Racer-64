@@ -143,12 +143,16 @@ func _process(delta: float) -> void:
 			if second > 0 and second != _last_countdown_second:
 				_last_countdown_second = second
 				_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
+				var voice: int = _voice_for_second(second)
+				if voice >= 0:
+					_play_cue(voice as AudioManager.Event, -4.0)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
 				if _arena != null:
 					_arena.drop_ball_for_kickoff()
 				_set_controls(true)
 				_play_cue(AudioManager.Event.COUNTDOWN_GO, -6.0)
+				_play_cue(AudioManager.Event.VOICE_GO, -4.0)
 		Phase.PLAYING:
 			if not is_unlimited():
 				_time_remaining = maxf(_time_remaining - delta, 0.0)
@@ -284,6 +288,15 @@ func _end_match(winner_team: int) -> void:
 	_set_phase(Phase.ENDED)
 	match_ended.emit(winner_team)
 	_play_cue(AudioManager.Event.MATCH_END, -4.0)
+
+
+## Countdown-Sekunde auf den passenden Announcer-Platzhalter abbilden.
+func _voice_for_second(second: int) -> int:
+	match second:
+		3: return AudioManager.Event.VOICE_COUNT_3
+		2: return AudioManager.Event.VOICE_COUNT_2
+		1: return AudioManager.Event.VOICE_COUNT_1
+	return -1
 
 
 func _play_cue(event: AudioManager.Event, volume_db: float = -6.0) -> void:

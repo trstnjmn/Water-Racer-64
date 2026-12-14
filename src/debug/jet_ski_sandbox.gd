@@ -465,6 +465,7 @@ func _on_match_goal(scoring_team: int) -> void:
 		_goal_celebration.call("show_goal", scoring_team)
 	if _audio != null:
 		_audio.call("play_crowd", 1.8)
+		_audio.call("play_ui", AudioManager.Event.VOICE_GOAL, -4.0)
 
 
 ## Godot 4's built-in ui_accept has no gamepad button, and ui_cancel defaults to
@@ -739,6 +740,12 @@ func _on_match_ended(_winner: int) -> void:
 			)
 		)
 		_audio.call("play_music_track", result_track, 0.8)
+		_audio.call(
+			"play_ui",
+			AudioManager.Event.VOICE_WIN if _winner == MatchManager.TEAM_A
+			else AudioManager.Event.VOICE_LOSE,
+			-4.0
+		)
 	_results_pending = true
 	_show_results_after_delay()
 
