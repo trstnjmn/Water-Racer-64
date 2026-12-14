@@ -18,6 +18,7 @@ const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 
 const FIELD_LENGTH: float = 100.0
 const FIELD_WIDTH: float = 65.0
+const KICKOFF_SPACING: float = 4.0
 const HALF_LENGTH: float = FIELD_LENGTH * 0.5
 const HALF_WIDTH: float = FIELD_WIDTH * 0.5
 
@@ -70,8 +71,8 @@ var simulation_time: float = 0.0
 
 var _external_time: bool = false
 var _ball: RigidBody3D
-var _jet_ski: RigidBody3D
-var _opponent_ski: RigidBody3D
+var _team_a: Array[RigidBody3D] = []
+var _team_b: Array[RigidBody3D] = []
 var _kickoff_pending: bool = false
 var _kickoff_timer: float = 0.0
 var _goal_areas: Array[Area3D] = []
@@ -126,16 +127,35 @@ func set_auto_kickoff(enabled: bool) -> void:
 		_kickoff_timer = 0.0
 
 
-## Registers the bodies that a goal reset returns to the kickoff poses. The
-## opponent ski is optional so single-ski test scenes keep working.
-func set_participants(
+## Registers all participants per team. Kickoff poses are derived from the
+## exported base positions plus an index stagger, so 1v1 and 2v2 share one path.
+func set_participants(ball: RigidBody3D, team_a: Array, team_b: Array) -> void:
+	_ball = ball
+	_team_a.clear()
+	_team_b.clear()
+	for raw: Variant in team_a:
+		var ski: RigidBody3D = raw as RigidBody3D
+		if is_instance_valid(ski):
+			_team_a.append(ski)
+	for raw: Variant in team_b:
+		var ski_b: RigidBody3D = raw as RigidBody3D
+		if is_instance_valid(ski_b):
+			_team_b.append(ski_b)
+
+
+## Compatibility helper for old single-opener 1v1 call sites.
+func set_participants_1v1(
 	ball: RigidBody3D,
 	jet_ski: RigidBody3D,
 	opponent_ski: RigidBody3D = null
 ) -> void:
-	_ball = ball
-	_jet_ski = jet_ski
-	_opponent_ski = opponent_ski
+	var team_a: Array[RigidBody3D] = []
+	var team_b: Array[RigidBody3D] = []
+	if jet_ski != null:
+		team_a.append(jet_ski)
+	if opponent_ski != null:
+		team_b.append(opponent_ski)
+	set_participants(ball, team_a, team_b)
 
 
 ## Resets ball and jet-skis immediately, skipping any pending kickoff delay.
@@ -563,13 +583,21 @@ func _on_goal_body_entered(body: Node3D, goal_index: int) -> void:
 func _perform_kickoff() -> void:
 	_park_ball_for_countdown()
 
-	if _jet_ski != null:
-		_reset_jet_ski(_jet_ski, jet_ski_kickoff_position, jet_ski_kickoff_yaw)
-
-	if _opponent_ski != null:
-		_reset_jet_ski(_opponent_ski, opponent_kickoff_position, opponent_kickoff_yaw)
+	_reset_team(_team_a, jet_ski_kickoff_position, jet_ski_kickoff_yaw)
+	_reset_team(_team_b, opponent_kickoff_position, opponent_kickoff_yaw)
 
 	kickoff_started.emit()
+
+
+## Staffelt die Teilnehmer eines Teams seitlich um den Anstoßpunkt.
+func _reset_team(team: Array[RigidBody3D], base_position: Vector3, yaw: float) -> void:
+	var count: int = team.size()
+	for index: int in range(count):
+		var ski: RigidBody3D = team[index]
+		if not is_instance_valid(ski):
+			continue
+		var offset_x: float = (float(index) - (float(count) - 1.0) * 0.5) * KICKOFF_SPACING
+		_reset_jet_ski(ski, base_position + Vector3(offset_x, 0.0, 0.0), yaw)
 
 
 func _reset_jet_ski(ski: RigidBody3D, target_position: Vector3, yaw: float) -> void:

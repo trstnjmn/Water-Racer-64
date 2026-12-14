@@ -379,7 +379,7 @@ func _create_match() -> void:
 	_match_manager.connect("match_ended", _on_match_ended)
 	# Configure participants once so restart() has valid references. The clock
 	# is stopped immediately: the main menu owns when a match really begins.
-	_match_manager.call("setup", _arena, _ball, _jet_ski, _opponent_ski)
+	_match_manager.call("setup", _arena, _ball, [_jet_ski], [_opponent_ski])
 	_match_manager.call("set_match_running", false)
 
 
@@ -512,6 +512,28 @@ func _ensure_menu_input_actions() -> void:
 		InputMap.action_erase_event("ui_cancel", event)
 
 
+## Baut die Team-Listen aus den Slot-Indizes: gerade Slots -> Team A,
+## ungerade -> Team B. Geparkte Slots werden ignoriert.
+func _build_teams(mode: int) -> Dictionary:
+	var team_a: Array[JetSki] = []
+	var team_b: Array[JetSki] = []
+	if mode == MatchManager.Mode.LOCAL_SPLIT:
+		var count: int = clampi(_settings.local_players, 2, 4)
+		for index: int in range(mini(count + (1 if _settings.fill_bots else 0), _all_skis.size())):
+			var ski: JetSki = _all_skis[index]
+			if not is_instance_valid(ski) or not ski.visible:
+				continue
+			if index % 2 == 0:
+				team_a.append(ski)
+			else:
+				team_b.append(ski)
+	else:
+		team_a.append(_jet_ski)
+		if mode != MatchManager.Mode.TRAINING:
+			team_b.append(_opponent_ski)
+	return {"a": team_a, "b": team_b}
+
+
 ## Applies the selected mode to every participant before a match starts.
 ## Bot vs. Bot keeps both hulls alive and visible: the "player" hull is driven
 ## by Bot A, so only human input is disabled while its physics, audio and spray
@@ -520,8 +542,9 @@ func _apply_mode(mode: int) -> void:
 	var split: bool = mode == MatchManager.Mode.LOCAL_SPLIT
 	if split:
 		_apply_split_players()
-		_arena.call("set_participants", _ball, _all_skis[0], _all_skis[1])
-		_match_manager.call("set_opponent", _all_skis[1])
+		var teams: Dictionary = _build_teams(mode)
+		_arena.call("set_participants", _ball, teams["a"], teams["b"])
+		_match_manager.call("set_teams", teams["a"], teams["b"])
 		_match_manager.call("set_mode", mode)
 		_split_screen.activate()
 		_camera.current = false
@@ -534,7 +557,6 @@ func _apply_mode(mode: int) -> void:
 	_hud.visible = true
 	var bot_vs_bot: bool = mode == MatchManager.Mode.BOT_VS_BOT
 	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or bot_vs_bot
-	var opponent: RigidBody3D = _opponent_ski if versus_bot else null
 
 	for ski: JetSki in _all_skis:
 		ski.call("set_parked", ski != _jet_ski and ski != _opponent_ski)
@@ -550,8 +572,9 @@ func _apply_mode(mode: int) -> void:
 	for bot: Node in _extra_bots:
 		bot.set_physics_process(false)
 	# Both bots must be reset to their kickoff sides on a kickoff / goal.
-	_arena.call("set_participants", _ball, _jet_ski, opponent)
-	_match_manager.call("set_opponent", _opponent_ski if versus_bot else null)
+	var teams: Dictionary = _build_teams(mode)
+	_arena.call("set_participants", _ball, teams["a"], teams["b"])
+	_match_manager.call("set_teams", teams["a"], teams["b"])
 	_match_manager.call("set_mode", mode)
 
 	var focus_ski: RigidBody3D = _opponent_ski if bot_vs_bot else _jet_ski
@@ -699,7 +722,7 @@ func _exit_tree() -> void:
 
 
 func _bind_arena() -> void:
-	_arena.call("set_participants", _ball, _jet_ski, _opponent_ski)
+	_arena.call("set_participants", _ball, [_jet_ski], [_opponent_ski])
 	_arena.connect("goal_scored", _on_goal_scored)
 	_arena.connect("kickoff_started", _on_kickoff_started)
 

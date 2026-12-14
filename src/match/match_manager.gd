@@ -40,8 +40,8 @@ const TEAM_B: int = 1
 
 var _arena: WaveArena
 var _ball: RigidBody3D
-var _jet_ski: JetSki
-var _opponent_ski: JetSki
+var _team_a: Array[JetSki] = []
+var _team_b: Array[JetSki] = []
 var _phase: int = Phase.COUNTDOWN
 var _phase_timer: float = 0.0
 var _time_remaining: float = 0.0
@@ -58,18 +58,18 @@ var _mode: int = Mode.ONE_V_ONE
 var _running: bool = false
 
 
-## Wires the match to the arena and its participants, then starts the kickoff.
-## The opponent ski is optional so training scenes can run with one hull.
+## Wires the match to the arena and its teams, then starts the kickoff.
+## Team B may be empty so training scenes can run with one hull.
 func setup(
 	arena: WaveArena,
 	ball: RigidBody3D,
-	jet_ski: JetSki,
-	opponent_ski: JetSki = null
+	team_a: Array,
+	team_b: Array = []
 ) -> void:
 	_arena = arena
 	_ball = ball
-	_jet_ski = jet_ski
-	_opponent_ski = opponent_ski
+	_team_a = _as_jet_ski_array(team_a)
+	_team_b = _as_jet_ski_array(team_b)
 	_score_a = 0
 	_score_b = 0
 	_time_remaining = match_duration_sec
@@ -102,8 +102,29 @@ func set_mode(mode: int) -> void:
 	mode_changed.emit(mode)
 
 
+## Aktualisiert die Teams ohne Score/Clock zurückzusetzen.
+func set_teams(team_a: Array, team_b: Array) -> void:
+	_team_a = _as_jet_ski_array(team_a)
+	_team_b = _as_jet_ski_array(team_b)
+	if _arena != null:
+		_arena.call("set_participants", _ball, _team_a, _team_b)
+
+
+static func _as_jet_ski_array(values: Array) -> Array[JetSki]:
+	var result: Array[JetSki] = []
+	for raw: Variant in values:
+		if raw is JetSki:
+			result.append(raw as JetSki)
+	return result
+
+
+## Kompatibilität für alte 1v1-Aufrufer: ersetzt Team B durch einen Gegner
+## oder leert es bei null.
 func set_opponent(ski: JetSki) -> void:
-	_opponent_ski = ski
+	var team_b: Array[JetSki] = []
+	if ski != null:
+		team_b.append(ski)
+	set_teams(_team_a, team_b)
 
 
 ## Duration <= 0 means unlimited (training): the clock never expires.
@@ -127,10 +148,10 @@ func set_match_running(running: bool) -> void:
 
 ## Full restart with the currently configured mode, opponent and duration.
 func restart() -> void:
-	if _arena == null or _ball == null or _jet_ski == null:
+	if _arena == null or _ball == null or _team_a.is_empty():
 		push_warning("MatchManager.restart() called before setup().")
 		return
-	setup(_arena, _ball, _jet_ski, _opponent_ski)
+	setup(_arena, _ball, _team_a, _team_b)
 
 
 func _process(delta: float) -> void:
@@ -308,10 +329,12 @@ func _play_cue(event: AudioManager.Event, volume_db: float = -6.0) -> void:
 
 
 func _set_controls(enabled: bool) -> void:
-	if _jet_ski != null:
-		_jet_ski.set_controls_enabled(enabled)
-	if _opponent_ski != null:
-		_opponent_ski.set_controls_enabled(enabled)
+	for ski: JetSki in _team_a:
+		if is_instance_valid(ski):
+			ski.set_controls_enabled(enabled)
+	for ski: JetSki in _team_b:
+		if is_instance_valid(ski):
+			ski.set_controls_enabled(enabled)
 
 
 func _set_phase(phase: int) -> void:
