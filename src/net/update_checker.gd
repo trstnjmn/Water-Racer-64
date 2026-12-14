@@ -12,7 +12,9 @@ signal no_update()
 signal download_finished(path: String)
 signal download_failed(reason: String)
 
-const API_URL: String = "https://api.github.com/repos/trstnjmn/Water-Racer-64/releases/latest"
+## /releases/latest ignoriert Pre-Releases — deshalb die Liste abfragen.
+const API_URL: String = "https://api.github.com/repos/trstnjmn/Water-Racer-64/releases?per_page=5"
+const RELEASES_URL: String = "https://github.com/trstnjmn/Water-Racer-64/releases"
 const UPDATE_DIR: String = "user://updates"
 
 var _http: HTTPRequest
@@ -72,7 +74,7 @@ func open_download() -> void:
 
 func open_release() -> void:
 	if latest_url.is_empty():
-		latest_url = "https://github.com/trstnjmn/Water-Racer-64/releases/latest"
+		latest_url = RELEASES_URL
 	OS.shell_open(latest_url)
 
 
@@ -82,10 +84,22 @@ func _on_release_checked(result: int, response_code: int, _headers: PackedString
 		no_update.emit()
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
-	if not (parsed is Dictionary):
+	var data: Dictionary = {}
+	if parsed is Array:
+		for raw: Variant in (parsed as Array):
+			var candidate: Dictionary = raw as Dictionary
+			if bool(candidate.get("draft", false)):
+				continue
+			data = candidate
+			break
+	elif parsed is Dictionary:
+		data = parsed as Dictionary
+	else:
 		no_update.emit()
 		return
-	var data: Dictionary = parsed as Dictionary
+	if data.is_empty():
+		no_update.emit()
+		return
 	latest_version = String(data.get("tag_name", ""))
 	latest_notes = String(data.get("body", ""))
 	latest_url = String(data.get("html_url", ""))
