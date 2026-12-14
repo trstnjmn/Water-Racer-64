@@ -13,6 +13,8 @@ signal score_changed(team_a: int, team_b: int)
 signal goal_scored(scoring_team: int)
 signal match_ended(winner_team: int)
 signal mode_changed(mode: int)
+## Feuert bei jeder Countdown-Sekunde (3/2/1) für Overlay und Ansager.
+signal countdown_tick(seconds: int)
 
 enum Phase {
 	COUNTDOWN,
@@ -52,7 +54,7 @@ class PlayerStats extends RefCounted:
 
 @export_range(60.0, 600.0, 1.0) var match_duration_sec: float = 180.0
 @export var initial_countdown_sec: float = 3.0
-@export var kickoff_countdown_sec: float = 2.0
+@export var kickoff_countdown_sec: float = 3.0
 @export var goal_pause_sec: float = 1.5
 ## 0 = kein Tor-Limit. Das erste Team, das dieses Torziel erreicht, gewinnt.
 @export_range(0, 20, 1) var goal_limit: int = 5
@@ -193,17 +195,14 @@ func _process(delta: float) -> void:
 		return
 	match _phase:
 		Phase.COUNTDOWN:
-			_phase_timer = maxf(_phase_timer - delta, 0.0)
+			# Ein grosses erstes Frame-Delta (Weltaufbau, Audio-Synthese) darf
+			# keine Ansager-Sekunde ueberspringen: den Schritt begrenzen, damit
+			# 3-2-1 immer vollstaendig durchlaufen wird.
+			_phase_timer = maxf(_phase_timer - minf(delta, 0.1), 0.0)
 			var second: int = int(ceil(_phase_timer))
 			if second > 0 and second != _last_countdown_second:
 				_last_countdown_second = second
-				# Der alte Piepton wird durch die Voice-Clips ersetzt. Solange
-				# keine Dateien liegen, liefert AudioManager Synth-Fallbacks.
-				var voice: int = _voice_for_second(second)
-				if voice >= 0:
-					_play_cue(voice as AudioManager.Event, -4.0)
-				else:
-					_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
+				_announce_countdown(second)
 			if _phase_timer <= 0.0:
 				_set_phase(Phase.PLAYING)
 				if _arena != null:
@@ -475,6 +474,19 @@ func _end_match(winner_team: int) -> void:
 	_play_cue(AudioManager.Event.MATCH_END, -4.0)
 
 
+## Einziger Ausgabepunkt fuer den Countdown: Overlay und Voice-Cue bleiben
+## damit synchron, auch wenn ein Frame-Delta ungewoehnlich gross ist.
+func _announce_countdown(second: int) -> void:
+	countdown_tick.emit(second)
+	# Der alte Piepton wird durch die Voice-Clips ersetzt. Solange keine
+	# Dateien liegen, liefert AudioManager Synth-Fallbacks.
+	var voice: int = _voice_for_second(second)
+	if voice >= 0:
+		_play_cue(voice as AudioManager.Event, -4.0)
+	else:
+		_play_cue(AudioManager.Event.COUNTDOWN, -8.0)
+
+
 ## Countdown-Sekunde auf den passenden Announcer-Platzhalter abbilden.
 func _voice_for_second(second: int) -> int:
 	match second:
@@ -502,5 +514,11 @@ func _set_controls(enabled: bool) -> void:
 func _set_phase(phase: int) -> void:
 	_phase = phase
 	phase_changed.emit(phase)
+	if phase == Phase.COUNTDOWN:
+		# Die erste Sekunde sofort melden, bevor das erste _process-Delta
+		# laeuft: sonst startet der Ansager bei "two" statt "three".
+		var start_second: int = maxi(ceili(_phase_timer), 0)
+		_last_countdown_second = start_second
+		_announce_countdown(start_second)
 	if DevTools.enabled:
 		print("Match phase: ", get_phase_name())

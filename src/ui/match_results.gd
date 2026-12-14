@@ -11,7 +11,10 @@ extends CanvasLayer
 signal rematch_requested
 signal menu_requested
 
-const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT", "LOKAL", "2V2"]
+const MODE_KEYS: Array[String] = [
+	"results.mode.training", "results.mode.1v1", "results.mode.bot_vs_bot",
+	"results.mode.local", "results.mode.2v2"
+]
 const PANEL_WIDTH: float = 620.0
 const TEAM_BLUE: Color = WlPalette.TEAM_A
 const TEAM_ORANGE: Color = WlPalette.TEAM_B

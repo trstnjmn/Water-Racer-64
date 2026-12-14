@@ -374,7 +374,7 @@ func load_from_user() -> void:
 	master_volume = _clamped_float(values.get("audio/master", master_volume), master_volume, 0.0, 1.0)
 	sfx_volume = _clamped_float(values.get("audio/sfx", sfx_volume), sfx_volume, 0.0, 1.0)
 	music_volume = _clamped_float(values.get("audio/music", music_volume), music_volume, 0.0, 1.0)
-	mode = _clamped_int(values.get("match/mode", mode), mode, 0, 3)
+	mode = _clamped_int(values.get("match/mode", mode), mode, 0, 4)
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)

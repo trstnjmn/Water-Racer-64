@@ -1,6 +1,6 @@
 # Wave League
 
-**[⬇ Beta herunterladen: Linux (AppImage oder ZIP) & Windows](https://github.com/trstnjmn/Water-Racer-64/releases/tag/v0.1.0-beta)**
+**[⬇ Beta herunterladen: Linux (AppImage oder ZIP) & Windows](https://github.com/trstnjmn/Water-Racer-64/releases)**
 
 Rocket League trifft Wave Race 64 — ein physikgetriebenes Arcade-Sportspiel in
 Godot 4.8 (Jolt, Forward+).

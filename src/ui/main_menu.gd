@@ -11,7 +11,6 @@ signal quit_requested
 signal options_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
-const MODE_LABELS: Array[String] = ["Training", "1v1 vs. Bot", "Bot vs. Bot", "Lokal 2–4"]
 const PANEL_WIDTH: float = 680.0
 
 var _settings: MatchSettings
@@ -21,6 +20,8 @@ var _mode_select: ModeSelect
 var _start_button: Button
 var _resume_button: Button
 var _options_button: Button
+var _quit_button: Button
+var _subtitle_label: Label
 
 
 func _ready() -> void:
@@ -33,7 +34,7 @@ func setup(settings: MatchSettings) -> void:
 	_settings = settings
 	if not is_node_ready():
 		await ready
-	_mode_select.select(clampi(settings.mode, 0, MODE_LABELS.size() - 1))
+	_mode_select.select(clampi(settings.mode, 0, ModeSelect.LABEL_KEYS.size() - 1))
 
 
 func _process(_delta: float) -> void:
@@ -112,10 +113,10 @@ func _build_ui() -> void:
 	var title: Label = _make_label(TITLE_TEXT, 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_content.add_child(title)
-	var subtitle: Label = _make_label(WlI18n.t("menu.subtitle"), 14)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	_content.add_child(subtitle)
+	_subtitle_label = _make_label(WlI18n.t("menu.subtitle"), 14)
+	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitle_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+	_content.add_child(_subtitle_label)
 
 	_mode_select = ModeSelect.new()
 	_mode_select.name = "ModeSelect"
@@ -134,10 +135,21 @@ func _build_ui() -> void:
 	_options_button.pressed.connect(_on_options_pressed)
 	_content.add_child(_options_button)
 
-	var quit_button: Button = _make_button(WlI18n.t("menu.quit"), &"QuitButton")
-	quit_button.pressed.connect(_on_quit_pressed)
-	_content.add_child(quit_button)
+	_quit_button = _make_button(WlI18n.t("menu.quit"), &"QuitButton")
+	_quit_button.pressed.connect(_on_quit_pressed)
+	_content.add_child(_quit_button)
 
+
+## Sprache live umschalten, ohne das Menü neu aufzubauen.
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_subtitle_label.text = WlI18n.t("menu.subtitle")
+	_start_button.text = WlI18n.t("menu.start")
+	_resume_button.text = WlI18n.t("menu.resume")
+	_options_button.text = WlI18n.t("menu.options")
+	_quit_button.text = WlI18n.t("menu.quit")
+	_mode_select.refresh_localization()
 
 
 func _make_button(text: String, button_name: StringName) -> Button:

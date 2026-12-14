@@ -287,6 +287,7 @@ func _apply_gameplay_options() -> void:
 func _on_settings_changed() -> void:
 	_settings.apply_graphics(_water)
 	_apply_gameplay_options()
+	_refresh_localization()
 	if _dev_panel != null:
 		_dev_panel.call("set_overlay_enabled", _settings.dev_overlay_enabled)
 	if _environment_manager != null:
@@ -516,6 +517,25 @@ func _hide_options() -> void:
 		_main_menu.call_deferred("refocus")
 
 
+## Verteilte Texte nach einem Sprachwechsel neu anwenden. Alle Screens werden
+## ohnehin zur Laufzeit gebaut, daher genuegt ein erneutes Auftragen der
+## WlI18n-Texte auf die vorhandenen Controls — kein Szenen-Neustart noetig.
+func _refresh_localization() -> void:
+	for screen: CanvasLayer in [
+		_main_menu as CanvasLayer,
+		_pause_menu as CanvasLayer,
+		_results as CanvasLayer,
+		_options_screen as CanvasLayer,
+		_countdown as CanvasLayer,
+		_goal_celebration as CanvasLayer,
+		_training_overlay as CanvasLayer,
+		_update_dialog as CanvasLayer,
+		_hud as CanvasLayer,
+	]:
+		if is_instance_valid(screen) and screen.has_method("refresh_localization"):
+			screen.call("refresh_localization")
+
+
 func _create_overlay_screens() -> void:
 	_update_checker = UPDATE_CHECKER_SCRIPT.new() as UpdateChecker
 	_update_checker.name = "UpdateChecker"
@@ -528,6 +548,7 @@ func _create_overlay_screens() -> void:
 	_countdown = COUNTDOWN_OVERLAY_SCRIPT.new()
 	_countdown.name = "CountdownOverlay"
 	add_child(_countdown)
+	_match_manager.connect("countdown_tick", Callable(_countdown, "set_remaining"))
 
 	_goal_celebration = GOAL_CELEBRATION_SCRIPT.new()
 	_goal_celebration.name = "GoalCelebration"
@@ -614,7 +635,11 @@ func _build_teams(mode: int) -> Dictionary:
 	var team_b: Array[JetSki] = []
 	if mode == MatchManager.Mode.LOCAL_SPLIT:
 		var count: int = clampi(_settings.local_players, 2, 4)
-		for index: int in range(mini(count + (1 if _settings.fill_bots else 0), _all_skis.size())):
+		# _apply_split_players() entparkt bei fill_bots ausnahmslos alle vier
+		# Slots; das Roster muss dieselbe Anzahl abdecken, sonst bleibt P4
+		# sichtbar und bot-gesteuert, aber ohne Team/Kickoff/Stats.
+		var active_count: int = _all_skis.size() if _settings.fill_bots else count
+		for index: int in range(mini(active_count, _all_skis.size())):
 			var ski: JetSki = _all_skis[index]
 			if not is_instance_valid(ski) or not ski.visible:
 				continue

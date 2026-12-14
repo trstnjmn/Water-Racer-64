@@ -19,6 +19,9 @@ var _match: MatchManager
 var _active: bool = false
 var _options_button: Button
 var _resume_button: Button
+var _restart_button: Button
+var _menu_button: Button
+var _title_label: Label
 
 
 func _ready() -> void:
@@ -143,30 +146,39 @@ func _build_ui() -> void:
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
 
-	var title: Label = Label.new()
-	title.text = WlI18n.t("pause.title")
-	title.add_theme_font_override("font", WlType.font_display())
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", WlPalette.TEXT)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(title)
+	_title_label = Label.new()
+	_title_label.text = WlI18n.t("pause.title")
+	_title_label.add_theme_font_override("font", WlType.font_display())
+	_title_label.add_theme_font_size_override("font_size", 30)
+	_title_label.add_theme_color_override("font_color", WlPalette.TEXT)
+	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(_title_label)
 
 	_resume_button = _make_button(WlI18n.t("pause.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
 	content.add_child(_resume_button)
 
-	var restart_button: Button = _make_button(WlI18n.t("pause.restart"), &"RestartButton")
-	restart_button.pressed.connect(_on_restart_pressed)
-	content.add_child(restart_button)
+	_restart_button = _make_button(WlI18n.t("pause.restart"), &"RestartButton")
+	_restart_button.pressed.connect(_on_restart_pressed)
+	content.add_child(_restart_button)
 
 	_options_button = _make_button(WlI18n.t("pause.options"), &"OptionsButton")
 	_options_button.pressed.connect(_on_options_pressed)
 	content.add_child(_options_button)
 
-	var menu_button: Button = _make_button(WlI18n.t("pause.menu"), &"MainMenuButton")
-	menu_button.pressed.connect(_on_main_menu_pressed)
-	content.add_child(menu_button)
+	_menu_button = _make_button(WlI18n.t("pause.menu"), &"MainMenuButton")
+	_menu_button.pressed.connect(_on_main_menu_pressed)
+	content.add_child(_menu_button)
 
+
+func refresh_localization() -> void:
+	if not is_node_ready():
+		return
+	_title_label.text = WlI18n.t("pause.title")
+	_resume_button.text = WlI18n.t("pause.resume")
+	_restart_button.text = WlI18n.t("pause.restart")
+	_options_button.text = WlI18n.t("pause.options")
+	_menu_button.text = WlI18n.t("pause.menu")
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
