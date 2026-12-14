@@ -119,7 +119,7 @@ Größe: `S` ≤ halber Tag · `M` 1–2 Tage · `L` 3–5 Tage · `XL` > 1 Woch
 
 | ID | Task | Größe | Hängt ab von | Status |
 |---|---|---|---|---|
-| WL-006 | Match-Regeln (Tor-Limit, Mercy, Timeout) | M | WL-005 | TODO |
+| WL-006 | Match-Regeln (Tor-Limit, Mercy, Timeout) | M | WL-005 | DONE |
 | WL-007 | Match-Statistiken + Results-Daten | M | WL-001 | TODO |
 | WL-008 | Goal-Cam, Zeitlupe, Tor-Feier | M | WL-001, WL-007 | TODO |
 | WL-009 | Training: Drills, Onboarding, Steuerungs-Overlay | M | WL-002 | TODO |
@@ -664,6 +664,7 @@ Format: `Datum · Agent · Task · Commit · Notiz`
 |---|---|---|---|---|
 | 2026-12-14 | Analyse | – | `04e064c` | Roadmap erstellt |
 | 2026-12-14 | Build-Agent | WL-001 | uncommitted | `src/ui/match_results.gd` + Verdrahtung; Pause öffnet jetzt auch bei `ENDED`; Headless-Check (Results → Rematch → End → Menü) PASS. Spec-Artefakt in `openspec/spec.md` entfernt. |
+| 2026-12-14 | OpenCode | WL-006 | `1ea93e9` | Konfigurierbares Tor-Limit (0/3/5/7/10) und Mercy (+3/+5/+7), gespeichert in MatchSettings und beim Start ins MatchManager gesetzt. Sieger wird nach der Tor-Pause über `_pending_end_winner` beendet — Torfeier bleibt erhalten. Training ignoriert beide Regeln. HUD-Caption „ERSTE ZU n · MERCY +n", Results zeigen die Regeln zusätzlich. Headless-Tests: 3 Tore bei Limit 3 → ENDED/Team A; Mercy +2 bei zwei Toren → ENDED/Team A. Overtime/Golden Goal unverändert. |
 | 2026-12-14 | OpenCode | WL-005 | `1b0c489` | `WaveArena.set_participants(ball, team_a, team_b)` + Kickoff-Staffelung aus `KICKOFF_SPACING` (4 m), `set_participants_1v1()` als Kompatibilitätswrapper. `MatchManager.setup/set_teams` auf Team-Listen, `set_opponent()` als Wrapper; Kontroll-Enable und Restart iterieren über beide Teams. Öffentliche Array-Parameter bewusst untypisiert (typisierte Arrays scheitern an `Object.call()`), Interna bleiben statisch typisiert. GameRoot baut Teams aus Slot-Parität (gerade=A, ungerade=B) und überspringt geparkte Slots. Headless-Test 2v2: A bei x=±2/z=−12, B bei x=±2/z=+12; 1v1/Training/Bot-vs-Bot Smoke PASS. |
 | 2026-12-14 | OpenCode | WL-004 | `86b840f` | `export_presets.cfg` mit Linux/X11 + Windows Desktop, `script_export_mode=2`, Debug-/Doku-Filter. Version `0.1.0`, Fenster 1280×720/resizable/VSync, Version im Window-Title. `tools/export.sh`, `build/` gitignored, README ergänzt. Verdrahtung von `src/debug/jet_ski_sandbox.gd` nach `src/game/game_root.gd` verschoben; Dev-Skripte werden nur noch dynamisch im Debug geladen, damit Filter greifen. **Einschränkung:** Export-Templates für 4.8 sind hier nicht installiert — Presets werden von Godot erkannt, der eigentliche Release-Export konnte nicht gefahren werden. parser + main-scene smoke PASS. |
 | 2026-12-14 | OpenCode | WL-003 | `e8fe698` | Neuer Produkt-Entry `src/game/main.gd` + `main.tscn`, erbt per Pfad von der Sandbox (kein Copy-Paste). `run/main_scene` umgestellt. Dev-Panel, Free-Cam, R-Kickoff und prints an `OS.is_debug_build()` gebunden. **Abweichung:** Der Dev-Overlay-Schalter bleibt auf ausdrücklichen Wunsch auch im Debug-Build nicht mehr in den Optionen; `dev_overlay_enabled` ist Default `false` und nur noch per Code/F3 erreichbar. Debug-Start landet weiter im Hauptmenü, Dev-Tools bleiben im Debug-Build verfügbar. Parse + Smoke PASS. |
