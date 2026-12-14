@@ -1,6 +1,10 @@
 class_name GameBall
 extends RigidBody3D
 ## First playable Wave League ball prototype.
+
+## Gemeldet bei jedem Jetski-Kontakt. MatchManager nutzt es als einzige
+## Datenquelle für Tore, Schüsse, Paraden und Ballbesitz (WL-007).
+signal ball_touched(ski: Node3D, ball_velocity: Vector3, position: Vector3)
 ##
 ## A buoyant rigid sphere that follows the shared Gerstner wave field through
 ## BuoyancyProbe points, with extra water drag and a speed cap so it stays a
@@ -20,22 +24,23 @@ const BALL_WHITE: Color = Color(0.99, 0.98, 0.93)
 @export var friction: float = 0.35
 @export var air_linear_damping: float = 0.06
 @export var air_angular_damping: float = 0.1
-@export var water_drag: float = 8.0
+## Low enough that momentum carries the ball across the surface for a moment;
+## buoyancy damping still settles the vertical motion quickly.
+@export var water_drag: float = 0.8
 @export var max_speed: float = 32.0
-@export var probe_buoyancy_force: float = 2.0
-@export var probe_max_depth: float = 1.0
-@export var probe_linear_drag: float = 1.0
+## Stärkerer Auftrieb, damit ein Jetski den Ball nicht dauerhaft unterdrücken
+## kann. Die höhere Dämpfung verhindert, dass er aus dem Wasser katapultiert.
+@export var probe_buoyancy_force: float = 3.2
+@export var probe_max_depth: float = 0.65
+@export var probe_linear_drag: float = 0.08
 @export var probe_angular_drag: float = 1.5
 @export var probe_normal_influence: float = 0.1
-## Critically damped for a 0.12 kg ball on a 10 N/m buoyancy spring. The
-## BuoyancyProbe default (420) is sized for a 180 kg hull and would catapult
-## the ball on every wave, so the ball must override it explicitly.
-@export var probe_vertical_damping: float = 0.45
+@export var probe_vertical_damping: float = 1.4
 ## Ball only loosely follows the wave's vertical motion.
-@export_range(0.0, 1.0, 0.05) var probe_wave_follow: float = 0.25
-@export var deep_water_lift: float = 2.5
-@export var upright_stiffness: float = 40.0
-@export var upright_damping: float = 12.0
+@export_range(0.0, 1.0, 0.05) var probe_wave_follow: float = 0.35
+@export var deep_water_lift: float = 6.0
+@export var upright_stiffness: float = 55.0
+@export var upright_damping: float = 16.0
 @export var max_upright_torque: float = 40.0
 
 ## Simulation time used for wave sampling. Sandbox/game code can drive it via
@@ -123,6 +128,7 @@ func _apply_deep_water_lift() -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if not (body is JetSki):
 		return
+	ball_touched.emit(body, linear_velocity, global_position)
 	var audio: AudioManager = AudioManager.instance
 	if audio == null:
 		return

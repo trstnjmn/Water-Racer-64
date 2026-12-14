@@ -11,18 +11,18 @@ extends CanvasLayer
 signal rematch_requested
 signal menu_requested
 
-const TITLE_TEXT: String = "SPIELENDE"
-const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT"]
-const PANEL_WIDTH: float = 470.0
-const TEAM_BLUE: Color = Color(0.35, 0.78, 1.0)
-const TEAM_ORANGE: Color = Color(1.0, 0.62, 0.22)
-const TEXT_WHITE: Color = Color(0.96, 0.98, 1.0)
+const MODE_LABELS: Array[String] = ["TRAINING", "1V1", "BOT VS. BOT", "LOKAL", "2V2"]
+const PANEL_WIDTH: float = 620.0
+const TEAM_BLUE: Color = WlPalette.TEAM_A
+const TEAM_ORANGE: Color = WlPalette.TEAM_B
+const TEXT_WHITE: Color = WlPalette.TEXT
 
 var _match: MatchManager
-var _panel: PanelContainer
+var _panel: WlPanel
 var _winner_label: Label
 var _score_label: Label
 var _info_label: Label
+var _stats_label: Label
 var _rematch_button: Button
 
 
@@ -73,19 +73,63 @@ func _refresh() -> void:
 	var score_b: int = _match.get_score_b()
 	var winner: int = _match.get_winner()
 
+	if _panel != null:
+		_panel.accent = WlPalette.team_color(winner)
+
 	_score_label.text = "%d  :  %d" % [score_a, score_b]
 	match winner:
 		MatchManager.TEAM_A:
-			_winner_label.text = "BLAU GEWINNT"
+			_winner_label.text = WlI18n.t("results.win_a")
 			_winner_label.add_theme_color_override("font_color", TEAM_BLUE)
 		MatchManager.TEAM_B:
-			_winner_label.text = "ORANGE GEWINNT"
+			_winner_label.text = WlI18n.t("results.win_b")
 			_winner_label.add_theme_color_override("font_color", TEAM_ORANGE)
 		_:
-			_winner_label.text = "UNENTSCHIEDEN"
+			_winner_label.text = WlI18n.t("results.draw")
 			_winner_label.add_theme_color_override("font_color", TEXT_WHITE)
 
+	var rules_text: String = ""
+	if _match.get_goal_limit() > 0:
+		rules_text = "ERSTE ZU %d" % _match.get_goal_limit()
+	if _match.get_mercy_goal_diff() > 0:
+		if not rules_text.is_empty():
+			rules_text += "  ·  "
+		rules_text += "MERCY +%d" % _match.get_mercy_goal_diff()
 	_info_label.text = "%s   ·   %s" % [_mode_label(), _duration_label()]
+	if not rules_text.is_empty():
+		_info_label.text += "\n" + rules_text
+	if _stats_label != null:
+		_stats_label.text = _stats_text()
+
+
+func _stats_text() -> String:
+	var lines: Array[String] = []
+	var all_stats: Array = _match.get_stats()
+	for team: int in [MatchManager.TEAM_A, MatchManager.TEAM_B]:
+		var totals: Dictionary = _match.get_team_totals(team)
+		var team_name: String = "BLAU" if team == MatchManager.TEAM_A else "ORANGE"
+		lines.append("%s  ⚽%d  Schüsse %d  Paraden %d  Ball %.0fs" % [
+			team_name, int(totals["goals"]), int(totals["shots"]),
+			int(totals["saves"]), float(totals["possession_sec"])
+		])
+		for stat: MatchManager.PlayerStats in all_stats:
+			if stat.team != team:
+				continue
+			lines.append("  %s   %dT  %dS  %dP  %.0fm/s  Boost %.1fs" % [
+				stat.label, stat.goals, stat.shots, stat.saves,
+				stat.top_speed, stat.boost_used_sec
+			])
+		lines.append("")
+	var mvp: MatchManager.PlayerStats = null
+	var best_score: int = -1
+	for stat: MatchManager.PlayerStats in all_stats:
+		var score: int = stat.goals * 3 + stat.shots + stat.saves
+		if score > best_score:
+			best_score = score
+			mvp = stat
+	if mvp != null and best_score > 0:
+		lines.append("MVP: %s  —  %d Punkte" % [mvp.label, best_score])
+	return "\n".join(lines)
 
 
 func _mode_label() -> String:
@@ -103,32 +147,32 @@ func _duration_label() -> String:
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
+	var root: Control = Control.new()
+	root.name = "ResultsRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
+	add_child(root)
+
+	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.color = Color(0.02, 0.04, 0.09, 0.62)
+	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	root.add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	root.add_child(center)
 
-	_panel = PanelContainer.new()
+	_panel = WlPanel.new()
 	_panel.name = "ResultsPanel"
 	_panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
-	style.set_corner_radius_all(10)
-	style.border_color = Color(0.35, 0.78, 1.0, 0.55)
-	style.set_border_width_all(2)
-	style.content_margin_left = 30.0
-	style.content_margin_right = 30.0
-	style.content_margin_top = 24.0
-	style.content_margin_bottom = 24.0
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.accent = WlPalette.TEAM_A
+	_panel.padding = 30.0
+	_panel.crosshairs = true
 	center.add_child(_panel)
 
 	var content: VBoxContainer = VBoxContainer.new()
@@ -136,7 +180,7 @@ func _build_ui() -> void:
 	content.add_theme_constant_override("separation", 12)
 	_panel.add_child(content)
 
-	var title: Label = _make_label(TITLE_TEXT, 30)
+	var title: Label = _make_label(WlI18n.t("results.title"), 30)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
 
@@ -150,22 +194,29 @@ func _build_ui() -> void:
 
 	_info_label = _make_label("", 14)
 	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_info_label.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
+	_info_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
 	content.add_child(_info_label)
+
+	_stats_label = _make_label("", 13)
+	_stats_label.name = "Stats"
+	_stats_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
+	_stats_label.custom_minimum_size = Vector2(0.0, 120.0)
+	_stats_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	content.add_child(_stats_label)
 
 	content.add_child(HSeparator.new())
 
-	_rematch_button = _make_button("Nochmal spielen", &"RematchButton")
+	_rematch_button = _make_button(WlI18n.t("results.rematch"), &"RematchButton")
 	_rematch_button.pressed.connect(_on_rematch_pressed)
 	content.add_child(_rematch_button)
 
-	var menu_button: Button = _make_button("Zum Hauptmenü", &"MainMenuButton")
+	var menu_button: Button = _make_button(WlI18n.t("results.menu"), &"MainMenuButton")
 	menu_button.pressed.connect(_on_menu_pressed)
 	content.add_child(menu_button)
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
-	var button: Button = Button.new()
+	var button: WlButton = WlButton.new()
 	button.name = String(button_name)
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 44.0)
@@ -176,7 +227,12 @@ func _make_button(text: String, button_name: StringName) -> Button:
 func _make_label(text: String, font_size: int) -> Label:
 	var label: Label = Label.new()
 	label.text = text
+	label.add_theme_font_override(
+		"font", WlType.font_display() if font_size >= 22 else WlType.font_mono()
+	)
 	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", WlPalette.TEXT)
+	label.add_theme_color_override("font_outline_color", WlPalette.SHADOW)
 	return label
 
 

@@ -11,9 +11,10 @@ config_version=5
 [application]
 
 config/name="Wave League"
+config/version="0.1.0"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
-run/main_scene="res://src/debug/jet_ski_sandbox.tscn"
+run/main_scene="res://src/game/main.tscn"
 
 [autoload]
 
@@ -21,6 +22,10 @@ WaveManager="*res://src/water/wave_manager.gd"
 
 [display]
 
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/resizable=true
+window/vsync/vsync_mode=1
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

@@ -77,8 +77,8 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 ## steering to avoid a sudden flip around zero.
 @export var reverse_steer_speed_threshold: float = 0.5
 @export var max_roll_angle: float = 0.4
-@export var roll_stiffness: float = 575.0
-@export var roll_damping: float = 145.0
+@export var roll_stiffness: float = 840.0
+@export var roll_damping: float = 312.0
 @export var max_roll_torque: float = 900.0
 @export var powerslide_grip_scale: float = 0.10
 ## Slide cap in rad/s. The handbrake bypasses the normal speed-scaled cap so a
@@ -92,6 +92,11 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var water_pitch_rate: float = 1.1
 @export var water_pitch_stiffness: float = 220.0
 @export var max_water_pitch_torque: float = 420.0
+## Passive pitch leveling on the water when no lean is requested. This is the
+## main fix for the bow/stern wobble that buoyancy alone does not damp enough.
+@export var water_pitch_level_stiffness: float = 260.0
+@export var water_pitch_level_damping: float = 120.0
+@export var max_water_pitch_level_torque: float = 520.0
 @export var jump_speed: float = 6.5
 ## Holding jump after takeoff keeps adding lift for this long.
 @export var jump_hold_sec: float = 0.20
@@ -157,6 +162,9 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var flip_duration: float = 0.72
 @export var flip_input_threshold: float = 0.25
 @export var flip_impulse: float = 3.5
+## Extra forward push for nose-down flips, so a front flip actually carries the
+## hull toward the ball instead of only spinning in place.
+@export var flip_forward_boost: float = 3.0
 @export var flip_up_fraction: float = 0.35
 @export var flip_stiffness: float = 1200.0
 @export var flip_max_torque: float = 5000.0
@@ -188,17 +196,24 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 @export var hard_landing_speed: float = 5.0
 @export var landing_min_airborne_sec: float = 0.15
 ## Wave Race landings settle into the surface instead of springing back up.
-@export var landing_submerge_factor: float = 0.08
+@export var landing_submerge_factor: float = 0.05
 @export var landing_rebound_factor: float = 0.0
 @export var landing_rebound_delay: float = 0.10
-@export var landing_vertical_damping: float = 700.0
+@export var landing_vertical_damping: float = 900.0
 @export var landing_spin_damp: float = 0.65
+
+@export_group("Underwater Recovery")
+## Deep submersion is temporary: after this delay the hull gets an upward
+## corrective force so Wave Race landings never trap it under the surface.
+@export var submerge_recovery_depth: float = 0.35
+@export var submerge_recovery_delay: float = 0.25
+@export var submerge_recovery_accel: float = 11.0
 
 @export_group("Self-Righting")
 @export var self_right_threshold: float = 0.40
 @export var self_right_delay: float = 0.15
-@export var self_right_stiffness: float = 460.0
-@export var self_right_damping: float = 190.0
+@export var self_right_stiffness: float = 552.0
+@export var self_right_damping: float = 228.0
 @export var self_right_max_torque: float = 820.0
 @export var self_right_min_water_contact: float = 0.08
 @export var capsized_up_threshold: float = -0.2
@@ -239,6 +254,7 @@ var _self_right_timer: float = 0.0
 var _was_in_water: bool = false
 var _landing_rebound_timer: float = 0.0
 var _landing_rebound_strength: float = 0.0
+var _submerge_timer: float = 0.0
 var _controls_enabled: bool = true
 var _jump_was_pressed: bool = false
 var _external_time: bool = false
@@ -262,7 +278,7 @@ func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.40, 0.0)
 	linear_damp = 0.05
-	angular_damp = 0.14
+	angular_damp = 0.24
 	can_sleep = false
 	continuous_cd = true
 	contact_monitor = true
@@ -392,6 +408,7 @@ func reset_state(target_position: Vector3, yaw_radians: float = 0.0) -> void:
 	_was_in_water = false
 	_landing_rebound_timer = 0.0
 	_landing_rebound_strength = 0.0
+	_submerge_timer = 0.0
 	_wake_timer = 0.0
 	_bow_wave_timer = 0.0
 	_boost_visual_time = 0.0
@@ -484,6 +501,7 @@ func _physics_process(delta: float) -> void:
 		if _controls_enabled:
 			_apply_steering(local_up, local_forward, forward_speed, water_contact, controls.handbrake)
 			_apply_water_pitch_lean(local_right, forward_speed, water_contact)
+			_apply_water_pitch_stability(local_forward, local_right, water_contact)
 		_apply_self_righting(delta, local_up, local_forward, local_right, water_contact)
 	else:
 		_self_right_timer = 0.0
@@ -499,6 +517,7 @@ func _physics_process(delta: float) -> void:
 		_handle_jump_input(in_water, water_contact, jump_pressed)
 		_apply_jump_hold()
 	_update_landing_rebound(delta, in_water)
+	_apply_submerge_recovery(delta)
 
 	# Keep the hull in its kickoff spot while controls are locked: no forward,
 	# sideways or spin drift, but vertical bobbing on the waves still works.
@@ -754,6 +773,8 @@ func _start_flip(direction: Vector2) -> void:
 		+ local_up * flip_up_fraction
 	).normalized()
 	apply_central_impulse(impulse_direction * flip_impulse * mass)
+	if forward > 0.0:
+		apply_central_impulse(local_forward * forward * flip_forward_boost * mass)
 
 	# Landing attitude: same heading as at takeoff, but level (up = world up and
 	# the nose horizontal), so the hull does not end the flip nose-down.
@@ -870,6 +891,27 @@ func _apply_water_pitch_lean(local_right: Vector3, forward_speed: float, water_c
 	apply_torque(local_right * torque * water_contact)
 
 
+## Hält die Nase auf dem Wasser etwa waagerecht, solange der Spieler nicht
+## aktiv mit Lean pitcht. Springen, Flip und Landung sind ausgenommen.
+func _apply_water_pitch_stability(
+	local_forward: Vector3,
+	local_right: Vector3,
+	water_contact: float
+) -> void:
+	if water_contact <= 0.0 or absf(controls.lean) > 0.05:
+		return
+	if _jump_hold_timer > 0.0 or _flip_active or _landing_rebound_timer > 0.0:
+		return
+	var pitch_angle: float = asin(clampf(local_forward.y, -1.0, 1.0))
+	var pitch_rate: float = angular_velocity.dot(local_right)
+	var torque: float = clampf(
+		-pitch_angle * water_pitch_level_stiffness - pitch_rate * water_pitch_level_damping,
+		-max_water_pitch_level_torque,
+		max_water_pitch_level_torque
+	)
+	apply_torque(local_right * torque * water_contact)
+
+
 ## Rate-based air control like Rocket League: stick position maps to a target
 ## angular velocity, neutral stick damps back to a clean stop.
 func _apply_air_control(local_up: Vector3, local_forward: Vector3, local_right: Vector3) -> void:
@@ -940,6 +982,28 @@ func _handle_hard_landing() -> void:
 	if landing_rebound_factor > 0.0:
 		_landing_rebound_timer = landing_rebound_delay
 		_landing_rebound_strength = impact * landing_rebound_factor
+
+
+## Verhindert, dass der Rumpf nach einer harten Landung dauerhaft unter der
+## Oberfläche bleibt. Kurzes Eintauchen bleibt erlaubt, tiefe Tauchphasen
+## werden nach `submerge_recovery_delay` aktiv nach oben korrigiert.
+func _apply_submerge_recovery(delta: float) -> void:
+	if _jump_hold_timer > 0.0 or _flip_active:
+		_submerge_timer = 0.0
+		return
+	var water_y: float = _sample_water_height(global_position, simulation_time)
+	var depth: float = water_y - global_position.y
+	if depth <= submerge_recovery_depth:
+		_submerge_timer = 0.0
+		return
+	_submerge_timer += delta
+	if _submerge_timer < submerge_recovery_delay:
+		return
+	var strength: float = clampf(
+		(depth - submerge_recovery_depth) / maxf(submerge_recovery_depth, 0.01),
+		0.25, 1.5
+	)
+	apply_central_force(Vector3.UP * submerge_recovery_accel * strength * mass)
 
 
 func _update_landing_rebound(delta: float, in_water: bool) -> void:
@@ -1554,13 +1618,14 @@ func _build_probes() -> void:
 		var probe: BUOYANCY_PROBE_SCRIPT = BUOYANCY_PROBE_SCRIPT.new()
 		probe.name = "BuoyancyProbe"
 		probe.position = probe_position
-		probe.buoyancy_force = 1500.0
+		# +15 % Auftrieb und passend skalierte Dämpfung, damit das Boot höher
+		# liegt ohne unterdämpft zu wackeln.
+		probe.buoyancy_force = 1725.0
 		probe.max_submersion_depth = 0.8
-		# ~critical damping for a 180 kg hull on a 7500 N/m spring.
-		probe.vertical_damping = 560.0
+		probe.vertical_damping = 713.0
 		probe.linear_drag = 25.0
-		probe.angular_drag = 52.0
-		probe.normal_influence = 0.35
+		probe.angular_drag = 114.0
+		probe.normal_influence = 0.20
 		probe.wave_follow = 1.0
 		add_child(probe)
 		_probes.append(probe)

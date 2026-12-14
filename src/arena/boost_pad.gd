@@ -15,8 +15,8 @@ const LARGE_RADIUS: float = 2.4
 const FLOAT_HEIGHT: float = 0.35
 const TRIGGER_RADIUS_SCALE: float = 1.45
 const TRIGGER_HEIGHT: float = 4.0
-const SMALL_ACTIVE_COLOR: Color = Color(0.30, 0.95, 1.0)
-const LARGE_ACTIVE_COLOR: Color = Color(1.0, 0.72, 0.10)
+const SMALL_ACTIVE_COLOR: Color = WlPalette.CYAN
+const LARGE_ACTIVE_COLOR: Color = WlPalette.YELLOW
 const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
 
 @export var large_pad: bool = false
@@ -196,7 +196,7 @@ func _make_emissive_material(color: Color, energy: float) -> StandardMaterial3D:
 
 func _make_dim_material() -> StandardMaterial3D:
 	var material: StandardMaterial3D = StandardMaterial3D.new()
-	material.albedo_color = Color(0.22, 0.26, 0.3)
+	material.albedo_color = WlPalette.alpha(WlPalette.TEXT_MUTED, 0.35)
 	material.roughness = 0.75
 	return material
 

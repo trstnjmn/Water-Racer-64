@@ -9,17 +9,16 @@ extends CanvasLayer
 signal resumed
 signal restart_requested
 signal main_menu_requested
+signal options_requested
 
 const PAUSE_START_ACTION: StringName = &"pause_start"
-const PANEL_WIDTH: float = 420.0
+const PANEL_WIDTH: float = 560.0
 
 var _settings: MatchSettings
 var _match: MatchManager
 var _active: bool = false
-var _options: OptionsPanel
 var _options_button: Button
 var _resume_button: Button
-var _options_open: bool = false
 
 
 func _ready() -> void:
@@ -35,7 +34,6 @@ func setup(settings: MatchSettings, manager: MatchManager) -> void:
 	_match = manager
 	if not is_node_ready():
 		await ready
-	_options.setup(settings)
 
 
 ## The sandbox enables this once a match is actually running.
@@ -67,8 +65,6 @@ func open() -> void:
 		return
 	get_tree().paused = true
 	visible = true
-	_set_options_open(false)
-	_options.refresh()
 	_resume_button.grab_focus()
 
 
@@ -76,6 +72,12 @@ func close() -> void:
 	visible = false
 	get_tree().paused = false
 	_release_focus()
+
+
+## Fokus nach dem Schließen der Options-Seite zurückgeben.
+func refocus() -> void:
+	if _resume_button != null:
+		_resume_button.grab_focus()
 
 
 func _release_focus() -> void:
@@ -88,7 +90,7 @@ func _release_focus() -> void:
 ## while the tree is paused, and it works for keyboard, gamepad and synthetic
 ## input alike. Esc maps to the built-in ui_cancel action.
 func _process(_delta: float) -> void:
-	if not _active:
+	if not _active or OptionsScreen.is_open:
 		return
 	if Input.is_action_just_pressed("ui_cancel") or Input.is_action_just_pressed(PAUSE_START_ACTION):
 		toggle()
@@ -108,30 +110,32 @@ func _ensure_pause_start_action() -> void:
 
 
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
+	var root: Control = Control.new()
+	root.name = "PauseRoot"
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = WlType.build_theme()
+	add_child(root)
+
+	var backdrop: BlueprintBackdrop = BlueprintBackdrop.new()
 	backdrop.name = "Backdrop"
-	backdrop.color = Color(0.02, 0.04, 0.09, 0.78)
+	backdrop.animate = false
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(backdrop)
+	root.add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.name = "Center"
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
+	var panel: WlPanel = WlPanel.new()
 	panel.name = "PausePanel"
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.045, 0.075, 0.135, 0.98)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 24.0
-	style.content_margin_right = 24.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
-	panel.add_theme_stylebox_override("panel", style)
+	panel.accent = WlPalette.CYAN
+	panel.padding = 24.0
+	panel.crosshairs = true
 	center.add_child(panel)
 
 	var content: VBoxContainer = VBoxContainer.new()
@@ -140,48 +144,38 @@ func _build_ui() -> void:
 	panel.add_child(content)
 
 	var title: Label = Label.new()
-	title.text = "PAUSE"
-	title.add_theme_font_size_override("font_size", 26)
+	title.text = WlI18n.t("pause.title")
+	title.add_theme_font_override("font", WlType.font_display())
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", WlPalette.TEXT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
 
-	_resume_button = _make_button("Fortsetzen", &"ResumeButton")
+	_resume_button = _make_button(WlI18n.t("pause.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
 	content.add_child(_resume_button)
 
-	var restart_button: Button = _make_button("Match / Kickoff neu starten", &"RestartButton")
+	var restart_button: Button = _make_button(WlI18n.t("pause.restart"), &"RestartButton")
 	restart_button.pressed.connect(_on_restart_pressed)
 	content.add_child(restart_button)
 
-	_options_button = _make_button("Optionen", &"OptionsButton")
+	_options_button = _make_button(WlI18n.t("pause.options"), &"OptionsButton")
 	_options_button.pressed.connect(_on_options_pressed)
 	content.add_child(_options_button)
 
-	var menu_button: Button = _make_button("Zurück zum Hauptmenü", &"MainMenuButton")
+	var menu_button: Button = _make_button(WlI18n.t("pause.menu"), &"MainMenuButton")
 	menu_button.pressed.connect(_on_main_menu_pressed)
 	content.add_child(menu_button)
 
-	_options = OptionsPanel.new()
-	_options.name = "OptionsPanel"
-	content.add_child(_options)
-	_options.visible = false
 
 
 func _make_button(text: String, button_name: StringName) -> Button:
-	var button: Button = Button.new()
+	var button: WlButton = WlButton.new()
 	button.name = String(button_name)
 	button.text = text
 	button.custom_minimum_size = Vector2(0.0, 40.0)
 	button.focus_mode = Control.FOCUS_ALL
 	return button
-
-
-func _set_options_open(open: bool) -> void:
-	_options_open = open
-	_options.visible = open
-	_options_button.text = "Optionen schließen" if open else "Optionen"
-	if open:
-		_options_button.grab_focus()
 
 
 func _on_resume_pressed() -> void:
@@ -195,7 +189,7 @@ func _on_restart_pressed() -> void:
 
 
 func _on_options_pressed() -> void:
-	_set_options_open(not _options_open)
+	options_requested.emit()
 
 
 func _on_main_menu_pressed() -> void:

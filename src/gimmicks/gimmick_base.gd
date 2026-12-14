@@ -108,6 +108,10 @@ func material(color: Color, roughness: float = 0.7) -> StandardMaterial3D:
 	var result: StandardMaterial3D = StandardMaterial3D.new()
 	result.albedo_color = color
 	result.roughness = roughness
+	# Dezenter Wireframe-Glow im Blueprint-Stil, ohne die Lesbarkeit zu ändern.
+	result.emission_enabled = true
+	result.emission = color
+	result.emission_energy_multiplier = 0.22
 	return result
 
 

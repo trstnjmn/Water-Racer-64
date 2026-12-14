@@ -106,16 +106,19 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 deep_color = vec3(0.006, 0.045, 0.09);
-	vec3 shallow_color = vec3(0.025, 0.26, 0.34);
+	// Blueprint-Palette: Navy-Tiefe, Cyan-Flächen (siehe docs/DESIGN_SYSTEM.md).
+	vec3 deep_color = vec3(0.012, 0.075, 0.14);
+	vec3 shallow_color = vec3(0.035, 0.42, 0.52);
 	float height_mix = smoothstep(-0.8, 0.8, v_wave_height);
 	vec3 water_color = mix(deep_color, shallow_color, height_mix);
 
 	float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
 	float fresnel = pow(1.0 - facing, 3.0);
 
-	ALBEDO = mix(water_color, vec3(0.30, 0.55, 0.72), fresnel * 0.35);
-	ALBEDO += vec3(0.06, 0.14, 0.16) * smoothstep(0.35, 0.85, v_wave_height);
+	ALBEDO = mix(water_color, vec3(0.13, 0.83, 0.93), fresnel * 0.28);
+	// Leuchtende Kanten auf hohen Wellenkämmen — wireframe-artiger Glow.
+	float crest = smoothstep(0.45, 0.95, v_wave_height);
+	ALBEDO += vec3(0.04, 0.32, 0.38) * crest;
 
 	// Whitewater on wake crests: hull wakes, ball impacts and splashdowns.
 	float foam = smoothstep(0.04, 0.30, v_wake_height);
