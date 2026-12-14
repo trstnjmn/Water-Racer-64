@@ -36,6 +36,8 @@ const TRAINING_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/training_overlay
 const TRANSITION_OVERLAY_SCRIPT: GDScript = preload("res://src/ui/transition_overlay.gd")
 const OPTIONS_SCREEN_SCRIPT: GDScript = preload("res://src/ui/options_screen.gd")
 const PHYSICS_TUNE_PANEL_SCRIPT: GDScript = preload("res://src/dev/physics_tune_panel.gd")
+const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd")
+const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -79,6 +81,9 @@ var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
 var _tune_panel: PhysicsTunePanel
+var _update_checker: UpdateChecker
+var _update_dialog: CanvasLayer
+var _update_checked: bool = false
 var _settings_save_timer: Timer
 var _goal_slowmo_timer: float = 0.0
 var _goal_cam_timer: float = 0.0
@@ -484,6 +489,14 @@ func _hide_options() -> void:
 
 
 func _create_overlay_screens() -> void:
+	_update_checker = UPDATE_CHECKER_SCRIPT.new() as UpdateChecker
+	_update_checker.name = "UpdateChecker"
+	add_child(_update_checker)
+	_update_dialog = UPDATE_DIALOG_SCRIPT.new()
+	_update_dialog.name = "UpdateDialog"
+	add_child(_update_dialog)
+	_update_dialog.call("setup", _update_checker)
+
 	_countdown = COUNTDOWN_OVERLAY_SCRIPT.new()
 	_countdown.name = "CountdownOverlay"
 	add_child(_countdown)
@@ -768,6 +781,9 @@ func _resume_match() -> void:
 
 
 func _show_main_menu() -> void:
+	if not OS.is_debug_build() and not _update_checked:
+		_update_checked = true
+		_update_checker.call("check")
 	Engine.time_scale = 1.0
 	_goal_slowmo_timer = 0.0
 	_goal_cam_timer = 0.0

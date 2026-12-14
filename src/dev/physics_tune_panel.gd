@@ -124,6 +124,7 @@ var _root: Node
 var _sliders: Dictionary = {}
 var _value_labels: Dictionary = {}
 var _status: Label = null
+var _save_dialog: FileDialog = null
 
 
 func _init() -> void:
@@ -238,10 +239,21 @@ func _build() -> void:
 	buttons.add_theme_constant_override("separation", 6)
 	column.add_child(buttons)
 	_add_button(buttons, "SPEICHERN", _on_save_user)
+	_add_button(buttons, "SPEICHERN ALS…", _on_save_as)
 	_add_button(buttons, "EXPORT JSON", _on_export_repo)
 	_add_button(buttons, "LADEN", _on_load_user)
 	_add_button(buttons, "RESET", _on_reset)
 	_add_button(buttons, "SCHLIESSEN", _on_close)
+
+	_save_dialog = FileDialog.new()
+	_save_dialog.name = "SaveDialog"
+	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	_save_dialog.title = "Physik-Werte als JSON speichern"
+	_save_dialog.filters = PackedStringArray(["*.json ; JSON Dateien"])
+	_save_dialog.current_path = OS.get_user_data_dir()
+	_save_dialog.current_file = "physics_tuning.json"
+	_save_dialog.file_selected.connect(_on_save_dialog_file)
+	add_child(_save_dialog)
 
 	_status = Label.new()
 	_status.add_theme_font_override("font", WlType.font_mono())
@@ -352,9 +364,23 @@ func _on_save_user() -> void:
 	_status.text = "Gespeichert: %s" % PhysicsTuning.USER_PATH if ok else "Speichern fehlgeschlagen"
 
 
+func _on_save_as() -> void:
+	if _save_dialog == null:
+		return
+	_save_dialog.current_path = OS.get_user_data_dir()
+	_save_dialog.popup_centered(Vector2i(800, 600))
+
+
+func _on_save_dialog_file(path: String) -> void:
+	var ok: bool = PhysicsTuning.save_to(path, _root)
+	_status.text = "Gespeichert: %s" % path if ok else "Speichern fehlgeschlagen: %s" % path
+
+
 func _on_export_repo() -> void:
-	var ok: bool = PhysicsTuning.save_to(PhysicsTuning.REPO_PATH, _root)
-	_status.text = "Exportiert: %s" % PhysicsTuning.REPO_PATH if ok else "Export fehlgeschlagen"
+	# Im Export ist res:// nur lesbar -> dort in den User-Ordner schreiben.
+	var path: String = PhysicsTuning.REPO_PATH if Engine.is_editor_hint() else "user://physics_tuning_export.json"
+	var ok: bool = PhysicsTuning.save_to(path, _root)
+	_status.text = "Exportiert: %s" % path if ok else "Export fehlgeschlagen"
 
 
 func _on_load_user() -> void:

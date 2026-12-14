@@ -1,5 +1,7 @@
 # Wave League
 
+**[⬇ Beta herunterladen (Linux & Windows)](https://github.com/trstnjmn/Water-Racer-64/releases/latest)**
+
 Rocket League trifft Wave Race 64 — ein physikgetriebenes Arcade-Sportspiel in
 Godot 4.8 (Jolt, Forward+).
 
@@ -53,6 +55,21 @@ standardmäßig **aus**. Sie lassen sich bewusst aktivieren:
 - oder direkt durch Anlegen dieser Config-Datei.
 
 Debug-Builds haben die Tools immer aktiv.
+
+## Automatischer Update-Check
+
+Der Release-Build fragt beim Start die GitHub-Releases ab. Gibt es eine
+neuere Version, erscheint ein Dialog mit Versionshinweisen und den Buttons:
+
+- **Herunterladen** — lädt das passende Archiv (Linux oder Windows) automatisch
+  nach `user://updates/`;
+- **Datei öffnen** — öffnet den Ordner mit dem heruntergeladenen Archiv;
+- **Release-Seite** — öffnet die Release-Seite im Browser;
+- **Später** — schließt den Dialog.
+
+Das eigene Programm kann sich unter Windows nicht selbst überschreiben.
+Deshalb installiert der Updater nicht automatisch, sondern stellt das Archiv
+bereit — du entpackst es über das bestehende Spiel.
 
 ## Dokumentation
 
