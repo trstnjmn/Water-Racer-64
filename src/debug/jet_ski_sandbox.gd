@@ -23,6 +23,7 @@ const COASTAL_ENVIRONMENT_SCRIPT: GDScript = preload("res://src/environment/coas
 const BOT_CONTROLLER_SCRIPT: GDScript = preload("res://src/ai/bot_controller.gd")
 const MAIN_MENU_SCRIPT: GDScript = preload("res://src/ui/main_menu.gd")
 const PAUSE_MENU_SCRIPT: GDScript = preload("res://src/ui/pause_menu.gd")
+const MATCH_RESULTS_SCRIPT: GDScript = preload("res://src/ui/match_results.gd")
 const WAVE_SHIP_SPAWNER_SCRIPT: GDScript = preload("res://src/arena/wave_ship_spawner.gd")
 const DEV_EVENT_PANEL_SCRIPT: GDScript = preload("res://src/debug/dev_event_panel.gd")
 const ENVIRONMENT_MANAGER_SCRIPT: GDScript = preload("res://src/environment/environment_manager.gd")
@@ -47,9 +48,11 @@ var _hud: CanvasLayer
 var _settings: MatchSettings
 var _main_menu: MainMenu
 var _pause_menu: PauseMenu
+var _results: MatchResults
 var _simulation_time: float = 0.0
 var _match_active: bool = false
 var _match_started: bool = false
+var _results_pending: bool = false
 var _ship_spawner: Node3D
 var _dev_panel: DevEventPanel
 var _environment_manager: EnvironmentManager
@@ -331,6 +334,13 @@ func _create_menus() -> void:
 	_pause_menu.restart_requested.connect(_on_pause_restart_requested)
 	_pause_menu.main_menu_requested.connect(_on_pause_main_menu_requested)
 
+	_results = MATCH_RESULTS_SCRIPT.new() as MatchResults
+	_results.name = "MatchResults"
+	add_child(_results)
+	_results.setup(_match_manager as MatchManager)
+	_results.rematch_requested.connect(_on_pause_restart_requested)
+	_results.menu_requested.connect(_on_pause_main_menu_requested)
+
 
 ## Godot 4's built-in ui_accept has no gamepad button, and ui_cancel defaults to
 ## JOY_BUTTON_B which this project already uses for boost / air-roll right.
@@ -361,16 +371,19 @@ func _ensure_menu_input_actions() -> void:
 
 
 ## Applies the selected mode to every participant before a match starts.
-## Bot vs. Bot parks the player hull completely (physics, input, audio, spray,
-## probes) and redirects camera/HUD to the team-B bot, so there is no double
-## motor sound and no stale focus target.
+## Bot vs. Bot keeps both hulls alive and visible: the "player" hull is driven
+## by Bot A, so only human input is disabled while its physics, audio and spray
+## stay active. Camera/HUD follow the team-B bot as the spectator focus.
 func _apply_mode(mode: int) -> void:
 	var bot_vs_bot: bool = mode == MatchManager.Mode.BOT_VS_BOT
 	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or bot_vs_bot
 	var opponent: RigidBody3D = _opponent_ski if versus_bot else null
 
 	_opponent_ski.call("set_parked", not versus_bot)
-	_jet_ski.call("set_parked", bot_vs_bot)
+	# Bot A drives the former player hull, so it must stay visible, physical and
+	# audible; only human input is switched off.
+	_jet_ski.call("set_parked", false)
+	_jet_ski.set("is_player_controlled", not bot_vs_bot)
 	_bot.set_physics_process(versus_bot and _match_active)
 	_bot_a.set_physics_process(bot_vs_bot and _match_active)
 	# Both bots must be reset to their kickoff sides on a kickoff / goal.
@@ -391,6 +404,7 @@ func _start_match() -> void:
 	_settings.apply_all(_camera as MatchCamera)
 	_main_menu.hide_menu()
 	_pause_menu.close()
+	_hide_results()
 	_match_active = true
 	_match_started = true
 	_pause_menu.set_match_active(true)
@@ -428,6 +442,7 @@ func _resume_match() -> void:
 
 func _show_main_menu() -> void:
 	_pause_menu.set_match_active(false)
+	_hide_results()
 	get_tree().paused = false
 	_match_manager.call("set_match_running", false)
 	_match_active = false
@@ -467,6 +482,10 @@ func _on_goal_scored(goal_index: int) -> void:
 func _on_phase_changed(phase: int) -> void:
 	if _camera != null:
 		_camera.call("set_countdown_hold", phase == MatchManager.Phase.COUNTDOWN)
+	# Any restart path (results, pause menu, dev panel) leaves ENDED and must
+	# clear a still-visible results overlay.
+	if phase != MatchManager.Phase.ENDED:
+		_hide_results()
 
 
 func _on_kickoff_started() -> void:
@@ -485,3 +504,20 @@ func _on_kickoff_started() -> void:
 func _on_match_ended(_winner: int) -> void:
 	if _gimmick_manager != null:
 		_gimmick_manager.reset()
+	_results_pending = true
+	_show_results_after_delay()
+
+
+## Brief pause so the final whistle and the "BLUE WINS" scoreboard land before
+## the overlay covers the pitch. Guarded because a restart can happen first.
+func _show_results_after_delay() -> void:
+	await get_tree().create_timer(1.0).timeout
+	if not _results_pending or not _match_active or _results == null:
+		return
+	_results.show_results()
+
+
+func _hide_results() -> void:
+	_results_pending = false
+	if _results != null:
+		_results.hide_results()

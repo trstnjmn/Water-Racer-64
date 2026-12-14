@@ -50,9 +50,9 @@ func is_open() -> bool:
 
 
 func can_open() -> bool:
-	if not _active or _match == null:
-		return false
-	return _match.get_phase() != MatchManager.Phase.ENDED
+	# Also openable after the final whistle: the results overlay must never
+	# become a dead end, Esc/Start has to stay a way back to the menu.
+	return _active and _match != null
 
 
 func toggle() -> void:
