@@ -72,6 +72,7 @@ var _goal_celebration: CanvasLayer
 var _training_overlay: CanvasLayer
 var _transition: CanvasLayer
 var _options_screen: CanvasLayer
+var _settings_save_timer: Timer
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
@@ -200,7 +201,17 @@ func _create_gimmick_manager() -> void:
 
 func _create_settings() -> void:
 	_settings = MatchSettings.new()
+	_settings.load_from_user()
 	_settings.settings_changed.connect(_on_settings_changed)
+	# Debounce: ein Slider-Ziehen erzeugt viele settings_changed-Events, aber nur
+	# eine Schreiboperation 0,5 s nach der letzten Änderung.
+	_settings.settings_changed.connect(_queue_settings_save)
+	_settings_save_timer = Timer.new()
+	_settings_save_timer.name = "SettingsSaveTimer"
+	_settings_save_timer.one_shot = true
+	_settings_save_timer.wait_time = 0.5
+	add_child(_settings_save_timer)
+	_settings_save_timer.timeout.connect(_save_settings)
 
 
 ## Makes the options-panel dev switch effective immediately, also from the
@@ -647,8 +658,24 @@ func _on_pause_main_menu_requested() -> void:
 	_show_main_menu()
 
 
+func _queue_settings_save() -> void:
+	if _settings_save_timer != null:
+		_settings_save_timer.start(0.5)
+
+
+func _save_settings() -> void:
+	if _settings != null:
+		_settings.save_to_user()
+
+
 func _on_quit_requested() -> void:
+	_save_settings()
 	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	# Auch beim Fenster-Schließen (ohne Menü-Klick) nichts verlieren.
+	_save_settings()
 
 
 func _bind_arena() -> void:

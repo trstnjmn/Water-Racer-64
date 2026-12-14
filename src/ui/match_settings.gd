@@ -178,6 +178,82 @@ func duration_index() -> int:
 	return 1
 
 
+## Flache Map für SettingsStore. Neue Optionen müssen hier und in
+## load_from_user() ergänzt werden — die Reihenfolge ist egal.
+func to_store_values() -> Dictionary:
+	return {
+		"audio/master": master_volume,
+		"audio/sfx": sfx_volume,
+		"audio/music": music_volume,
+		"match/mode": mode,
+		"match/duration": duration_sec,
+		"match/local_players": local_players,
+		"match/fill_bots": fill_bots,
+		"camera/ball_cam": ball_cam_default,
+		"dev/overlay": dev_overlay_enabled,
+		"environment/time_of_day": time_of_day,
+		"environment/weather": weather,
+		"gimmicks/dolphin_waves": gimmick_dolphin_waves,
+		"gimmicks/dolphin_opponent": gimmick_dolphin_opponent,
+		"gimmicks/ducks": gimmick_ducks,
+		"gimmicks/whale": gimmick_whale,
+		"accessibility/reduce_motion": reduce_motion,
+		"accessibility/ui_sound": ui_sound_enabled,
+	}
+
+
+## Lädt user://wave_league.cfg. Fehlende/defekte Werte behalten die Defaults.
+func load_from_user() -> void:
+	var values: Dictionary = SettingsStore.read_values()
+	if values.is_empty():
+		return
+	master_volume = _clamped_float(values.get("audio/master", master_volume), master_volume, 0.0, 1.0)
+	sfx_volume = _clamped_float(values.get("audio/sfx", sfx_volume), sfx_volume, 0.0, 1.0)
+	music_volume = _clamped_float(values.get("audio/music", music_volume), music_volume, 0.0, 1.0)
+	mode = _clamped_int(values.get("match/mode", mode), mode, 0, 3)
+	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
+	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
+	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	ball_cam_default = _flag(values.get("camera/ball_cam", ball_cam_default), ball_cam_default)
+	dev_overlay_enabled = _flag(values.get("dev/overlay", dev_overlay_enabled), dev_overlay_enabled)
+	time_of_day = _clamped_int(
+		values.get("environment/time_of_day", time_of_day), time_of_day,
+		0, EnvironmentManager.TIME_LABELS.size() - 1
+	)
+	weather = _clamped_int(
+		values.get("environment/weather", weather), weather,
+		0, EnvironmentManager.WEATHER_LABELS.size() - 1
+	)
+	gimmick_dolphin_waves = _flag(values.get("gimmicks/dolphin_waves", gimmick_dolphin_waves), gimmick_dolphin_waves)
+	gimmick_dolphin_opponent = _flag(values.get("gimmicks/dolphin_opponent", gimmick_dolphin_opponent), gimmick_dolphin_opponent)
+	gimmick_ducks = _flag(values.get("gimmicks/ducks", gimmick_ducks), gimmick_ducks)
+	gimmick_whale = _flag(values.get("gimmicks/whale", gimmick_whale), gimmick_whale)
+	reduce_motion = _flag(values.get("accessibility/reduce_motion", reduce_motion), reduce_motion)
+	ui_sound_enabled = _flag(values.get("accessibility/ui_sound", ui_sound_enabled), ui_sound_enabled)
+
+
+func save_to_user() -> void:
+	SettingsStore.write_values(to_store_values())
+
+
+static func _clamped_float(raw: Variant, fallback: float, min_value: float, max_value: float) -> float:
+	if raw is float or raw is int:
+		return clampf(float(raw), min_value, max_value)
+	return clampf(fallback, min_value, max_value)
+
+
+static func _clamped_int(raw: Variant, fallback: int, min_value: int, max_value: int) -> int:
+	if raw is float or raw is int:
+		return clampi(int(raw), min_value, max_value)
+	return clampi(fallback, min_value, max_value)
+
+
+static func _flag(raw: Variant, fallback: bool) -> bool:
+	if raw is bool:
+		return bool(raw)
+	return fallback
+
+
 ## Pushes volume and camera defaults into the live systems. Safe to call while
 ## the game is paused or before the match scene is fully wired.
 func apply_all(camera: MatchCamera = null) -> void:
