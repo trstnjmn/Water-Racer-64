@@ -32,12 +32,26 @@ func setup(checker: UpdateChecker) -> void:
 
 func show_update(version: String, notes: String) -> void:
 	_version_label.text = "Neue Version: %s" % version
-	_notes_label.text = notes.substr(0, 600) if not notes.is_empty() else "Keine Beschreibung vorhanden."
+	_notes_label.text = _clean_notes(notes)
 	_status_label.text = ""
 	_download_button.disabled = false
 	_open_button.disabled = true
 	visible = true
 	_download_button.grab_focus()
+
+
+func _clean_notes(notes: String) -> String:
+	if notes.is_empty():
+		return "Keine Beschreibung vorhanden."
+	var lines: Array[String] = []
+	for raw: String in notes.split("\n"):
+		var line: String = raw.strip_edges()
+		if line.is_empty() or line.begins_with("**Full Changelog**"):
+			continue
+		lines.append(line)
+		if lines.size() >= 5:
+			break
+	return "\n".join(lines) if not lines.is_empty() else "Keine Beschreibung vorhanden."
 
 
 func _on_update_available(version: String, notes: String, _url: String) -> void:

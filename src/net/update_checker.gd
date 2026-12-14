@@ -123,7 +123,8 @@ func _is_newer(tag: String) -> bool:
 			return true
 		if r < c:
 			return false
-	return tag != "v" + current and not current.ends_with(tag.trim_prefix(current_base))
+	# Gleiche numerische Version: Beta-Suffix ist kein Update.
+	return false
 
 
 func _pick_asset(assets: Variant) -> void:
