@@ -206,6 +206,41 @@ func _test_options_tabs() -> void:
 		_check(tabs.get_tab_title(0) == "AUDIO", "options tabs: live language refresh")
 		WlI18n.set_language(WlI18n.Language.DE)
 		screen.call("refresh_localization")
+		var selected_style: StyleBoxFlat = tabs.get_theme_stylebox("tab_selected") as StyleBoxFlat
+		_check(
+			selected_style != null and selected_style.border_color == WlPalette.CYAN,
+			"options tabs: headers use Blueprint palette instead of engine default"
+		)
+		_check(
+			tabs.get_theme_color("font_selected_color") == WlPalette.CYAN,
+			"options tabs: selected font color from palette"
+		)
+		# LB/RB wechseln Tabs klassisch per Controller, mit Wrap-around.
+		tabs.current_tab = 0
+		var pad_rb: InputEventJoypadButton = InputEventJoypadButton.new()
+		pad_rb.device = 0
+		pad_rb.button_index = JOY_BUTTON_RIGHT_SHOULDER
+		pad_rb.pressed = true
+		screen.call("_input", pad_rb)
+		_check(tabs.current_tab == 1, "options tabs: RB switches to next tab")
+		var pad_lb: InputEventJoypadButton = InputEventJoypadButton.new()
+		pad_lb.device = 0
+		pad_lb.button_index = JOY_BUTTON_LEFT_SHOULDER
+		pad_lb.pressed = true
+		screen.call("_input", pad_lb)
+		_check(tabs.current_tab == 0, "options tabs: LB switches to previous tab")
+		screen.call("_input", pad_lb)
+		_check(tabs.current_tab == 4, "options tabs: LB wraps around at first tab")
+		var shown: Control = groups[4] as Control
+		var controller_focus: Control = root.gui_get_focus_owner()
+		_check(
+			controller_focus != null and shown.is_ancestor_of(controller_focus),
+			"options tabs: controller focus moves into shown group"
+		)
+		_check(
+			InputMap.has_action("ui_accept") and InputMap.has_action("ui_cancel"),
+			"controller: classic accept and back actions available"
+		)
 	# B schliesst die Optionen ueber den bestehenden back_requested-Pfad.
 	var pad_b: InputEventJoypadButton = InputEventJoypadButton.new()
 	pad_b.device = 0

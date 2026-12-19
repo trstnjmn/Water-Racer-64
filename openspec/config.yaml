@@ -6,6 +6,7 @@ schema: spec-driven
 # Keep general project documentation and discoverable codebase facts out.
 context: |
   Write all artifacts in English.
+  Every menu must be fully operable with a gamepad using classic console navigation: D-pad/stick moves focus, A accepts, B goes back, LB/RB switches tabs.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

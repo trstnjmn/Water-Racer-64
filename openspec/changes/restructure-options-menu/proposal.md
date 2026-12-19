@@ -10,7 +10,9 @@ The options screen has grown into one long list of controls (audio, weather, tim
 - Make gamepad B (and Esc / keyboard back) close the options screen and return to the calling menu.
 - Keep all existing controls, live-apply behavior, persistence and localization.
 - Add focus handling for tab switches so no hidden tab keeps a focused control.
-- Extend smoke checks for tab switching, B-back and focus hygiene.
+- Style tab headers with the shared palette/fonts/frame style instead of the engine default, and let LB/RB switch tabs with wrap-around.
+- Make classic controller navigation a lasting project rule: D-pad/stick moves focus, A accepts, B goes back, LB/RB switches tabs; no menu control may require mouse or keyboard.
+- Extend smoke checks for tab switching, B-back, LB/RB and focus hygiene.
 
 ## Capabilities
 

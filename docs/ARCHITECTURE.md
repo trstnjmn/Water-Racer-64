@@ -127,6 +127,7 @@ The 14 specs under `openspec/specs/` mirror the `src/` layout:
 - Injection via `setup(...)`, signals instead of polling, nullable optional refs.
 - No cyclic class dependencies: modes are stored as `int` in `MatchSettings`.
 - Focus hygiene and explicit `get_tree().paused` reset on every transition.
+- Classic gamepad navigation in every menu: D-pad/stick moves focus, A accepts, B goes back, LB/RB switches tabs. No control may require a mouse or keyboard.
 - No debug overlays, hotkeys or `print()` spam in release builds.
 
 ## Known pitfalls

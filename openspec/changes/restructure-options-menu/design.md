@@ -16,6 +16,9 @@ See `proposal.md` for motivation. `OptionsScreen` is a `CanvasLayer` at layer 35
 2. **Back action on the options layer only**, consuming `ui_cancel`/B while visible. Alternative: global back handler in `GameRoot`; rejected because it would interfere with pause and selection screens.
 3. **Reuse `back_requested`** to return to the caller; the caller is tracked when options open. Alternative: always return to main menu; rejected because options are also reachable from pause.
 4. **Tab labels go through `WlI18n`** so live language refresh keeps working.
+5. **Tab headers get explicit theme overrides** (`StyleBoxFlat`, palette colors, display font) instead of the engine's default white underline. `WlFrameStyle` cannot feed a StyleBox directly, so a beveled cyan-bordered flat box is the closest match.
+6. **LB/RB switch tabs with wrap-around**, handled on the options layer so `_scope_joypad_actions()` keeps other pads out. Focus moves into the newly shown group.
+7. **Classic controller navigation is a project rule**, stored in `openspec/config.yaml` context, the `ui-shell` requirements and `docs/ARCHITECTURE.md`, so later changes cannot silently introduce mouse-only controls.
 
 ## Risks / Trade-offs
 

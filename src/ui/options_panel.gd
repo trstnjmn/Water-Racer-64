@@ -74,9 +74,68 @@ func is_capturing() -> bool:
 	return _remap_panel != null and _remap_panel.is_capturing()
 
 
+## LB/RB: Tabs wechseln, Fokus wandert in die neu sichtbare Gruppe.
+func switch_tab(direction: int) -> void:
+	if _tabs == null or TAB_COUNT == 0:
+		return
+	var next: int = posmod(_tabs.current_tab + direction, TAB_COUNT)
+	_tabs.current_tab = next
+	_focus_first_control(next)
+
+
+func _focus_first_control(tab: int) -> void:
+	if tab < 0 or tab >= _groups.size():
+		return
+	var candidates: Array[Node] = _groups[tab].find_children("*", "Control", true, false)
+	for node: Node in candidates:
+		var control: Control = node as Control
+		if control != null and control.focus_mode != Control.FOCUS_NONE and control.is_visible_in_tree():
+			control.grab_focus()
+			return
+
+
 func _add_to_tab(index: int, node: Control) -> void:
 	if index >= 0 and index < _groups.size():
 		_groups[index].add_child(node)
+
+
+## Blueprint-Look statt Godot-Standardtabs (weisse Unterlinie).
+func _style_tabs() -> void:
+	if _tabs == null:
+		return
+	var unselected: StyleBoxFlat = _make_tab_style(WlPalette.NAVY_DEEP, WlPalette.CYAN_DIM)
+	var selected: StyleBoxFlat = _make_tab_style(
+		WlPalette.alpha(WlPalette.CYAN, 0.18), WlPalette.CYAN
+	)
+	var hovered: StyleBoxFlat = _make_tab_style(
+		WlPalette.alpha(WlPalette.CYAN_SOFT, 0.12), WlPalette.CYAN_SOFT
+	)
+	var panel_style: StyleBoxFlat = _make_tab_style(WlPalette.NAVY_DEEP, WlPalette.CYAN_DIM)
+	_tabs.add_theme_stylebox_override("tab_selected", selected)
+	_tabs.add_theme_stylebox_override("tab_unselected", unselected)
+	_tabs.add_theme_stylebox_override("tab_hovered", hovered)
+	_tabs.add_theme_stylebox_override("tab_disabled", unselected)
+	_tabs.add_theme_stylebox_override("panel", panel_style)
+	_tabs.add_theme_color_override("font_selected_color", WlPalette.CYAN)
+	_tabs.add_theme_color_override("font_unselected_color", WlPalette.TEXT_MUTED)
+	_tabs.add_theme_color_override("font_hovered_color", WlPalette.TEXT)
+	_tabs.add_theme_color_override("font_disabled_color", WlPalette.TEXT_MUTED)
+	_tabs.add_theme_font_override("font", WlType.font_display())
+	_tabs.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
+
+
+func _make_tab_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	return style
 
 
 func _on_tab_changed(tab: int) -> void:
@@ -157,6 +216,7 @@ func _ready() -> void:
 	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.tab_changed.connect(_on_tab_changed)
+	_style_tabs()
 	root.add_child(_tabs)
 	for index: int in range(TAB_COUNT):
 		var group: VBoxContainer = VBoxContainer.new()

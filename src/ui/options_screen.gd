@@ -61,6 +61,14 @@ func _input(event: InputEvent) -> void:
 	var cancel: bool = event.is_action_pressed("ui_cancel")
 	if event is InputEventJoypadButton:
 		var pad: InputEventJoypadButton = event as InputEventJoypadButton
+		if pad.pressed and pad.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			_options.switch_tab(-1)
+			get_viewport().set_input_as_handled()
+			return
+		if pad.pressed and pad.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			_options.switch_tab(1)
+			get_viewport().set_input_as_handled()
+			return
 		if pad.pressed and pad.button_index == JOY_BUTTON_B:
 			cancel = true
 	if cancel:
