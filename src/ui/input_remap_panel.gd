@@ -20,6 +20,10 @@ var _title_label: Label
 var _capturing: String = ""
 
 
+func is_capturing() -> bool:
+	return not _capturing.is_empty()
+
+
 func setup(settings: MatchSettings) -> void:
 	_settings = settings
 	if not is_node_ready():

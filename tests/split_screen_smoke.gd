@@ -287,6 +287,12 @@ func _test_roster_and_wiring() -> void:
 	)
 	game.call("_hide_options")
 	_check(match_tracks.has(int(audio.call("current_music_track"))), "music: match song restored")
+	# Optionen aus der Pause: Zurueck aendert den Pause-Zustand nicht.
+	paused = true
+	game.call("_show_options")
+	game.call("_hide_options")
+	_check(paused, "options: back preserves pause state")
+	paused = false
 	_check(
 		(menu_viewports[0] as SubViewport).render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 		"menu: restart resumes viewport rendering"

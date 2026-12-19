@@ -24,6 +24,7 @@ func _wait_phase(mgr: Node, target: int, max_frames: int = 400) -> bool:
 func _init() -> void:
 	await _test_settings()
 	await _test_radar_settings()
+	await _test_options_tabs()
 	await _test_match_rules_and_stats()
 	await _test_countdown()
 	_test_ui()
@@ -150,6 +151,70 @@ func _test_radar_settings() -> void:
 	_check(missing.radar_visible, "settings: radar visibility defaults to visible")
 	for node: Node in [radar, pad_a, pad_b, hud, panel]:
 		node.queue_free()
+	await process_frame
+
+
+## Optionen: Tabs, B-Back, Fokus-Hygiene.
+func _test_options_tabs() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	var screen: OptionsScreen = OptionsScreen.new()
+	root.add_child(screen)
+	await process_frame
+	screen.setup(settings)
+	var back_count: Array[int] = [0]
+	screen.back_requested.connect(func() -> void: back_count[0] += 1)
+	screen.call("show_options")
+	await process_frame
+	var panel: OptionsPanel = screen.get("_options") as OptionsPanel
+	var tabs: TabContainer = panel.get("_tabs") as TabContainer
+	var groups: Array = panel.get("_groups") as Array
+	_check(tabs != null and tabs.get_tab_count() == 5, "options tabs: five tabbed groups")
+	_check(groups.size() == 5, "options tabs: one control group per tab")
+	if tabs != null and groups.size() == 5:
+		var keys: Array[String] = [
+			"options.tab.audio", "options.tab.game", "options.tab.graphics",
+			"options.tab.controls", "options.tab.system"
+		]
+		var german_ok: bool = true
+		for index: int in range(keys.size()):
+			if tabs.get_tab_title(index) != WlI18n.t(keys[index]):
+				german_ok = false
+		_check(german_ok, "options tabs: localized German tab labels")
+		# Nur die aktive Gruppe ist sichtbar/interaktiv.
+		tabs.current_tab = 2
+		await process_frame
+		var exclusive: bool = true
+		for index: int in range(groups.size()):
+			var group: Control = groups[index] as Control
+			if group.visible != (index == 2):
+				exclusive = false
+		_check(exclusive, "options tabs: only selected group visible")
+		# Fokus in einer verborgenen Gruppe wird freigegeben.
+		var first: Control = groups[0] as Control
+		var focus_target: Control = first.find_children("*", "CheckButton", true, false)[0] as Control
+		focus_target.grab_focus()
+		tabs.current_tab = 3
+		await process_frame
+		var owner: Control = root.gui_get_focus_owner()
+		_check(
+			owner == null or not first.is_ancestor_of(owner),
+			"options tabs: hidden group keeps no focus"
+		)
+		WlI18n.set_language(WlI18n.Language.EN)
+		screen.call("refresh_localization")
+		_check(tabs.get_tab_title(0) == "AUDIO", "options tabs: live language refresh")
+		WlI18n.set_language(WlI18n.Language.DE)
+		screen.call("refresh_localization")
+	# B schliesst die Optionen ueber den bestehenden back_requested-Pfad.
+	var pad_b: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_b.device = 0
+	pad_b.button_index = JOY_BUTTON_B
+	pad_b.pressed = true
+	screen.call("_input", pad_b)
+	await process_frame
+	_check(back_count[0] == 1 and not bool(screen.visible), "options tabs: B closes options")
+	screen.queue_free()
 	await process_frame
 
 

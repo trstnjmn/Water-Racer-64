@@ -604,6 +604,8 @@ func _show_options() -> void:
 func _hide_options() -> void:
 	if _options_screen != null:
 		_options_screen.call("hide_options")
+	# Beim Zurueck sofort speichern, falls der Debounce-Timer bei Pause noch lief.
+	_save_settings()
 	if _audio != null and _music_before_options >= 0:
 		_audio.call("play_music_track", _music_before_options, 0.8)
 		_music_before_options = -1

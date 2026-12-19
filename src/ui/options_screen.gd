@@ -56,12 +56,17 @@ func _release_focus() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not visible or (_options != null and _options.is_capturing()):
 		return
-	if event.is_action_pressed("ui_cancel"):
+	var cancel: bool = event.is_action_pressed("ui_cancel")
+	if event is InputEventJoypadButton:
+		var pad: InputEventJoypadButton = event as InputEventJoypadButton
+		if pad.pressed and pad.button_index == JOY_BUTTON_B:
+			cancel = true
+	if cancel:
 		# Erst nach diesem Frame schließen: sonst sieht PauseMenu im selben
 		# Frame is_open = false und schaltet die Pause zusätzlich um.
-		event.set_input_as_handled()
+		get_viewport().set_input_as_handled()
 		call_deferred("_close_via_cancel")
 
 
