@@ -7,7 +7,7 @@ Defines the pre-match rider selection so every human player chooses a watercraft
 ## Requirements
 
 ### Requirement: Selection before every match
-A selection screen MUST open before a match starts, on rematch and on restart, and the world MUST pause while it is open.
+A selection screen MUST open before a match starts, on rematch, on restart and directly from the main menu mode entries, and the world MUST pause while it is open.
 
 #### Scenario: Restart opens selection
 - **WHEN** the player restarts a match
@@ -16,6 +16,11 @@ A selection screen MUST open before a match starts, on rematch and on restart, a
 #### Scenario: Back returns to main menu
 - **WHEN** the player cancels the selection screen
 - **THEN** the screen closes and the main menu is shown
+
+#### Scenario: Mode entry opens selection
+- **GIVEN** the main menu is shown
+- **WHEN** the player selects Training or 1v1 vs. Bot
+- **THEN** the watercraft selection opens immediately with the world paused
 
 ### Requirement: Three watercraft choices per human slot
 The screen MUST let each human player select one of three authored rider models (dolphin, jet-ski rider, shark) directly in the 3D preview by moving left/right with stick, keyboard or mouse, without text-based card rows, and store the choice per start slot.
@@ -48,7 +53,7 @@ In split-selection and shared multiplayer modes each player MUST get an own 3D s
 - **THEN** the stored slot choice updates and the match still waits for the remaining players
 
 ### Requirement: 3D preview
-The selection screen MUST include a preview rendered in its own 3D world with three rider meshes, animated water, labels and a highlight ring for the current choice.
+The selection screen MUST include an enlarged preview rendered in its own 3D world with three rider meshes, animated water, labels and a highlight ring for the current choice.
 
 #### Scenario: Preview animates while open
 - **WHEN** the selection screen is open
@@ -61,6 +66,10 @@ The selection screen MUST include a preview rendered in its own 3D world with th
 #### Scenario: Preview stops when closed
 - **WHEN** the selection screen is closed
 - **THEN** the preview viewport stops rendering
+
+#### Scenario: Enlarged selection area
+- **WHEN** the shared selection screen is shown
+- **THEN** the 3D area uses a larger frame and render resolution than the compact split panels
 
 ### Requirement: Localized labels and cues
 Cards and preview labels MUST be localized, and opening the screen MUST play an instructor voice and the selection music track.
@@ -118,3 +127,18 @@ The back action MUST first cancel the acting player's readiness, and only return
 - **GIVEN** no readiness is set for the acting player
 - **WHEN** that player presses B/back
 - **THEN** the selection screen closes and the main menu is shown
+
+### Requirement: Vertical selection layout
+The shared selection screen MUST be a vertical list of title, selection area and buttons, without a subtitle or an empty side column.
+
+#### Scenario: No subtitle
+- **WHEN** the shared selection screen is shown
+- **THEN** no "Wähle dein Fahrzeug für das Rennen" text or equivalent subtitle is visible
+
+#### Scenario: Buttons below the selection
+- **WHEN** the shared selection screen is shown
+- **THEN** the back button is positioned below the 3D selection area
+
+#### Scenario: Controller navigation preserved
+- **WHEN** the player uses the gamepad on the shared selection screen
+- **THEN** A/click confirms the highlighted model, B/back cancels readiness or returns to the main menu, and focus stays on visible controls
