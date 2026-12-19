@@ -30,3 +30,18 @@ The container-ship model MUST NOT cast shadows and MUST be hidden together with 
 #### Scenario: Hidden in dense split modes
 - **WHEN** three or more split views are active
 - **THEN** the ship is hidden while its wave injection continues
+
+### Requirement: Ship attitude and waterline
+The ship MUST ride high enough that its stern stays above the water and MUST follow waves with a gentle, correctly oriented tilt.
+
+#### Scenario: Raised waterline
+- **WHEN** a wave ship pass is active
+- **THEN** the ship floats roughly 10–15 percent higher than the original stand-in so the stern is not half submerged
+
+#### Scenario: Gentle wave attitude
+- **WHEN** waves tilt the water surface
+- **THEN** pitch and roll stay within a small clamp instead of tipping the ship backwards
+
+#### Scenario: Tilt follows the model's forward axis
+- **WHEN** the authored model is loaded with its bow rotated to Godot forward
+- **THEN** the wave tilt is compensated so it does not invert against the travel direction

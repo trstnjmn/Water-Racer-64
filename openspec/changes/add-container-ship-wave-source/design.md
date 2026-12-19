@@ -16,6 +16,8 @@ See `proposal.md` for motivation. `WaveArena` builds a `WaveShipSpawner`; `WaveS
 2. **Keep impulse registration in `WaveShip` untouched**; the model is a visual child of the same node, so physics and visuals stay coupled to the same simulation clock.
 3. **Group ship meshes with coastal decor for split gating**, but keep the wave impulse logic outside the visual group so hidden ships still inject waves.
 4. **No shadow casting**, consistent with the existing coastal decor rule.
+5. **`float_offset` raised from 0.35 to 0.75** (about 12% of the scaled hull height) so the stern stays above the waterline.
+6. **Attitude moved to the visual root** with a small clamp (`PITCH_FACTOR = 0.15`, `MAX_TILT = 0.07`) and inverted sign for the authored model. Because the model needs `MODEL_YAW = PI` for its bow, a pitch on the parent node would tip it backwards.
 
 ## Risks / Trade-offs
 

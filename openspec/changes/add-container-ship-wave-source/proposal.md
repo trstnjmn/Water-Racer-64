@@ -9,6 +9,7 @@ A new authored container-ship model (`assets/models/Environment/Container_Ship.g
 - Attach the authored container-ship model to the off-shore wave ship actor with correct scale, orientation and wave-following attitude.
 - Keep the existing strong directional cross-wave injection, pass timing and `pass_finished` signal.
 - Keep the ship visible but cheap: no shadow casting, hidden with coastal decor in 3+ split views.
+- Raise the waterline by roughly 10–15 percent and soften/compensate the wave tilt so the stern no longer tips backwards into the water.
 - Add smoke checks for model attachment, orientation, shadow flags and wave injection.
 
 ## Capabilities

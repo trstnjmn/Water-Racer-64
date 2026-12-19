@@ -100,6 +100,12 @@ func get_ship() -> WaveShip:
 	return _ship
 
 
+## Kulissen-Gating aus GameRoot: nur die Schiff-Visuals ein-/ausblenden.
+func set_ship_visible(enabled: bool) -> void:
+	if _ship != null:
+		_ship.set_visual_visible(enabled)
+
+
 ## Dev-panel trigger: start a pass immediately on the next side, ignoring the
 ## two-minute schedule. Repeated calls therefore cycle through all four sides.
 func trigger_pass(clock: float) -> void:

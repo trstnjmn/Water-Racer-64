@@ -13,7 +13,13 @@ extends Node3D
 signal pass_finished
 
 const MODEL_LOADER: GDScript = preload("res://src/environment/model_loader.gd")
+const SHIP_MODEL_FILE: String = "Environment/Container_Ship.glb"
 const HULL_LENGTH: float = 18.0
+## Das Modell hat den Bug am +Z-Ende; Godot-Vorne ist -Z.
+const MODEL_YAW: float = PI
+## Sanftere Wellen-Neigung, damit das Heck nicht nach hinten wegkippt.
+const PITCH_FACTOR: float = 0.15
+const MAX_TILT: float = 0.07
 const WAVE_MANAGER_PATH: String = "/root/WaveManager"
 
 ## The spawner supplies one of four side routes per pass. These defaults are
@@ -21,7 +27,8 @@ const WAVE_MANAGER_PATH: String = "/root/WaveManager"
 @export var route_start: Vector3 = Vector3(-70.0, 0.0, -62.0)
 @export var route_end: Vector3 = Vector3(42.0, 0.0, -62.0)
 @export var speed: float = 11.0
-@export var float_offset: float = 0.35
+## Hoeher gesetzt, damit das Heck bei Wellen nicht halb unter Wasser liegt.
+@export var float_offset: float = 0.75
 
 @export_group("Cross Waves")
 @export var cross_wave_direction: Vector2 = Vector2(0.0, 1.0)
@@ -50,6 +57,8 @@ var _route_length: float = 1.0
 var _yaw: float = 0.0
 var _last_horn_time: float = -INF
 var _last_impulse_time: float = -INF
+var _visual_root: Node3D
+var _authored_model: bool = false
 
 
 func _ready() -> void:
@@ -119,11 +128,15 @@ func _update_pose(progress: float) -> void:
 	var water_height: float = _sample_wave_height(global_position, simulation_time)
 	global_position.y = water_height + float_offset
 	var normal: Vector3 = _sample_wave_normal(global_position, simulation_time)
-	global_rotation = Vector3(
-		clampf(normal.z * 0.30, -0.12, 0.12),
-		_yaw,
-		clampf(-normal.x * 0.30, -0.12, 0.12)
-	)
+	var pitch: float = clampf(normal.z * PITCH_FACTOR, -MAX_TILT, MAX_TILT)
+	var roll: float = clampf(-normal.x * PITCH_FACTOR, -MAX_TILT, MAX_TILT)
+	global_rotation = Vector3(0.0, _yaw, 0.0)
+	if _visual_root == null:
+		return
+	# Das gedrehte Modell bekommt die Neigung mit invertiertem Vorzeichen,
+	# sonst kippt es entgegengesetzt zur Welle nach hinten weg.
+	var sign: float = -1.0 if _authored_model else 1.0
+	_visual_root.rotation = Vector3(sign * pitch, MODEL_YAW if _authored_model else 0.0, sign * roll)
 
 
 func _update_horn(progress: float) -> void:
@@ -191,9 +204,34 @@ func _sample_wave_normal(world_pos: Vector3, time_sec: float) -> Vector3:
 
 
 func _build_visuals() -> void:
-	if MODEL_LOADER.attach(self, "wave_ship.glb", HULL_LENGTH, -0.4) != null:
+	_visual_root = Node3D.new()
+	_visual_root.name = "ShipVisual"
+	add_child(_visual_root)
+	var model: Node3D = MODEL_LOADER.attach(
+		_visual_root, SHIP_MODEL_FILE, HULL_LENGTH, -0.4
+	)
+	if model != null:
+		model.name = "ContainerShipModel"
+		_authored_model = true
+		_visual_root.rotation.y = MODEL_YAW
+	else:
+		_build_low_poly_ship()
+	_disable_shadows()
+
+
+## Nur die Visuals ausblenden — Impulse und Route laufen weiter.
+func set_visual_visible(enabled: bool) -> void:
+	if _visual_root != null:
+		_visual_root.visible = enabled
+
+
+func _disable_shadows() -> void:
+	if _visual_root == null:
 		return
-	_build_low_poly_ship()
+	for node: Node in _visual_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh: MeshInstance3D = node as MeshInstance3D
+		if mesh != null:
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Clean low-poly stand-in: dark hull, white superstructure, funnel and mast.
@@ -246,7 +284,7 @@ func _add_mesh(
 	instance.mesh = mesh
 	instance.material_override = material
 	instance.position = position
-	add_child(instance)
+	_visual_root.add_child(instance)
 	return instance
 
 

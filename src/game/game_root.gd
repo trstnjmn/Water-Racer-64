@@ -985,7 +985,10 @@ func _update_decor_visibility() -> void:
 		if mode == MatchManager.Mode.LOCAL
 		else clampi(_settings.local_players, 2, 4)
 	)
-	_coast.call("set_decor_visible", not split or players <= 2)
+	var decor_visible: bool = not split or players <= 2
+	_coast.call("set_decor_visible", decor_visible)
+	if _ship_spawner != null:
+		_ship_spawner.call("set_ship_visible", decor_visible)
 
 
 func _apply_split_players() -> void:
@@ -1249,6 +1252,8 @@ func _show_main_menu() -> void:
 	_simulation_running = false
 	if is_instance_valid(_coast):
 		_coast.call("set_decor_visible", true)
+	if _ship_spawner != null:
+		_ship_spawner.call("set_ship_visible", true)
 	_match_manager.call("set_match_running", false)
 	_match_active = false
 

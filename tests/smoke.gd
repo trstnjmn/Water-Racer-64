@@ -46,6 +46,7 @@ func _init() -> void:
 	await _test_multiplayer_menu()
 	await _test_watercraft_select()
 	await _test_watercraft_split_select()
+	await _test_wave_ship_model()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -1129,6 +1130,7 @@ func _test_watercraft_select() -> void:
 	screen.cancelled.connect(func() -> void: cancelled[0] = true)
 	var slots: Array[int] = [0, 1]
 	screen.show_select(slots)
+	screen.set_process(false)  # Stick-Polling darf die deterministischen Checks nicht stoeren.
 	await process_frame
 	_check(screen.visible and screen.is_open(), "watercraft: selection screen opens")
 	var areas: Dictionary = screen.get("_previews") as Dictionary
@@ -1173,6 +1175,8 @@ func _test_watercraft_select() -> void:
 			and viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
 			"watercraft: preview renders while selection is open"
 		)
+		# Explizit setzen, damit der Check nicht von einem frueheren Frame abhaengt.
+		screen.call("_on_card_pressed", 0, 1)
 		_check(
 			preview.is_variant_selected(1) and not preview.is_variant_selected(2),
 			"watercraft: preview highlights own stored slot selection"
@@ -1331,6 +1335,7 @@ func _test_watercraft_split_select() -> void:
 
 	var all_slots: Array[int] = [0, 1, 2, 3]
 	screen.show_select(all_slots, true)
+	screen.set_process(false)  # Stick-Polling darf die deterministischen Checks nicht stoeren.
 	await process_frame
 	_check(screen.is_split_layout(), "watercraft split: split layout active for 4 players")
 	var panels: Dictionary = screen.get("_panel_frames") as Dictionary
@@ -1481,6 +1486,64 @@ func _test_watercraft_split_select() -> void:
 	await process_frame
 
 
+## Vorbeifahrendes Schiff: authored Modell, Ausrichtung, Schatten, Gating.
+func _test_wave_ship_model() -> void:
+	var ship: WaveShip = WaveShip.new()
+	root.add_child(ship)
+	await process_frame
+	var visual: Node3D = ship.get("_visual_root") as Node3D
+	_check(visual != null, "wave ship: visual root exists")
+	var model: Node3D = (
+		visual.get_node_or_null("ContainerShipModel") as Node3D
+	) if visual != null else null
+	_check(model != null, "wave ship: authored container ship model attached")
+	if model != null:
+		var meshes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+		_check(not meshes.is_empty(), "wave ship: authored model has mesh geometry")
+		var shadow_free: bool = true
+		for mesh_node: Node in meshes:
+			var mesh: MeshInstance3D = mesh_node as MeshInstance3D
+			if mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				shadow_free = false
+		_check(shadow_free, "wave ship: no shadow casting on model meshes")
+	if visual != null:
+		_check(
+			is_equal_approx(visual.rotation.y, PI),
+			"wave ship: model bow aligned with travel direction"
+		)
+	_check(
+		ship.float_offset >= 0.7,
+		"wave ship: raised waterline keeps stern above water"
+	)
+	_check(
+		WaveShip.PITCH_FACTOR <= 0.15 and WaveShip.MAX_TILT <= 0.07,
+		"wave ship: gentle tilt clamp"
+	)
+	_check(bool(ship.get("_authored_model")), "wave ship: tilt compensated for authored yaw")
+	# Visuals koennen ausgeblendet werden, ohne die Wellenquelle zu stoppen.
+	var waves: Node = root.get_node_or_null("/root/WaveManager")
+	var before: int = int(waves.call("get_active_impulse_count")) if waves != null else 0
+	ship.set_visual_visible(false)
+	if visual != null:
+		_check(not visual.visible, "wave ship: visuals hide independently")
+	ship.start_pass(0.0, Vector3(-70.0, 0.0, -62.0), Vector3(42.0, 0.0, -62.0), Vector2(0.0, 1.0))
+	ship.trigger_cross_wave()
+	var after: int = int(waves.call("get_active_impulse_count")) if waves != null else 0
+	_check(after > before, "wave ship: wave injection continues while hidden")
+	var finished: Array[int] = [0]
+	ship.pass_finished.connect(func() -> void: finished[0] += 1)
+	ship.set_simulation_time(30.0)
+	_check(finished[0] == 1 and not ship.is_active(), "wave ship: pass lifecycle preserved")
+	if visual != null:
+		_check(
+			absf(visual.rotation.x) <= WaveShip.MAX_TILT + 0.001
+			and absf(visual.rotation.z) <= WaveShip.MAX_TILT + 0.001,
+			"wave ship: wave attitude stays within tilt clamp"
+		)
+	ship.queue_free()
+	await process_frame
+
+
 func _test_ui() -> void:
 	for path: String in [
 		"res://src/ui/main_menu.gd",
@@ -1514,6 +1577,14 @@ func _test_files() -> void:
 			"res://assets/audio/voices/wave-race-64-instructor-05-select-your-watercraft-please.mp3"
 		),
 		"build: watercraft select voice asset present"
+	)
+	_check(
+		FileAccess.file_exists("res://assets/models/Environment/Container_Ship.glb"),
+		"build: container ship asset present"
+	)
+	_check(
+		not presets.contains("assets/models/Environment/"),
+		"build: environment models not export-excluded"
 	)
 	for rider: String in ["DolphinRider", "JetSkiRider", "SharkRider"]:
 		_check(
