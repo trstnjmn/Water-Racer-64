@@ -365,10 +365,15 @@ func set_parked(parked: bool) -> void:
 
 
 func _set_audio_playing(playing: bool) -> void:
-	for player: AudioStreamPlayer3D in [_engine_player, _boost_player, _carve_player]:
+	if _carve_player != null:
+		if playing:
+			_carve_player.play()
+		else:
+			_carve_player.stop()
+	for player: AudioStreamPlayer3D in [_engine_player, _boost_player]:
 		if player == null:
 			continue
-		if playing:
+		if playing and _uses_engine_audio():
 			player.play()
 		else:
 			player.stop()
@@ -1346,6 +1351,7 @@ func set_watercraft_variant(variant: int) -> void:
 	_visual_root.free()
 	_visual_root = null
 	_build_visuals()
+	_sync_engine_audio()
 
 
 func get_watercraft_variant() -> int:
@@ -1903,16 +1909,49 @@ func _spawn_landing_wake() -> void:
 	)
 
 
-## Engine, boost and carving loops. Volume and pitch follow throttle, speed and
-## drift every frame; the whole set can be ducked through the muffled bus for a
-## short moment after a landing.
+## Water-carving loop plus, for the classic jet ski only, the motor and boost
+## loops. Dolphin and shark riders currently have no motor sound; the loops are
+## simply not created for them.
 func _setup_audio() -> void:
+	var audio: AudioManager = AudioManager.instance
+	if audio == null:
+		return
+	_carve_player = audio.play_loop(AudioManager.Event.CARVE, self, -40.0)
+	_sync_engine_audio()
+
+
+func _uses_engine_audio() -> bool:
+	return get_watercraft_variant() == Watercraft.JETSKI
+
+
+func _sync_engine_audio() -> void:
+	if not _uses_engine_audio():
+		_free_audio_player(_engine_player)
+		_free_audio_player(_boost_player)
+		_engine_player = null
+		_boost_player = null
+		_audio_muffled = false
+		return
+	if _engine_player != null:
+		return
 	var audio: AudioManager = AudioManager.instance
 	if audio == null:
 		return
 	_engine_player = audio.play_loop(AudioManager.Event.ENGINE, self, -34.0)
 	_boost_player = audio.play_loop(AudioManager.Event.BOOST, self, -60.0)
-	_carve_player = audio.play_loop(AudioManager.Event.CARVE, self, -40.0)
+	_audio_muffled = false
+	if _parked:
+		_set_audio_playing(false)
+
+
+func _free_audio_player(player: AudioStreamPlayer3D) -> void:
+	if player == null:
+		return
+	player.stop()
+	player.stream = null
+	if player.get_parent() != null:
+		player.get_parent().remove_child(player)
+	player.queue_free()
 
 
 func _update_audio(
@@ -1922,9 +1961,6 @@ func _update_audio(
 	water_contact: float,
 	boosting: bool
 ) -> void:
-	if _engine_player == null:
-		return
-
 	_muffle_timer = maxf(_muffle_timer - delta, 0.0)
 	var muffled: bool = _muffle_timer > 0.0
 	if muffled != _audio_muffled:
@@ -1934,32 +1970,35 @@ func _update_audio(
 			var audio: AudioManager = AudioManager.instance
 			if audio != null:
 				bus = audio.get_muffled_bus()
-		_engine_player.bus = bus
-		_boost_player.bus = bus
-		_carve_player.bus = bus
+		for player: AudioStreamPlayer3D in [_engine_player, _boost_player, _carve_player]:
+			if player != null:
+				player.bus = bus
 
 	var speed: float = absf(forward_speed)
 	var speed_norm: float = clampf(speed / 22.0, 0.0, 1.0)
 	var throttle: float = clampf(controls.throttle, 0.0, 1.0)
 	var wet: bool = water_contact > 0.05
-	_engine_player.volume_db = lerpf(-26.0, -10.0, maxf(throttle * 0.85, speed_norm * 0.9))
-	# Tiefer bleiben statt in die Höhe zu schrauben: eher Harley als Kreissäge.
-	_engine_player.pitch_scale = clampf(0.72 + speed_norm * 0.38 + throttle * 0.05, 0.65, 1.25)
 
-	var drift: float = _drift_ratio(forward, speed)
-	var carve_gain: float = 0.0
-	if wet:
-		carve_gain = clampf(
-			drift * 0.8 + clampf(controls.handbrake, 0.0, 1.0) * 0.6,
-			0.0,
-			1.0
-		) * clampf(speed / 12.0, 0.0, 1.0)
-	_carve_player.volume_db = lerpf(-40.0, -13.0, carve_gain)
-	_carve_player.pitch_scale = 0.9 + carve_gain * 0.5
+	if _engine_player != null:
+		_engine_player.volume_db = lerpf(-26.0, -10.0, maxf(throttle * 0.85, speed_norm * 0.9))
+		# Tiefer bleiben statt in die Höhe zu schrauben: eher Harley als Kreissäge.
+		_engine_player.pitch_scale = clampf(0.72 + speed_norm * 0.38 + throttle * 0.05, 0.65, 1.25)
+		if _boost_player != null:
+			_boost_player.volume_db = -9.0 if boosting else -60.0
+			# Kein eigener Boost-Sound mehr: exakt derselbe Motor, nur schneller.
+			_boost_player.pitch_scale = clampf(_engine_player.pitch_scale * 1.45, 0.9, 1.9)
 
-	_boost_player.volume_db = -9.0 if boosting else -60.0
-	# Kein eigener Boost-Sound mehr: exakt derselbe Motor, nur schneller.
-	_boost_player.pitch_scale = clampf(_engine_player.pitch_scale * 1.45, 0.9, 1.9)
+	if _carve_player != null:
+		var drift: float = _drift_ratio(forward, speed)
+		var carve_gain: float = 0.0
+		if wet:
+			carve_gain = clampf(
+				drift * 0.8 + clampf(controls.handbrake, 0.0, 1.0) * 0.6,
+				0.0,
+				1.0
+			) * clampf(speed / 12.0, 0.0, 1.0)
+		_carve_player.volume_db = lerpf(-40.0, -13.0, carve_gain)
+		_carve_player.pitch_scale = 0.9 + carve_gain * 0.5
 
 
 func _play_splash_audio(impact: float) -> void:

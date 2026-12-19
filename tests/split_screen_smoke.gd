@@ -176,6 +176,11 @@ func _test_roster_and_wiring() -> void:
 		and (skis[1] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK,
 		"selection: split choices reach each hull"
 	)
+	_check(
+		(skis[0] as JetSki).get("_engine_player") == null
+		and (skis[1] as JetSki).get("_engine_player") == null,
+		"selection: dolphin and shark have no motor sound"
+	)
 	_check((game.get("_startup_voice_timer") as Timer).is_stopped(), "startup: voice cancelled on start")
 	var stats: Array = manager.call("get_stats") as Array
 	_check(stats.size() == 4, "match: stats for all four participants")

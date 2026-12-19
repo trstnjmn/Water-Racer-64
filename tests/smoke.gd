@@ -654,6 +654,9 @@ func _test_watercraft_models() -> void:
 		var packed: PackedScene = load(path) as PackedScene
 		_check(packed != null, "watercraft: model %d loads" % variant)
 
+	var audio: AudioManager = AudioManager.new()
+	root.add_child(audio)
+	await process_frame
 	var ski: JetSki = JetSki.new()
 	root.add_child(ski)
 	await process_frame
@@ -661,6 +664,11 @@ func _test_watercraft_models() -> void:
 	_check(
 		ski.get_watercraft_variant() == JetSki.Watercraft.JETSKI and visual_root != null,
 		"watercraft: default variant is JetskiRider"
+	)
+	_check(
+		ski.get("_engine_player") != null and ski.get("_boost_player") != null
+		and ski.get("_carve_player") != null,
+		"watercraft: jet ski has engine, boost and carve loops"
 	)
 	var model: Node3D = (
 		visual_root.get_node_or_null("WatercraftModel") as Node3D
@@ -698,12 +706,31 @@ func _test_watercraft_models() -> void:
 			and current_model != null,
 			"watercraft: variant %d swaps visual" % variant
 		)
+		_check(
+			ski.get("_engine_player") == null and ski.get("_boost_player") == null
+			and ski.get("_carve_player") != null,
+			"watercraft: variant %d has no motor loop" % variant
+		)
 		visual_root = current_root
 	_check(
 		ski.get("_rider_pivot") == null,
 		"watercraft: authored model replaces procedural rider pivot"
 	)
+	ski.call("set_parked", true)
+	ski.set_watercraft_variant(JetSki.Watercraft.JETSKI)
+	var parked_engine: AudioStreamPlayer3D = ski.get("_engine_player") as AudioStreamPlayer3D
+	_check(
+		parked_engine != null and not parked_engine.playing,
+		"watercraft: parked jet ski keeps motor silent"
+	)
+	ski.call("set_parked", false)
+	_check(
+		parked_engine != null and parked_engine.playing
+		and ski.get("_boost_player") != null and ski.get("_carve_player") != null,
+		"watercraft: jet ski regains motor after variant switch"
+	)
 	ski.queue_free()
+	audio.queue_free()
 	await process_frame
 
 
