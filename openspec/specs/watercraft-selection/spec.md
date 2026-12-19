@@ -18,29 +18,34 @@ A selection screen MUST open before a match starts, on rematch and on restart, a
 - **THEN** the screen closes and the main menu is shown
 
 ### Requirement: Three watercraft choices per human slot
-The screen MUST offer three authored rider models (dolphin, jet-ski rider, shark) and store a choice per start slot.
+The screen MUST let each human player select one of three authored rider models (dolphin, jet-ski rider, shark) directly in the 3D preview by moving left/right with stick, keyboard or mouse, without text-based card rows, and store the choice per start slot.
 
 #### Scenario: Shared screen shows a row per human
 - **GIVEN** two human slots and no split-selection mode
 - **WHEN** the selection screen opens
-- **THEN** one three-card row is shown for each human slot
+- **THEN** each human player has a 3D selection area with the three models visible and no text card row
 
 #### Scenario: Choices reach the hulls
 - **WHEN** all players confirm their choices
 - **THEN** each hull uses the variant selected for its slot and the choice persists in settings
 
 ### Requirement: Per-player confirmation in split modes
-In split-selection modes each player MUST get an own panel with an own preview and own input device, and the match MUST start only after every player confirms.
+In split-selection and shared multiplayer modes each player MUST get an own 3D selection area with an own input device, and the match MUST start only after every human player signals ready.
 
 #### Scenario: Four-player panels
 - **GIVEN** four human players in a split match
 - **WHEN** the selection screen opens
-- **THEN** four panel areas in a 2x2 grid with twelve cards and separate previews are shown
+- **THEN** four 3D selection areas in a 2x2 grid are shown, each with its own models
 
 #### Scenario: Waiting for all players
 - **GIVEN** four players are selecting
 - **WHEN** players 1 through 3 confirm
 - **THEN** the match does not start until player 4 confirms
+
+#### Scenario: Confirmed player changes choice
+- **GIVEN** player 1 has confirmed and the match has not started
+- **WHEN** player 1 moves the highlight to another model
+- **THEN** the stored slot choice updates and the match still waits for the remaining players
 
 ### Requirement: 3D preview
 The selection screen MUST include a preview rendered in its own 3D world with three rider meshes, animated water, labels and a highlight ring for the current choice.
@@ -63,3 +68,53 @@ Cards and preview labels MUST be localized, and opening the screen MUST play an 
 #### Scenario: Live localization
 - **WHEN** the language is changed while the selection screen is open
 - **THEN** card and preview labels refresh to the new language
+
+### Requirement: Direct model selection
+The player MUST move the selection between the three models using left/right stick, arrow keys or mouse, and the highlighted model MUST be the current choice.
+
+#### Scenario: Stick moves the highlight
+- **GIVEN** the middle rider model is highlighted
+- **WHEN** the player pushes the stick right
+- **THEN** the next model is highlighted and the stored slot choice updates
+
+#### Scenario: Mouse picks a model
+- **WHEN** the player moves the pointer over another rider model
+- **THEN** that model becomes the highlighted choice
+
+### Requirement: Confirmation starts the match
+Pressing gamepad A or clicking the highlighted model MUST confirm the choice and start the match without a separate confirm button.
+
+#### Scenario: Gamepad confirmation
+- **GIVEN** a single human player has highlighted a model
+- **WHEN** the player presses A
+- **THEN** the choice is confirmed, the selection screen closes and the match starts
+
+#### Scenario: Click confirmation
+- **GIVEN** a single human player has highlighted a model
+- **WHEN** the player clicks that model
+- **THEN** the choice is confirmed and the match starts
+
+### Requirement: Readiness gating in multiplayer
+In multiplayer the match MUST start only after every human player confirmed, while already-confirmed players keep their choice visible until the start.
+
+#### Scenario: Confirmed player waits
+- **GIVEN** two human players are selecting
+- **WHEN** the first player confirms
+- **THEN** the match does not start and the first player's chosen model stays highlighted as ready
+
+#### Scenario: Last player starts the match
+- **WHEN** the last human player confirms
+- **THEN** the match starts for all players with their stored choices
+
+### Requirement: Readiness back navigation
+The back action MUST first cancel the acting player's readiness, and only return to the main menu when that player is not ready.
+
+#### Scenario: B cancels readiness
+- **GIVEN** a player has confirmed readiness in a multiplayer selection
+- **WHEN** that player presses B/back
+- **THEN** their readiness is cancelled, the selection screen stays open and the match does not start
+
+#### Scenario: B leaves selection when not ready
+- **GIVEN** no readiness is set for the acting player
+- **WHEN** that player presses B/back
+- **THEN** the selection screen closes and the main menu is shown
