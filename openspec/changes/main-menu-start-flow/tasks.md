@@ -8,6 +8,7 @@
 - [x] 1.4 Keep resume, options, quit, localization and focus behavior; verify the first mode entry can hold focus and no ghost focus remains.
 - [x] 1.5 Remove the main-menu subtitle and the mode caption plus its icon; verify a headless check finds no such labels or icons.
 - [x] 1.6 Render the mode entries as a vertical stack with the same button size as resume/options/quit; verify a headless layout check.
+- [x] 1.7 Size the mode list to its content so buttons cannot overlap; verify the last mode card ends above the resume button.
 
 ## 2. Verification
 

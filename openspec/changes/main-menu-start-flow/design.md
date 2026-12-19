@@ -17,6 +17,7 @@ See `proposal.md` for motivation. `MainMenu` builds a `ModeSelect` with three en
 3. **Remove the start button and its i18n key usage** from the menu only; keep the `menu.start` key for other callers if any, otherwise remove it too.
 4. **Focus moves to the first mode entry**, preserving the existing `_release_focus()` and `refocus()` behavior.
 5. **Mode entries become a vertical `VBoxContainer`** with the same 40 px minimum height and focus mode as the other menu buttons; the "Modus wählen" caption, its icon and the main-menu subtitle are removed entirely rather than hidden.
+6. **`ModeSelect` itself extends `VBoxContainer`**, so its combined minimum size follows the buttons (including font scale). A fixed-height plain `Control` wrapper caused the third mode button to overlap the resume button.
 
 ## Risks / Trade-offs
 

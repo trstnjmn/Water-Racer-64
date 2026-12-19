@@ -308,6 +308,11 @@ func _test_main_menu_start_flow() -> void:
 	)
 	var owner: Control = root.gui_get_focus_owner()
 	_check(owner == cards[0], "main menu: first mode card holds focus")
+	var last_card: Control = cards[2] as Control
+	_check(
+		last_card.get_global_rect().end.y <= resume.get_global_rect().position.y,
+		"main menu: mode list does not overlap the menu buttons"
+	)
 	_check(
 		menu.get("_resume_button") != null and menu.get("_options_button") != null
 		and menu.get("_quit_button") != null,

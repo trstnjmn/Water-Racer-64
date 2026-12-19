@@ -1,6 +1,8 @@
 class_name ModeSelect
-extends Control
-## Blueprint-Moduskarten als Ersatz für eine schlichte OptionButton.
+extends VBoxContainer
+## Vertikale Modus-Buttons als Ersatz für eine schlichte OptionButton.
+## Die Groesse folgt automatisch dem Inhalt (inkl. Font-Scale), damit die
+## Buttons nicht mit den restlichen Menue-Buttons ueberlappen.
 
 signal mode_selected(index: int)
 
@@ -14,10 +16,6 @@ const HINT_KEYS: Array[String] = [
 var _selected: int = 1
 var _buttons: Array[WlButton] = []
 var _list: VBoxContainer
-
-
-func _init() -> void:
-	custom_minimum_size = Vector2(0.0, 138.0)
 
 
 func _ready() -> void:
@@ -42,11 +40,8 @@ func select(index: int) -> void:
 
 
 func _build() -> void:
-	_list = VBoxContainer.new()
-	_list.name = "ModeList"
-	_list.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_list.add_theme_constant_override("separation", 6)
-	add_child(_list)
+	_list = self
+	add_theme_constant_override("separation", 6)
 
 	for index: int in LABEL_KEYS.size():
 		var button: WlButton = WlButton.new()
