@@ -100,6 +100,7 @@ const TEXTS: Dictionary = {
 	"watercraft.status_choosing": ["WÄHLT …", "CHOOSING …"],
 	"watercraft.status_ready": ["BEREIT", "READY"],
 	"watercraft.split_hint": ["JEDER SPIELER BESTÄTIGT SELBST · A = BESTÄTIGEN", "EACH PLAYER CONFIRMS · A = CONFIRM"],
+	"watercraft.direct_hint": ["← → WÄHLEN · A / KLICK STARTET DAS RENNEN", "← → CHOOSE · A / CLICK STARTS THE RACE"],
 	"watercraft.back": ["ZURÜCK", "BACK"],
 	"options.graphics_camera": ["GRAFIK & KAMERA", "GRAPHICS & CAMERA"],
 	"options.gameplay_updates": ["GAMEPLAY & UPDATES", "GAMEPLAY & UPDATES"],

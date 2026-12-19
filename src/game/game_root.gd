@@ -1066,8 +1066,8 @@ func _watercraft_slots_for_selection() -> Array[int]:
 
 
 ## Splitscreen-Modi bekommen pro menschlichem Spieler einen eigenen
-## Auswahlbereich mit separater Bestaetigung. Nicht-Split teilt sich weiterhin
-## ein Panel mit einer Zeile pro Spieler.
+## Auswahlbereich mit separater Bestaetigung. Nicht-Split zeigt ebenfalls pro
+## Spieler eine eigene 3D-Auswahlflaeche, nur ohne geteilte Ansicht.
 func _watercraft_selection_uses_split() -> bool:
 	if _settings == null:
 		return false

@@ -860,7 +860,7 @@ func _test_multiplayer_menu() -> void:
 	await process_frame
 
 
-## Fahrzeugauswahl: drei Modelle, eine Reihe pro menschlichem Slot.
+## Fahrzeugauswahl: direkte 3D-Auswahl, ein Bereich pro menschlichem Slot.
 func _test_watercraft_select() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	var settings: MatchSettings = MatchSettings.new()
@@ -876,11 +876,11 @@ func _test_watercraft_select() -> void:
 	screen.show_select(slots)
 	await process_frame
 	_check(screen.visible and screen.is_open(), "watercraft: selection screen opens")
-	var cards: Array = screen.get("_cards") as Array
-	_check(cards.size() == 6, "watercraft: one three-card row per human slot")
+	var areas: Dictionary = screen.get("_previews") as Dictionary
+	_check(areas.size() == 2, "watercraft: one 3D selection area per human slot")
 	_check(
-		(cards[0] as WlButton).text == WlI18n.t("watercraft.dolphin"),
-		"watercraft: German card labels"
+		screen.get("_cards") == null and screen.get("_confirm_button") == null,
+		"watercraft: no text cards or confirm button"
 	)
 	var preview: WatercraftPreview = screen.get("_preview") as WatercraftPreview
 	_check(preview != null, "watercraft: 3D preview embedded")
@@ -919,9 +919,8 @@ func _test_watercraft_select() -> void:
 			"watercraft: preview renders while selection is open"
 		)
 		_check(
-			preview.is_variant_selected(1) and preview.is_variant_selected(2)
-			and not preview.is_variant_selected(0),
-			"watercraft: preview highlights stored slot selections"
+			preview.is_variant_selected(1) and not preview.is_variant_selected(2),
+			"watercraft: preview highlights own stored slot selection"
 		)
 		if water != null and holders.size() == 3:
 			var water_material: ShaderMaterial = water.material_override as ShaderMaterial
@@ -935,7 +934,23 @@ func _test_watercraft_select() -> void:
 				absf(holder0.position.y) < 0.35 and holder0.position.y != y_before,
 				"watercraft: preview riders bob on the water surface"
 			)
-	screen.call("_on_card_pressed", 0, 0)
+		var labels: Array = preview.get("_labels") as Array
+		_check(
+			labels.size() == 3 and (labels[0] as Label3D).text == WlI18n.t("watercraft.dolphin"),
+			"watercraft: German preview labels"
+		)
+		# Direkte Auswahl: Mausposition loest auf das richtige Modell auf.
+		var picks_ok: bool = true
+		for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
+			var position: Vector2 = preview.get_variant_screen_position(variant)
+			if position.x < 0.0 or int(preview.call("pick_variant_at", position)) != variant:
+				picks_ok = false
+		_check(picks_ok, "watercraft: mouse picking resolves each model index")
+		_check(
+			int(preview.call("pick_variant_at", Vector2(-1000.0, 10.0))) == -1,
+			"watercraft: picking outside the models returns no index"
+		)
+	screen.call("_on_preview_hovered", 0, 0)
 	screen.call("_on_card_pressed", 1, 1)
 	_check(
 		settings.get_watercraft_slot(0) == 0 and settings.get_watercraft_slot(1) == 1,
@@ -943,31 +958,39 @@ func _test_watercraft_select() -> void:
 	)
 	if preview != null:
 		_check(
-			preview.is_variant_selected(0) and preview.is_variant_selected(1)
-			and not preview.is_variant_selected(2),
+			preview.is_variant_selected(0) and not preview.is_variant_selected(1),
 			"watercraft: preview highlight follows current choice"
 		)
-	var selected_count: int = 0
-	for card: Variant in cards:
-		if (card as WlButton).selected:
-			selected_count += 1
-	_check(selected_count == 2, "watercraft: highlight follows stored choice")
+	var second_preview: WatercraftPreview = screen.get_player_preview(1)
+	if second_preview != null:
+		_check(
+			second_preview.is_variant_selected(1)
+			and not second_preview.is_variant_selected(0),
+			"watercraft: highlight follows stored choice per area"
+		)
 	WlI18n.set_language(WlI18n.Language.EN)
 	screen.call("refresh_localization")
-	_check((cards[0] as WlButton).text == "DOLPHIN", "watercraft: localization refresh")
 	if preview != null:
-		var labels: Array = preview.get("_labels") as Array
+		var labels_en: Array = preview.get("_labels") as Array
 		_check(
-			labels.size() == 3 and (labels[0] as Label3D).text == "DOLPHIN",
-			"watercraft: preview labels localize"
+			labels_en.size() == 3 and (labels_en[0] as Label3D).text == "DOLPHIN",
+			"watercraft: localization refresh"
 		)
 	WlI18n.set_language(WlI18n.Language.DE)
 	screen.call("refresh_localization")
-	screen.call("_on_confirm_pressed")
+	# Ein Klick waehlt und bestaetigt gleichzeitig; bei zwei Spielern wartet das Match.
+	screen.call("_on_preview_clicked", 2, 0)
 	_check(
 		not confirmed[0] and bool(screen.visible) and screen.is_slot_ready(0)
-		and not screen.is_slot_ready(1),
-		"watercraft: first player confirms alone, match keeps waiting"
+		and not screen.is_slot_ready(1) and settings.get_watercraft_slot(0) == 2,
+		"watercraft: click confirms choice, match keeps waiting"
+	)
+	# Ein bereits bestaetigter Spieler darf bis zum Start noch umwaehlen.
+	screen.call("_on_card_pressed", 0, 1)
+	_check(
+		settings.get_watercraft_slot(0) == 1 and screen.is_slot_ready(0)
+		and not confirmed[0],
+		"watercraft: confirmed player can change choice before start"
 	)
 	screen.call("_on_player_confirm_pressed", 1)
 	_check(confirmed[0] and not bool(screen.visible), "watercraft: all players ready emits and closes")
@@ -978,14 +1001,38 @@ func _test_watercraft_select() -> void:
 			and closed_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"watercraft: preview stops rendering when closed"
 		)
+	# B macht die Bereitschaft rueckgaengig, erst danach verlaesst es die Auswahl.
 	screen.show_select(slots)
-	screen.call("_on_back_pressed")
+	screen.call("_on_player_confirm_pressed", 0)
+	screen.call("_on_player_back_pressed", 0)
+	_check(
+		bool(screen.visible) and not screen.is_slot_ready(0) and not cancelled[0],
+		"watercraft: back cancels own readiness first"
+	)
+	screen.call("_on_player_back_pressed", 0)
 	_check(cancelled[0] and not bool(screen.visible), "watercraft: back emits and closes")
+	# Ein Spieler: ein Klick oder A startet das Rennen sofort.
+	var single: Array[int] = [0]
+	screen.show_select(single)
+	confirmed[0] = false
+	screen.call("_on_preview_clicked", 0, 0)
+	_check(
+		confirmed[0] and not bool(screen.visible) and settings.get_watercraft_slot(0) == 0,
+		"watercraft: single-player click starts the match"
+	)
+	screen.show_select(single)
+	confirmed[0] = false
+	var pad_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad_a.device = 0
+	pad_a.button_index = JOY_BUTTON_A
+	pad_a.pressed = true
+	screen.call("_input", pad_a)
+	_check(confirmed[0] and not bool(screen.visible), "watercraft: single-player A starts the match")
 	screen.queue_free()
 	await process_frame
 
 
-## Splitscreen-Auswahl: eigener Bereich und Bestaetigung pro Spieler/Device.
+## Splitscreen-Auswahl: eigener 3D-Bereich und Bestaetigung pro Spieler/Device.
 func _test_watercraft_split_select() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	var settings: MatchSettings = MatchSettings.new()
@@ -1015,8 +1062,10 @@ func _test_watercraft_split_select() -> void:
 		panel_grid != null and panel_grid.columns == 2,
 		"watercraft split: 4 areas in a 2x2 grid"
 	)
-	var split_cards: Array = screen.get("_cards") as Array
-	_check(split_cards.size() == 12, "watercraft split: three cards per player")
+	_check(
+		screen.get("_cards") == null and screen.get("_confirm_button") == null,
+		"watercraft split: no text cards or confirm buttons"
+	)
 	for slot: int in all_slots:
 		var panel: Control = screen.get_player_panel(slot)
 		_check(panel != null and panel.is_inside_tree(), "watercraft split: panel %d visible" % (slot + 1))
@@ -1024,12 +1073,19 @@ func _test_watercraft_split_select() -> void:
 		_check(preview != null, "watercraft split: preview %d exists" % (slot + 1))
 		if preview != null:
 			_check(bool(preview.get("_compact")), "watercraft split: preview %d uses compact framing" % (slot + 1))
+			var holders: Array = preview.get("_holders") as Array
+			_check(holders.size() == 3, "watercraft split: preview %d has three models" % (slot + 1))
 			var expected: int = settings.get_watercraft_slot(slot)
 			var only_own: bool = preview.is_variant_selected(expected)
 			for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
 				if variant != expected and preview.is_variant_selected(variant):
 					only_own = false
 			_check(only_own, "watercraft split: preview %d highlights own rider" % (slot + 1))
+			var position: Vector2 = preview.get_variant_screen_position(2)
+			_check(
+				int(preview.call("pick_variant_at", position)) == 2,
+				"watercraft split: preview %d picks own model" % (slot + 1)
+			)
 
 	# Eigene Eingabegeraete: P1 Tastatur, P2-P4 je eigenes Joypad.
 	var key_right: InputEventKey = InputEventKey.new()
@@ -1083,11 +1139,10 @@ func _test_watercraft_split_select() -> void:
 		and confirmed[0] == 0,
 		"watercraft split: P1 confirms, match waits for others"
 	)
-	var cards_before: int = settings.get_watercraft_slot(0)
 	screen.call("_on_card_pressed", 0, 0)
 	_check(
-		settings.get_watercraft_slot(0) == cards_before,
-		"watercraft split: confirmed player cannot change rider"
+		settings.get_watercraft_slot(0) == 0 and screen.is_slot_ready(0),
+		"watercraft split: confirmed player can still change rider"
 	)
 	var pad2_a: InputEventJoypadButton = InputEventJoypadButton.new()
 	pad2_a.device = 1

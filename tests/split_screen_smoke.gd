@@ -168,8 +168,15 @@ func _test_roster_and_wiring() -> void:
 		"selection: instructor voice plays on open"
 	)
 	if select_screen != null:
-		var select_cards: Array = select_screen.get("_cards") as Array
-		_check(select_cards.size() == 6, "selection: split shows a row per human slot")
+		_check(
+			select_screen.get("_cards") == null
+			and select_screen.get("_confirm_button") == null,
+			"selection: no text cards or confirm button"
+		)
+		_check(
+			(select_screen.get("_previews") as Dictionary).size() == 2,
+			"selection: one 3D selection area per human slot"
+		)
 		_check(select_screen.is_split_layout(), "selection: split layout active for 2 views")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 2
@@ -371,8 +378,11 @@ func _test_roster_and_wiring() -> void:
 		"selection: opens before multiplayer split match"
 	)
 	if select_screen != null:
-		var multi_cards: Array = select_screen.get("_cards") as Array
-		_check(multi_cards.size() == 6, "selection: two human split rows")
+		_check(
+			select_screen.get("_cards") == null
+			and (select_screen.get("_previews") as Dictionary).size() == 2,
+			"selection: two human 3D areas without text rows"
+		)
 		_check(select_screen.is_split_layout(), "selection: multiplayer split uses split areas")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 2,
@@ -439,14 +449,17 @@ func _test_roster_and_wiring() -> void:
 		"selection: opens before four-player split match"
 	)
 	if select_screen != null:
-		var four_cards: Array = select_screen.get("_cards") as Array
 		_check(select_screen.is_split_layout(), "selection: four-player split layout active")
 		_check(
 			(select_screen.get("_panel_frames") as Dictionary).size() == 4
 			and (select_screen.get("_previews") as Dictionary).size() == 4,
 			"selection: four-player split shows four areas"
 		)
-		_check(four_cards.size() == 12, "selection: four-player split has 12 cards")
+		_check(
+			select_screen.get("_cards") == null
+			and select_screen.get("_confirm_button") == null,
+			"selection: four-player split has no text cards"
+		)
 		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.DOLPHIN)
 		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.JETSKI)
 		select_screen.call("_on_card_pressed", 2, JetSki.Watercraft.SHARK)

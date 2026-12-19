@@ -5,8 +5,12 @@ extends SubViewportContainer
 ## Alle drei Rider schwimmen als echte Modelle auf einer animierten
 ## Gerstner-Wasserflaeche. Die aktuell gewaehlten Fahrzeuge werden angehoben,
 ## leicht vergroessert und mit einem cyanfarbenen Ring hervorgehoben. Die
-## Vorschau nutzt eine eigene World3D und rendert nur, solange das Menue offen
-## ist (auch waehrend der pausierten Spielwelt).
+## Vorschau ist zugleich die Auswahlflaeche: Mausbewegung hebt ein Modell
+## hervor, ein Klick waehlt es und bestaetigt den Spieler. Die Vorschau nutzt
+## eine eigene World3D und rendert nur, solange das Menue offen ist.
+
+signal variant_hovered(index: int)
+signal variant_clicked(index: int)
 
 const PREVIEW_WATER_SHADER: Shader = preload("res://src/water/gerstner_water.gdshader")
 const WATERCRAFT_COUNT: int = 3
@@ -17,6 +21,7 @@ const MODEL_SIZE: float = 2.45
 const MODEL_BASE_Y: float = -0.17
 const MODEL_SPACING: float = 2.4
 const MODEL_YAW: Array[float] = [0.18, 0.0, -0.18]
+const PICK_HEIGHT: float = 0.6
 const WAVE_DIRECTION_AMPLITUDE: Array[Vector4] = [
 	Vector4(1.0, 0.15, 0.055, 4.2),
 	Vector4(0.72, 0.69, 0.032, 3.0),
@@ -44,6 +49,7 @@ var _camera_position: Vector3 = Vector3(0.0, 3.1, 9.6)
 var _camera_target: Vector3 = Vector3(0.0, 0.55, 0.0)
 var _camera_fov: float = 38.0
 var _viewport: SubViewport
+var _camera: Camera3D
 var _stage: Node3D
 var _water_material: ShaderMaterial
 var _holders: Array[Node3D] = []
@@ -58,7 +64,7 @@ var _selection_blend: Array[float] = [0.0, 0.0, 0.0]
 
 func _init() -> void:
 	stretch = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -138,6 +144,80 @@ func get_model_holder(index: int) -> Node3D:
 
 func is_variant_selected(index: int) -> bool:
 	return index >= 0 and index < _selected.size() and _selected[index]
+
+
+## Container-lokale Bildschirmposition eines Modells, auch fuer Headless-Checks.
+func get_variant_screen_position(index: int) -> Vector2:
+	if not _built or _camera == null or index < 0 or index >= _positions.size():
+		return Vector2(-1.0, -1.0)
+	var projected: Vector2 = _camera.unproject_position(
+		_positions[index] + Vector3(0.0, PICK_HEIGHT, 0.0)
+	)
+	var ratio: Vector2 = _container_to_viewport_ratio()
+	if is_zero_approx(ratio.x) or is_zero_approx(ratio.y):
+		return Vector2(-1.0, -1.0)
+	return Vector2(projected.x / ratio.x, projected.y / ratio.y)
+
+
+## Liefert das Modell unter einer Container-lokalen Mausposition oder -1.
+func pick_variant_at(local_pos: Vector2) -> int:
+	if not _built or _camera == null:
+		return -1
+	var ratio: Vector2 = _container_to_viewport_ratio()
+	if is_zero_approx(ratio.x) or is_zero_approx(ratio.y):
+		return -1
+	var viewport_pos: Vector2 = Vector2(local_pos.x * ratio.x, local_pos.y * ratio.y)
+	var centers: Array[float] = []
+	for index: int in range(_positions.size()):
+		centers.append(
+			_camera.unproject_position(
+				_positions[index] + Vector3(0.0, PICK_HEIGHT, 0.0)
+			).x
+		)
+	if centers.size() < WATERCRAFT_COUNT:
+		return -1
+	var gap: float = absf(centers[2] - centers[0]) * 0.5
+	if gap <= 0.0:
+		return -1
+	if viewport_pos.x < centers[0] - gap or viewport_pos.x > centers[2] + gap:
+		return -1
+	var best: int = -1
+	var best_distance: float = INF
+	for index: int in range(centers.size()):
+		var distance: float = absf(centers[index] - viewport_pos.x)
+		if distance < best_distance:
+			best_distance = distance
+			best = index
+	return best
+
+
+func _container_to_viewport_ratio() -> Vector2:
+	if _viewport == null:
+		return Vector2.ZERO
+	var container_size: Vector2 = size
+	if container_size.x <= 0.0 or container_size.y <= 0.0:
+		return Vector2.ZERO
+	return Vector2(
+		float(_viewport.size.x) / container_size.x,
+		float(_viewport.size.y) / container_size.y
+	)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not _active or not _built:
+		return
+	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return
+	var mouse: InputEventMouse = event as InputEventMouse
+	var index: int = pick_variant_at(mouse.position)
+	if index < 0:
+		return
+	if event is InputEventMouseButton:
+		var button: InputEventMouseButton = event as InputEventMouseButton
+		if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+			variant_clicked.emit(index)
+	else:
+		variant_hovered.emit(index)
 
 
 func _process(delta: float) -> void:
@@ -324,19 +404,19 @@ func _build_ring(
 
 
 func _build_camera() -> void:
-	var camera: Camera3D = Camera3D.new()
-	camera.name = "PreviewCamera"
-	camera.fov = _camera_fov
-	camera.near = 0.1
-	camera.far = 80.0
-	camera.position = _camera_position
-	_stage.add_child(camera)
-	camera.look_at_from_position(
+	_camera = Camera3D.new()
+	_camera.name = "PreviewCamera"
+	_camera.fov = _camera_fov
+	_camera.near = 0.1
+	_camera.far = 80.0
+	_camera.position = _camera_position
+	_stage.add_child(_camera)
+	_camera.look_at_from_position(
 		_camera_position,
 		_camera_target,
 		Vector3.UP
 	)
-	camera.make_current()
+	_camera.make_current()
 
 
 func _refresh_selection_visuals() -> void:
