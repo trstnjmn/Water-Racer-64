@@ -42,6 +42,7 @@ func _init() -> void:
 	await _test_countdown_ui()
 	await _test_multiplayer_menu()
 	await _test_watercraft_select()
+	await _test_watercraft_split_select()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -963,7 +964,13 @@ func _test_watercraft_select() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	screen.call("refresh_localization")
 	screen.call("_on_confirm_pressed")
-	_check(confirmed[0] and not bool(screen.visible), "watercraft: confirm emits and closes")
+	_check(
+		not confirmed[0] and bool(screen.visible) and screen.is_slot_ready(0)
+		and not screen.is_slot_ready(1),
+		"watercraft: first player confirms alone, match keeps waiting"
+	)
+	screen.call("_on_player_confirm_pressed", 1)
+	_check(confirmed[0] and not bool(screen.visible), "watercraft: all players ready emits and closes")
 	if preview != null:
 		var closed_viewport: SubViewport = preview.get("_viewport") as SubViewport
 		_check(
@@ -974,6 +981,167 @@ func _test_watercraft_select() -> void:
 	screen.show_select(slots)
 	screen.call("_on_back_pressed")
 	_check(cancelled[0] and not bool(screen.visible), "watercraft: back emits and closes")
+	screen.queue_free()
+	await process_frame
+
+
+## Splitscreen-Auswahl: eigener Bereich und Bestaetigung pro Spieler/Device.
+func _test_watercraft_split_select() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	settings.set_watercraft_slot(0, 1)
+	settings.set_watercraft_slot(1, 2)
+	settings.set_watercraft_slot(2, 0)
+	settings.set_watercraft_slot(3, 1)
+	var screen: WatercraftSelect = WatercraftSelect.new()
+	root.add_child(screen)
+	await process_frame
+	screen.setup(settings)
+	var confirmed: Array[int] = [0]
+	var cancelled: Array[int] = [0]
+	screen.confirmed.connect(func() -> void: confirmed[0] += 1)
+	screen.cancelled.connect(func() -> void: cancelled[0] += 1)
+
+	var all_slots: Array[int] = [0, 1, 2, 3]
+	screen.show_select(all_slots, true)
+	await process_frame
+	_check(screen.is_split_layout(), "watercraft split: split layout active for 4 players")
+	var panels: Dictionary = screen.get("_panel_frames") as Dictionary
+	var previews: Dictionary = screen.get("_previews") as Dictionary
+	var panel_grid: GridContainer = screen.get("_panel_grid") as GridContainer
+	_check(panels.size() == 4, "watercraft split: four player areas")
+	_check(previews.size() == 4, "watercraft split: each player area has a 3D preview")
+	_check(
+		panel_grid != null and panel_grid.columns == 2,
+		"watercraft split: 4 areas in a 2x2 grid"
+	)
+	var split_cards: Array = screen.get("_cards") as Array
+	_check(split_cards.size() == 12, "watercraft split: three cards per player")
+	for slot: int in all_slots:
+		var panel: Control = screen.get_player_panel(slot)
+		_check(panel != null and panel.is_inside_tree(), "watercraft split: panel %d visible" % (slot + 1))
+		var preview: WatercraftPreview = screen.get_player_preview(slot)
+		_check(preview != null, "watercraft split: preview %d exists" % (slot + 1))
+		if preview != null:
+			_check(bool(preview.get("_compact")), "watercraft split: preview %d uses compact framing" % (slot + 1))
+			var expected: int = settings.get_watercraft_slot(slot)
+			var only_own: bool = preview.is_variant_selected(expected)
+			for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
+				if variant != expected and preview.is_variant_selected(variant):
+					only_own = false
+			_check(only_own, "watercraft split: preview %d highlights own rider" % (slot + 1))
+
+	# Eigene Eingabegeraete: P1 Tastatur, P2-P4 je eigenes Joypad.
+	var key_right: InputEventKey = InputEventKey.new()
+	key_right.physical_keycode = KEY_RIGHT
+	key_right.pressed = true
+	screen.call("_input", key_right)
+	_check(settings.get_watercraft_slot(0) == 2, "watercraft split: P1 keyboard changes rider")
+	var pad2_left: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad2_left.device = 1
+	pad2_left.button_index = JOY_BUTTON_DPAD_LEFT
+	pad2_left.pressed = true
+	screen.call("_input", pad2_left)
+	_check(settings.get_watercraft_slot(1) == 1, "watercraft split: P2 joypad changes own rider")
+	var pad3_right: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad3_right.device = 2
+	pad3_right.button_index = JOY_BUTTON_DPAD_RIGHT
+	pad3_right.pressed = true
+	screen.call("_input", pad3_right)
+	_check(settings.get_watercraft_slot(2) == 1, "watercraft split: P3 joypad changes own rider")
+	var pad4_right: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad4_right.device = 3
+	pad4_right.button_index = JOY_BUTTON_DPAD_RIGHT
+	pad4_right.pressed = true
+	screen.call("_input", pad4_right)
+	_check(settings.get_watercraft_slot(3) == 2, "watercraft split: P4 joypad changes own rider")
+	_check(
+		settings.get_watercraft_slot(0) == 2 and settings.get_watercraft_slot(1) == 1
+		and settings.get_watercraft_slot(2) == 1 and settings.get_watercraft_slot(3) == 2,
+		"watercraft split: devices do not cross-select"
+	)
+	var preview0: WatercraftPreview = screen.get_player_preview(0)
+	var preview1: WatercraftPreview = screen.get_player_preview(1)
+	_check(
+		preview0 != null and preview0.is_variant_selected(2)
+		and not preview0.is_variant_selected(1),
+		"watercraft split: P1 preview follows own selection"
+	)
+	_check(
+		preview1 != null and preview1.is_variant_selected(1)
+		and not preview1.is_variant_selected(2),
+		"watercraft split: P2 preview follows own selection"
+	)
+
+	# Jeder bestaetigt einzeln; erst wenn alle fertig sind startet das Match.
+	var key_enter: InputEventKey = InputEventKey.new()
+	key_enter.physical_keycode = KEY_ENTER
+	key_enter.pressed = true
+	screen.call("_input", key_enter)
+	_check(
+		screen.visible and screen.is_slot_ready(0) and not screen.is_slot_ready(1)
+		and confirmed[0] == 0,
+		"watercraft split: P1 confirms, match waits for others"
+	)
+	var cards_before: int = settings.get_watercraft_slot(0)
+	screen.call("_on_card_pressed", 0, 0)
+	_check(
+		settings.get_watercraft_slot(0) == cards_before,
+		"watercraft split: confirmed player cannot change rider"
+	)
+	var pad2_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad2_a.device = 1
+	pad2_a.button_index = JOY_BUTTON_A
+	pad2_a.pressed = true
+	screen.call("_input", pad2_a)
+	_check(
+		screen.visible and screen.is_slot_ready(1) and confirmed[0] == 0,
+		"watercraft split: P2 confirms independently"
+	)
+	var pad3_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad3_a.device = 2
+	pad3_a.button_index = JOY_BUTTON_A
+	pad3_a.pressed = true
+	screen.call("_input", pad3_a)
+	_check(
+		screen.visible and screen.is_slot_ready(2) and confirmed[0] == 0,
+		"watercraft split: P3 confirms independently"
+	)
+	var pad4_a: InputEventJoypadButton = InputEventJoypadButton.new()
+	pad4_a.device = 3
+	pad4_a.button_index = JOY_BUTTON_A
+	pad4_a.pressed = true
+	screen.call("_input", pad4_a)
+	_check(
+		confirmed[0] == 1 and not screen.visible,
+		"watercraft split: last confirmation starts match"
+	)
+	for slot: int in all_slots:
+		var closed_preview: WatercraftPreview = screen.get_player_preview(slot)
+		if closed_preview != null:
+			var viewport: SubViewport = closed_preview.get("_viewport") as SubViewport
+			_check(
+				viewport != null
+				and viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+				"watercraft split: preview %d stops rendering when closed" % (slot + 1)
+			)
+
+	# Zwei Spieler => zwei Bereiche; B macht eine Bestaetigung rueckgaengig.
+	var duo_slots: Array[int] = [0, 1]
+	screen.show_select(duo_slots, true)
+	await process_frame
+	var duo_panels: Dictionary = screen.get("_panel_frames") as Dictionary
+	var duo_previews: Dictionary = screen.get("_previews") as Dictionary
+	_check(
+		screen.is_split_layout() and duo_panels.size() == 2 and duo_previews.size() == 2,
+		"watercraft split: two players get two areas"
+	)
+	screen.call("_on_player_confirm_pressed", 0)
+	_check(screen.is_slot_ready(0) and confirmed[0] == 1, "watercraft split: P1 ready in duo")
+	screen.call("_on_player_back_pressed", 0)
+	_check(not screen.is_slot_ready(0) and screen.visible, "watercraft split: back unlocks own ready")
+	screen.call("_on_back_pressed")
+	_check(cancelled[0] == 1 and not screen.visible, "watercraft split: back cancels selection")
 	screen.queue_free()
 	await process_frame
 

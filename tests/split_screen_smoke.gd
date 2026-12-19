@@ -17,6 +17,15 @@ func _check(condition: bool, label: String) -> void:
 		printerr("FAIL  ", label)
 
 
+func screen_still_open(game: Node) -> bool:
+	var screen: WatercraftSelect = game.get("_watercraft_select") as WatercraftSelect
+	return (
+		screen != null and bool(screen.visible)
+		and bool(game.get("_watercraft_selection_open"))
+		and paused
+	)
+
+
 func _init() -> void:
 	await _test_layout()
 	await _test_roster_and_wiring()
@@ -161,11 +170,22 @@ func _test_roster_and_wiring() -> void:
 	if select_screen != null:
 		var select_cards: Array = select_screen.get("_cards") as Array
 		_check(select_cards.size() == 6, "selection: split shows a row per human slot")
+		_check(select_screen.is_split_layout(), "selection: split layout active for 2 views")
+		_check(
+			(select_screen.get("_panel_frames") as Dictionary).size() == 2
+			and (select_screen.get("_previews") as Dictionary).size() == 2,
+			"selection: two player areas with own previews"
+		)
 		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.DOLPHIN)
 		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.SHARK)
-		select_screen.call("_on_confirm_pressed")
+		select_screen.call("_on_player_confirm_pressed", 0)
+		_check(
+			paused and bool(select_screen.visible) and not bool(game.get("_simulation_running")),
+			"selection: first ready player does not start match"
+		)
+		select_screen.call("_on_player_confirm_pressed", 1)
 	await process_frame
-	_check(not paused, "selection: confirm unpauses match")
+	_check(not paused, "selection: all ready players start match")
 	_check(
 		int(audio.call("get_last_prerace_event")) >= 0
 		and AudioManager.PRERACE_VOICE_EVENTS.has(int(audio.call("get_last_prerace_event"))),
@@ -239,7 +259,8 @@ func _test_roster_and_wiring() -> void:
 	)
 	if select_screen != null:
 		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.SHARK)
-		select_screen.call("_on_confirm_pressed")
+		select_screen.call("_on_player_confirm_pressed", 0)
+		select_screen.call("_on_player_confirm_pressed", 1)
 	await process_frame
 	_check((skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK, "selection: restart applies new choice")
 	_check(bool(game.get("_simulation_running")), "menu: restart resumes clock")
@@ -352,9 +373,19 @@ func _test_roster_and_wiring() -> void:
 	if select_screen != null:
 		var multi_cards: Array = select_screen.get("_cards") as Array
 		_check(multi_cards.size() == 6, "selection: two human split rows")
+		_check(select_screen.is_split_layout(), "selection: multiplayer split uses split areas")
+		_check(
+			(select_screen.get("_panel_frames") as Dictionary).size() == 2,
+			"selection: multiplayer split shows two areas"
+		)
 		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.SHARK)
 		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.DOLPHIN)
-		select_screen.call("_on_confirm_pressed")
+		select_screen.call("_on_player_confirm_pressed", 0)
+		_check(
+			screen_still_open(game),
+			"selection: multiplayer waits for second player"
+		)
+		select_screen.call("_on_player_confirm_pressed", 1)
 	await process_frame
 	_check(
 		(skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK
@@ -383,7 +414,8 @@ func _test_roster_and_wiring() -> void:
 		"selection: opens before three-slot split match"
 	)
 	if select_screen != null:
-		select_screen.call("_on_confirm_pressed")
+		select_screen.call("_on_player_confirm_pressed", 0)
+		select_screen.call("_on_player_confirm_pressed", 1)
 	await process_frame
 	await process_frame
 	_check(
@@ -393,6 +425,56 @@ func _test_roster_and_wiring() -> void:
 	_check(
 		bool(game.get("_camera").get("use_input")) == false,
 		"split: main camera stays released with 3 slots"
+	)
+
+	# 4 menschliche Spieler mit Split: 4 Auswahlbereiche, 4 Bestaetigungen.
+	settings.set_multiplayer_players(4)
+	settings.set_multiplayer_split(true)
+	for slot_index: int in range(4):
+		settings.set_slot_human(slot_index, true)
+	game.call("_on_multiplayer_start")
+	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: opens before four-player split match"
+	)
+	if select_screen != null:
+		var four_cards: Array = select_screen.get("_cards") as Array
+		_check(select_screen.is_split_layout(), "selection: four-player split layout active")
+		_check(
+			(select_screen.get("_panel_frames") as Dictionary).size() == 4
+			and (select_screen.get("_previews") as Dictionary).size() == 4,
+			"selection: four-player split shows four areas"
+		)
+		_check(four_cards.size() == 12, "selection: four-player split has 12 cards")
+		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.DOLPHIN)
+		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.JETSKI)
+		select_screen.call("_on_card_pressed", 2, JetSki.Watercraft.SHARK)
+		select_screen.call("_on_card_pressed", 3, JetSki.Watercraft.DOLPHIN)
+		screen_still_open(game)
+		select_screen.call("_on_player_confirm_pressed", 0)
+		_check(screen_still_open(game), "selection: four-player waits after P1 ready")
+		select_screen.call("_on_player_confirm_pressed", 1)
+		_check(screen_still_open(game), "selection: four-player waits after P2 ready")
+		select_screen.call("_on_player_confirm_pressed", 2)
+		_check(screen_still_open(game), "selection: four-player waits after P3 ready")
+		select_screen.call("_on_player_confirm_pressed", 3)
+	await process_frame
+	await process_frame
+	_check(
+		select_screen != null and not bool(select_screen.visible),
+		"selection: four-player starts after P4 ready"
+	)
+	_check(
+		(split.get("_cameras") as Array).size() == 4,
+		"split: four views for four active slots"
+	)
+	_check(
+		(skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.DOLPHIN
+		and (skis[1] as JetSki).get_watercraft_variant() == JetSki.Watercraft.JETSKI
+		and (skis[2] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK
+		and (skis[3] as JetSki).get_watercraft_variant() == JetSki.Watercraft.DOLPHIN,
+		"selection: four-player choices reach all four hulls"
 	)
 
 	game.queue_free()

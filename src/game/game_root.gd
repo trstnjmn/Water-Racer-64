@@ -1033,7 +1033,11 @@ func _open_watercraft_selection() -> void:
 		_split_screen.call("deactivate")
 	if _camera != null:
 		_camera.call("set_countdown_hold", false)
-	_watercraft_select.call("show_select", _watercraft_slots_for_selection())
+	_watercraft_select.call(
+		"show_select",
+		_watercraft_slots_for_selection(),
+		_watercraft_selection_uses_split()
+	)
 	if _audio != null:
 		_audio.call("play_music_track", AudioManager.MusicTrack.WATERCRAFT_SELECT, 0.35)
 		_audio.call("play_watercraft_select_voice")
@@ -1059,6 +1063,21 @@ func _watercraft_slots_for_selection() -> Array[int]:
 	if slots.is_empty():
 		slots.append(0)
 	return slots
+
+
+## Splitscreen-Modi bekommen pro menschlichem Spieler einen eigenen
+## Auswahlbereich mit separater Bestaetigung. Nicht-Split teilt sich weiterhin
+## ein Panel mit einer Zeile pro Spieler.
+func _watercraft_selection_uses_split() -> bool:
+	if _settings == null:
+		return false
+	match _settings.mode:
+		MatchManager.Mode.LOCAL_SPLIT:
+			return _settings.local_players >= 2
+		MatchManager.Mode.LOCAL:
+			return _settings.multiplayer_split
+		_:
+			return false
 
 
 func _apply_watercraft_selection() -> void:

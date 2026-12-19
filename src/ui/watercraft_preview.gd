@@ -32,7 +32,17 @@ const WAVE_SHAPE: Array[Vector4] = [
 
 var _built: bool = false
 var _active: bool = false
+var _compact: bool = false
 var _time: float = 0.0
+var _model_size: float = MODEL_SIZE
+var _model_base_y: float = MODEL_BASE_Y
+var _model_spacing: float = MODEL_SPACING
+var _label_height: float = 2.2
+var _viewport_initial_size: Vector2i = Vector2i(470, 430)
+var _water_segments: Vector2i = Vector2i(84, 72)
+var _camera_position: Vector3 = Vector3(0.0, 3.1, 9.6)
+var _camera_target: Vector3 = Vector3(0.0, 0.55, 0.0)
+var _camera_fov: float = 38.0
 var _viewport: SubViewport
 var _stage: Node3D
 var _water_material: ShaderMaterial
@@ -50,16 +60,39 @@ func _init() -> void:
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
 func _ready() -> void:
-	setup()
+	setup(_compact)
 
 
-func setup() -> void:
+## Muss vor dem Einhaengen in den Baum aufgerufen werden, damit _ready() die
+## kompakte Geometrie direkt aufbaut.
+func configure_compact(compact: bool) -> void:
+	if _built:
+		return
+	_compact = compact
+
+
+## [param compact] verkleinert Abstand, Wasseraufloesung und Kamera fuer die
+## geteilten Spielerbereiche, ohne die Vorschau in der Einzelansicht zu aendern.
+func setup(compact: bool = false) -> void:
 	if _built:
 		return
 	_built = true
+	_compact = compact
+	if _compact:
+		_model_size = 2.15
+		_model_base_y = -0.15
+		_model_spacing = 2.05
+		_label_height = 1.9
+		_viewport_initial_size = Vector2i(560, 170)
+		_water_segments = Vector2i(52, 26)
+		_camera_position = Vector3(0.0, 2.35, 5.8)
+		_camera_target = Vector3(0.0, 0.45, 0.0)
+		_camera_fov = 34.0
 	set_process(false)
 	_build_viewport()
 	_build_environment()
@@ -120,7 +153,7 @@ func _build_viewport() -> void:
 	_viewport = SubViewport.new()
 	_viewport.name = "PreviewWorld"
 	_viewport.own_world_3d = true
-	_viewport.size = Vector2i(470, 430)
+	_viewport.size = _viewport_initial_size
 	_viewport.msaa_3d = Viewport.MSAA_4X
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_viewport.gui_disable_input = true
@@ -166,8 +199,8 @@ func _build_environment() -> void:
 func _build_water() -> void:
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(42.0, 36.0)
-	plane.subdivide_width = 84
-	plane.subdivide_depth = 72
+	plane.subdivide_width = _water_segments.x
+	plane.subdivide_depth = _water_segments.y
 
 	_water_material = ShaderMaterial.new()
 	_water_material.shader = PREVIEW_WATER_SHADER
@@ -189,8 +222,9 @@ func _build_models() -> void:
 	models_root.name = "RiderModels"
 	_stage.add_child(models_root)
 
+	var ring_scale: float = _model_size / MODEL_SIZE
 	for index: int in range(WATERCRAFT_COUNT):
-		var x_position: float = (float(index) - 1.0) * MODEL_SPACING
+		var x_position: float = (float(index) - 1.0) * _model_spacing
 		_positions.append(Vector3(x_position, 0.0, 0.0))
 
 		var holder: Node3D = Node3D.new()
@@ -201,7 +235,9 @@ func _build_models() -> void:
 		_holders.append(holder)
 
 		var model_file: String = JetSki.WATERCRAFT_MODEL_FILES[index]
-		var model: Node3D = ModelLoader.attach(holder, model_file, MODEL_SIZE, MODEL_BASE_Y)
+		var model: Node3D = ModelLoader.attach(
+			holder, model_file, _model_size, _model_base_y
+		)
 		if model != null:
 			model.name = "RiderModel"
 		else:
@@ -209,8 +245,8 @@ func _build_models() -> void:
 			holder.add_child(fallback)
 
 		var contact_ring: MeshInstance3D = _build_ring(
-			0.96,
-			0.86,
+			0.96 * ring_scale,
+			0.86 * ring_scale,
 			WlPalette.alpha(WlPalette.CYAN_SOFT, 0.22),
 			"WaterRing"
 		)
@@ -218,8 +254,8 @@ func _build_models() -> void:
 		holder.add_child(contact_ring)
 
 		var highlight: MeshInstance3D = _build_ring(
-			1.18,
-			1.04,
+			1.18 * ring_scale,
+			1.04 * ring_scale,
 			WlPalette.alpha(WlPalette.CYAN, 0.85),
 			"HighlightRing"
 		)
@@ -234,7 +270,7 @@ func _build_models() -> void:
 		label.font = WlType.font_mono()
 		label.font_size = 64
 		label.pixel_size = 0.0045
-		label.position = Vector3(0.0, 2.2, 0.0)
+		label.position = Vector3(0.0, _label_height, 0.0)
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.outline_size = 16
@@ -290,14 +326,14 @@ func _build_ring(
 func _build_camera() -> void:
 	var camera: Camera3D = Camera3D.new()
 	camera.name = "PreviewCamera"
-	camera.fov = 38.0
+	camera.fov = _camera_fov
 	camera.near = 0.1
 	camera.far = 80.0
-	camera.position = Vector3(0.0, 3.1, 9.6)
+	camera.position = _camera_position
 	_stage.add_child(camera)
 	camera.look_at_from_position(
-		Vector3(0.0, 3.1, 9.6),
-		Vector3(0.0, 0.55, 0.0),
+		_camera_position,
+		_camera_target,
 		Vector3.UP
 	)
 	camera.make_current()
