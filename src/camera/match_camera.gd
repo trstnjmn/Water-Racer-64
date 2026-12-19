@@ -30,6 +30,10 @@ extends Camera3D
 @export var ball_cam_look_delay: float = 1.5
 @export var car_cam_look_ahead: float = 8.0
 @export var car_cam_look_drop: float = 1.0
+## Eigener Gamepad-Kanal dieser Kamera. -1 = Tastatur + Pad 0.
+## use_input = false deaktiviert die Kamera, wenn ein anderer View den Input besitzt.
+@export var input_device: int = -1
+@export var use_input: bool = true
 
 var simulation_time: float = 0.0
 
@@ -118,9 +122,6 @@ func set_countdown_hold(enabled: bool) -> void:
 func _process(delta: float) -> void:
 	if _jet_ski == null:
 		return
-
-	if Input.is_action_just_pressed("ball_cam_toggle"):
-		_toggle_ball_cam()
 
 	_update_look_offset(delta)
 	_update_mode_blend(delta)
@@ -234,7 +235,7 @@ func _update_fov(delta: float) -> void:
 
 
 func _update_look_offset(delta: float) -> void:
-	var stick: Vector2 = _get_right_stick()
+	var stick: Vector2 = _get_right_stick() if use_input else Vector2.ZERO
 	var stick_active: bool = stick.length_squared() > 0.0001
 
 	# Rocket League style: looking with the right stick temporarily suspends ball
@@ -256,11 +257,32 @@ func _update_look_offset(delta: float) -> void:
 	_look_offset.y = clampf(_look_offset.y, -max_look_pitch_down, max_look_pitch_up)
 
 
+## Nur der dieser Kamera zugewiesene Spieler darf Ball-Cam und Look bedienen.
+func _unhandled_input(event: InputEvent) -> void:
+	if not use_input:
+		return
+	if event is InputEventKey:
+		if input_device > 0:
+			return
+		var key: InputEventKey = event as InputEventKey
+		if (
+			key.pressed and not key.is_echo()
+			and key.physical_keycode == KEY_C
+		):
+			_toggle_ball_cam()
+	elif event is InputEventJoypadButton:
+		var button: InputEventJoypadButton = event as InputEventJoypadButton
+		if button.button_index != JOY_BUTTON_Y or not button.pressed:
+			return
+		var expected: int = input_device if input_device >= 0 else 0
+		if button.device == expected:
+			_toggle_ball_cam()
+
+
 func _get_right_stick() -> Vector2:
-	var joypads: Array[int] = Input.get_connected_joypads()
-	if joypads.is_empty():
+	var device: int = input_device if input_device >= 0 else 0
+	if not Input.get_connected_joypads().has(device):
 		return Vector2.ZERO
-	var device: int = joypads[0]
 	return Vector2(
 		_apply_axis_deadzone(Input.get_joy_axis(device, JOY_AXIS_RIGHT_X)),
 		_apply_axis_deadzone(Input.get_joy_axis(device, JOY_AXIS_RIGHT_Y))

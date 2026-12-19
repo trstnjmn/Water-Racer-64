@@ -9,6 +9,7 @@ signal start_requested
 signal resume_requested
 signal quit_requested
 signal options_requested
+signal multiplayer_requested
 
 const TITLE_TEXT: String = "WAVE LEAGUE"
 const PANEL_WIDTH: float = 680.0
@@ -173,11 +174,14 @@ func _make_label(text: String, font_size: int) -> Label:
 
 
 func _on_mode_selected(index: int) -> void:
-	if _settings != null:
-		_settings.set_mode(index)
-	var audio: AudioManager = AudioManager.instance
-	if audio != null:
-		audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
+	if index == 2:
+		multiplayer_requested.emit()
+	else:
+		if _settings != null:
+			_settings.set_mode(index)
+		var audio: AudioManager = AudioManager.instance
+		if audio != null:
+			audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
 
 
 func _on_start_pressed() -> void:

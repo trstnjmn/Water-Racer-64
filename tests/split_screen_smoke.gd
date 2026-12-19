@@ -117,6 +117,23 @@ func _test_roster_and_wiring() -> void:
 	_check(decor != null and decor.visible, "roster: coastal decor stays with 2 split players")
 	var cameras: Array = split.get("_cameras") as Array
 	_check(cameras.size() == 2, "roster: 2 views for 2 local players")
+	_check(not bool(game.get("_camera").get("use_input")), "input: main camera released in split")
+	for index: int in range(cameras.size()):
+		var view_camera: MatchCamera = cameras[index] as MatchCamera
+		_check(view_camera.input_device == index, "input: view %d has its own pad channel" % index)
+		_check(view_camera.use_input, "input: view %d listens" % index)
+	settings.set_camera_fov(80.0)
+	game.call("_on_settings_changed")
+	_check(
+		(cameras[0] as MatchCamera).base_fov == 80.0,
+		"input: camera settings reach split views"
+	)
+	var throttle_events: Array[InputEvent] = InputMap.action_get_events(&"throttle")
+	var scoped: bool = true
+	for event: InputEvent in throttle_events:
+		if event is InputEventJoypadMotion and (event as InputEventJoypadMotion).device != 0:
+			scoped = false
+	_check(scoped, "input: joypad actions scoped to pad 0")
 	_check(not paused, "roster: tree unpaused")
 
 	for index: int in range(skis.size()):
@@ -130,8 +147,24 @@ func _test_roster_and_wiring() -> void:
 	_check((game.get("_startup_voice_timer") as Timer).is_stopped(), "startup: voice cancelled on start")
 	var stats: Array = manager.call("get_stats") as Array
 	_check(stats.size() == 4, "match: stats for all four participants")
+	await process_frame
+	await process_frame
 	var viewports: Array[Node] = split.find_children("*", "SubViewport", true, false)
 	_check(viewports.size() == 2, "match: 2 live viewports")
+	# Regression: SplitScreen lag unter Node3D bei 0x0 -> Views rendern nur 2x2.
+	_check(
+		split.size.x > 100.0 and split.size.y > 100.0,
+		"layout: split overlay fills viewport"
+	)
+	var live_viewport: SubViewport = viewports[0] as SubViewport
+	_check(
+		live_viewport.size.x > 100 and live_viewport.size.y > 100,
+		"layout: split viewport has real render size"
+	)
+	_check(
+		split.get_parent() is CanvasLayer,
+		"layout: split lives under a CanvasLayer"
+	)
 
 	# Rueckkehr ins Hauptmenue: Match und Simulation muessen wirklich stehen.
 	settings.set_gimmick(GimmickManager.Gimmick.WHALE, true)
@@ -216,11 +249,67 @@ func _test_roster_and_wiring() -> void:
 
 	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
 	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")
+	_check(bool(game.get("_camera").get("use_input")), "input: main camera listens outside split")
 	manager.call("trigger_end_match", MatchManager.TEAM_A)
 	await process_frame
 	_check(
 		int(audio.call("current_music_track")) == AudioManager.MusicTrack.SPLIT_RESULTS,
 		"music: vs_finish on results"
+	)
+
+	# Neuer LOCAL-Modus: 3 Slots, P3 Bot, kein Split.
+	settings.set_mode(MatchManager.Mode.LOCAL)
+	settings.set_multiplayer_players(3)
+	settings.set_multiplayer_split(false)
+	settings.set_slot_human(0, true)
+	settings.set_slot_human(1, true)
+	settings.set_slot_human(2, false)
+	game.set("_match_active", true)
+	game.call("_apply_mode", MatchManager.Mode.LOCAL)
+	await process_frame
+	var active_hulls: int = 0
+	for ski: JetSki in skis:
+		if not bool(ski.get("_parked")):
+			active_hulls += 1
+	_check(active_hulls == 3, "local: three active hulls")
+	_check(not bool(split.call("is_active")), "local: shared screen without split")
+	_check(bool(game.get("_camera").get("use_input")), "local: main camera active")
+	var bot_slot2: Node = game.call("_bot_for_slot", 2)
+	_check(
+		bot_slot2 != null and bot_slot2.is_physics_processing(),
+		"local: bot drives non-human slot"
+	)
+
+	# Echter Menuepfad: Mehrspieler-Start mit Split muss Views aktivieren.
+	settings.set_multiplayer_split(true)
+	settings.set_multiplayer_players(2)
+	game.call("_on_multiplayer_start")
+	await process_frame
+	_check(bool(split.call("is_active")), "split: menu start activates views")
+	_check((split.get("_cameras") as Array).size() >= 2, "split: menu start builds cameras")
+	_check(not bool(game.get("_camera").get("current")), "split: main camera released")
+	await process_frame
+	await process_frame
+	var menu_viewports_live: Array[Node] = split.find_children("*", "SubViewport", true, false)
+	_check(
+		not menu_viewports_live.is_empty()
+		and (menu_viewports_live[0] as SubViewport).size.x > 100,
+		"split: menu start renders viewports at real size"
+	)
+
+	# 3 aktive Slots mit Split: auch Botslots bekommen eine Ansicht.
+	settings.set_multiplayer_players(3)
+	settings.set_multiplayer_split(true)
+	game.call("_on_multiplayer_start")
+	await process_frame
+	await process_frame
+	_check(
+		(split.get("_cameras") as Array).size() == 3,
+		"split: views for every active slot"
+	)
+	_check(
+		bool(game.get("_camera").get("use_input")) == false,
+		"split: main camera stays released with 3 slots"
 	)
 
 	game.queue_free()

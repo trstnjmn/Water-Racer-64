@@ -1102,11 +1102,12 @@ func _ensure_gamepad_button_fallback(action: StringName, fallback_button: JoyBut
 
 
 func _get_gamepad_axis(axis: JoyAxis) -> float:
-	var joypads: Array[int] = Input.get_connected_joypads()
-	if joypads.is_empty():
+	# Slot 1 nutzt Pad 0 (ueber die InputMap), alle anderen Slots ihren
+	# eigenen Device-Index. Nicht einfach joypads[0]: das waere Pad 2 von P2.
+	var device: int = input_device if input_device >= 0 else 0
+	if not Input.get_connected_joypads().has(device):
 		return 0.0
-
-	var raw: float = Input.get_joy_axis(joypads[0], axis)
+	var raw: float = Input.get_joy_axis(device, axis)
 	if absf(raw) < GAMEPAD_AXIS_DEADZONE:
 		return 0.0
 

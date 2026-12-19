@@ -40,6 +40,7 @@ const PHYSICS_DEBUG_PATH: String = "res://src/debug/physics_debug.gd"
 const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd")
 const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
 const COVER_SPLASH_SCRIPT: GDScript = preload("res://src/ui/cover_splash.gd")
+const MULTIPLAYER_SETUP_SCRIPT: GDScript = preload("res://src/ui/multiplayer_setup.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -91,6 +92,7 @@ var _physics_debug: Node
 var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
 var _cover: CoverSplash
+var _multiplayer_setup: MultiplayerSetup
 var _startup_voice_timer: Timer
 ## Cover/Intro behält seine Startmusik; danach spielt das Hauptmenü options.ogg.
 var _startup_cover_pending: bool = true
@@ -103,6 +105,8 @@ var _saved_ball_cam: bool = false
 ## Slots 1..4 in fixed order; slot 1 is _jet_ski, slot 2 is _opponent_ski.
 var _all_skis: Array[JetSki] = []
 var _extra_bots: Array[Node] = []
+## Tatsaechlich menschlich gesteuerte Slots (nach Pruefung der Gamepads).
+var _local_human_slots: Array[bool] = [false, false, false, false]
 
 
 func _ready() -> void:
@@ -132,6 +136,7 @@ func _ready() -> void:
 	_create_settings()
 	_create_split_screen()
 	_create_menus()
+	_scope_joypad_actions()
 	_create_overlay_screens()
 	_create_gimmick_manager()
 	if DevTools.enabled:
@@ -301,6 +306,8 @@ func _apply_gameplay_options() -> void:
 
 func _on_settings_changed() -> void:
 	_settings.apply_graphics(_water)
+	if _split_screen != null:
+		_split_screen.call("apply_settings", _settings)
 	_apply_gameplay_options()
 	_refresh_localization()
 	if _dev_panel != null:
@@ -419,9 +426,16 @@ func _create_extra_bots() -> void:
 
 
 func _create_split_screen() -> void:
+	# Ein Control direkt unter GameRoot (Node3D) bekommt keine Viewport-Groesse
+	# und bleibt 0x0 — dann rendern die SubViewports nur 2x2 Pixel und der
+	# Splitscreen ist unsichtbar. Deshalb liegt er in einer eigenen CanvasLayer.
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.name = "SplitLayer"
+	layer.layer = 5
+	add_child(layer)
 	_split_screen = SPLIT_SCREEN_SCRIPT.new() as SplitScreen
 	_split_screen.name = "SplitScreen"
-	add_child(_split_screen)
+	layer.add_child(_split_screen)
 	_split_screen.setup(_all_skis, _ball, _settings.local_players)
 
 
@@ -514,8 +528,49 @@ func _create_menus() -> void:
 	add_child(_options_screen)
 	_options_screen.call("setup", _settings)
 	_main_menu.options_requested.connect(_show_options)
+	_main_menu.multiplayer_requested.connect(_show_multiplayer_setup)
+	_multiplayer_setup = MULTIPLAYER_SETUP_SCRIPT.new() as MultiplayerSetup
+	_multiplayer_setup.name = "MultiplayerSetup"
+	add_child(_multiplayer_setup)
+	_multiplayer_setup.setup(_settings)
+	_multiplayer_setup.start_requested.connect(_on_multiplayer_start)
+	_multiplayer_setup.back_requested.connect(_on_multiplayer_back)
 	_pause_menu.options_requested.connect(_show_options)
 	_options_screen.connect("back_requested", _hide_options)
+
+
+## Alle Joypad-Events der InputMap auf Pad 0 festlegen. Sonst steuern die
+## Paeds 2/3 (P3/P4) zusaetzlich Spieler 1 ueber die globalen Actions.
+## P2-P4 lesen ihre Device-Werte direkt in JetSki._gather_assigned_gamepad_controls().
+func _scope_joypad_actions() -> void:
+	for action: StringName in InputMap.get_actions():
+		var joypad_events: Array[InputEvent] = []
+		for event: InputEvent in InputMap.action_get_events(action):
+			if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+				joypad_events.append(event)
+		for event: InputEvent in joypad_events:
+			InputMap.action_erase_event(action, event)
+			event.device = 0
+			InputMap.action_add_event(action, event)
+
+
+func _show_multiplayer_setup() -> void:
+	if _multiplayer_setup == null:
+		return
+	_main_menu.hide_menu()
+	_multiplayer_setup.call("show_setup")
+
+
+func _on_multiplayer_back() -> void:
+	if _multiplayer_setup != null:
+		_multiplayer_setup.call("hide_setup")
+	_main_menu.show_menu(_match_started)
+	_main_menu.call_deferred("refocus")
+
+
+func _on_multiplayer_start() -> void:
+	_settings.set_mode(MatchManager.Mode.LOCAL)
+	_start_match()
 
 
 func _show_options() -> void:
@@ -593,6 +648,7 @@ func _refresh_localization() -> void:
 		_goal_celebration as CanvasLayer,
 		_training_overlay as CanvasLayer,
 		_update_dialog as CanvasLayer,
+		_multiplayer_setup as CanvasLayer,
 		_hud as CanvasLayer,
 	]:
 		if is_instance_valid(screen) and screen.has_method("refresh_localization"):
@@ -696,12 +752,18 @@ func _ensure_menu_input_actions() -> void:
 func _build_teams(mode: int) -> Dictionary:
 	var team_a: Array[JetSki] = []
 	var team_b: Array[JetSki] = []
-	if mode == MatchManager.Mode.LOCAL_SPLIT:
-		var count: int = clampi(_settings.local_players, 2, 4)
-		# _apply_split_players() entparkt bei fill_bots ausnahmslos alle vier
-		# Slots; das Roster muss dieselbe Anzahl abdecken, sonst bleibt P4
-		# sichtbar und bot-gesteuert, aber ohne Team/Kickoff/Stats.
-		var active_count: int = _all_skis.size() if _settings.fill_bots else count
+	if mode == MatchManager.Mode.LOCAL or mode == MatchManager.Mode.LOCAL_SPLIT:
+		var count: int = (
+			clampi(_settings.multiplayer_players, 2, 4)
+			if mode == MatchManager.Mode.LOCAL
+			else clampi(_settings.local_players, 2, 4)
+		)
+		# Der alte Split-Pfad entparkt bei fill_bots alle vier Slots; das Roster
+		# muss dieselbe Anzahl abdecken, sonst bleibt P4 ohne Team/Stats.
+		var active_count: int = (
+			count if mode == MatchManager.Mode.LOCAL
+			else (_all_skis.size() if _settings.fill_bots else count)
+		)
 		for index: int in range(mini(active_count, _all_skis.size())):
 			var ski: JetSki = _all_skis[index]
 			if not is_instance_valid(ski) or not ski.visible:
@@ -722,13 +784,86 @@ func _build_teams(mode: int) -> Dictionary:
 	return {"a": team_a, "b": team_b}
 
 
+## Mehrspieler-Roster: pro Slot Mensch oder Bot. Ein Slot ab 1 wird nur dann
+## als Mensch uebernommen, wenn der zugehoerige Gamepad realmente verbunden ist;
+## sonst faehrt ein Bot (sonst waere die Kamera nicht steuerbar).
+func _apply_local_roster() -> void:
+	var count: int = clampi(_settings.multiplayer_players, 2, 4)
+	var pads: Array[int] = Input.get_connected_joypads()
+	for index: int in range(_all_skis.size()):
+		var ski: JetSki = _all_skis[index]
+		var active: bool = index < count
+		var human: bool = active and _settings.is_slot_human(index)
+		if index > 0 and human and not pads.has(index):
+			human = false
+		_local_human_slots[index] = human
+		ski.call("set_parked", not active)
+		ski.set("is_player_controlled", human)
+		ski.call("set_player_input", index, -1 if index == 0 else index)
+	_update_decor_visibility()
+
+
+func _bot_for_slot(index: int) -> Node:
+	match index:
+		0:
+			return _bot_a
+		1:
+			return _bot
+		2:
+			return _extra_bots[0] if _extra_bots.size() > 0 else null
+		_:
+			return _extra_bots[1] if _extra_bots.size() > 1 else null
+
+
+func _apply_local_mode(split: bool) -> void:
+	var teams: Dictionary = _build_teams(MatchManager.Mode.LOCAL)
+	_arena.call("set_participants", _ball, teams["a"], teams["b"])
+	_match_manager.call("set_teams", teams["a"], teams["b"])
+	_match_manager.call("set_mode", MatchManager.Mode.LOCAL)
+	var focus: JetSki = _jet_ski
+	var use_split: bool = split
+	if split:
+		# Jeder aktive Slot bekommt eine Ansicht — auch bot-gesteuerte. Sonst
+		# fehlt z. B. bei nur einem Gamepad die P2-Ansicht komplett.
+		var views: int = clampi(_settings.multiplayer_players, 2, 4)
+		if int(_split_screen.get("_player_count")) != views:
+			_split_screen.setup(_all_skis, _ball, views)
+		if (_split_screen.get("_cameras") as Array).is_empty():
+			push_warning("Split requested but no view cameras were built; using single view")
+			use_split = false
+	if use_split:
+		_split_screen.activate()
+		_camera.current = false
+		_camera.set("use_input", false)
+		_hud.visible = false
+	else:
+		_split_screen.deactivate()
+		_camera.current = true
+		_camera.set("use_input", true)
+		_hud.visible = true
+		_camera.call("set_targets", focus, _ball)
+		_camera.call("snap_to_target")
+		_hud.call(
+			"setup", _match_manager, focus, _ball, _camera,
+			_all_skis, _arena, null, focus
+		)
+	_apply_bot_processing()
+
+
 ## Applies the selected mode to every participant before a match starts.
 ## Bot vs. Bot keeps both hulls alive and visible: the "player" hull is driven
 ## by Bot A, so only human input is disabled while its physics, audio and spray
 ## stay active. Camera/HUD follow the team-B bot as the spectator focus.
 func _apply_mode(mode: int) -> void:
-	var split: bool = mode == MatchManager.Mode.LOCAL_SPLIT
+	var split: bool = (
+		mode == MatchManager.Mode.LOCAL_SPLIT
+		or (mode == MatchManager.Mode.LOCAL and _settings.multiplayer_split)
+	)
 	_update_decor_visibility()
+	if mode == MatchManager.Mode.LOCAL:
+		_apply_local_roster()
+		_apply_local_mode(split)
+		return
 	if split:
 		_apply_split_players()
 		var teams: Dictionary = _build_teams(mode)
@@ -737,6 +872,8 @@ func _apply_mode(mode: int) -> void:
 		_match_manager.call("set_mode", mode)
 		_split_screen.activate()
 		_camera.current = false
+		# Die Hauptkamera darf in geteilten Views keinen Input mehr polln.
+		_camera.set("use_input", false)
 		_hud.visible = false
 		_apply_bot_processing()
 		return
@@ -747,6 +884,7 @@ func _apply_mode(mode: int) -> void:
 
 	_split_screen.deactivate()
 	_camera.current = true
+	_camera.set("use_input", true)
 	_hud.visible = true
 	var bot_vs_bot: bool = mode == MatchManager.Mode.BOT_VS_BOT
 	var versus_bot: bool = mode == MatchManager.Mode.ONE_V_ONE or bot_vs_bot
@@ -783,6 +921,7 @@ func _apply_mode(mode: int) -> void:
 func _apply_two_v_two(mode: int) -> void:
 	_split_screen.deactivate()
 	_camera.current = true
+	_camera.set("use_input", true)
 	_hud.visible = true
 	for ski: JetSki in _all_skis:
 		ski.call("set_parked", false)
@@ -814,8 +953,16 @@ func _apply_two_v_two(mode: int) -> void:
 func _update_decor_visibility() -> void:
 	if not is_instance_valid(_coast):
 		return
-	var split: bool = _settings.mode == MatchManager.Mode.LOCAL_SPLIT
-	var players: int = clampi(_settings.local_players, 2, 4)
+	var mode: int = _settings.mode
+	var split: bool = (
+		mode == MatchManager.Mode.LOCAL_SPLIT
+		or (mode == MatchManager.Mode.LOCAL and _settings.multiplayer_split)
+	)
+	var players: int = (
+		clampi(_settings.multiplayer_players, 2, 4)
+		if mode == MatchManager.Mode.LOCAL
+		else clampi(_settings.local_players, 2, 4)
+	)
 	_coast.call("set_decor_visible", not split or players <= 2)
 
 
@@ -861,6 +1008,8 @@ func _start_match() -> void:
 	_match_manager.call("set_match_duration", _settings.duration_sec)
 	_match_manager.call("restart")
 	_settings.apply_all(_camera as MatchCamera)
+	if _split_screen != null:
+		_split_screen.call("apply_settings", _settings)
 	_main_menu.hide_menu()
 	_pause_menu.close()
 	_hide_results()
@@ -874,6 +1023,19 @@ func _start_match() -> void:
 ## Bot processing follows the active mode and only ever runs during a match.
 func _apply_bot_processing() -> void:
 	var mode: int = _settings.mode
+	if mode == MatchManager.Mode.LOCAL:
+		var count: int = clampi(_settings.multiplayer_players, 2, 4)
+		for index: int in range(count):
+			var bot: Node = _bot_for_slot(index)
+			if bot != null:
+				bot.set_physics_process(
+					not _local_human_slots[index] and _match_active
+				)
+		for index: int in range(count, 4):
+			var unused: Node = _bot_for_slot(index)
+			if unused != null:
+				unused.set_physics_process(false)
+		return
 	if mode == MatchManager.Mode.TWO_V_TWO:
 		_bot.set_physics_process(_match_active)
 		_bot_a.set_physics_process(false)

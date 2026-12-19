@@ -5,11 +5,10 @@ extends Control
 signal mode_selected(index: int)
 
 const LABEL_KEYS: Array[String] = [
-	"mode.training", "mode.1v1", "mode.bot_vs_bot", "mode.local", "mode.2v2"
+	"mode.training", "mode.1v1", "mode.multiplayer"
 ]
 const HINT_KEYS: Array[String] = [
-	"mode.hint.training", "mode.hint.1v1", "mode.hint.bot_vs_bot",
-	"mode.hint.local", "mode.hint.2v2"
+	"mode.hint.training", "mode.hint.1v1", "mode.hint.multiplayer"
 ]
 
 var _selected: int = 1
@@ -58,7 +57,7 @@ func _build() -> void:
 
 	var grid: GridContainer = GridContainer.new()
 	grid.name = "ModeGrid"
-	grid.columns = 5
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	root.add_child(grid)

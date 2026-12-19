@@ -31,6 +31,8 @@ enum Mode {
 	BOT_VS_BOT,
 	LOCAL_SPLIT,
 	TWO_V_TWO,
+	## Mehrspieler auf gemeinsamem Bildschirm, Mensch/Bot pro Slot.
+	LOCAL,
 }
 
 const TEAM_A: int = 0

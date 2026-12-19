@@ -23,9 +23,26 @@ var _grid: GridContainer
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Bewusst keine Full-Rect-Anchors: ein Control unter CanvasLayer/Node3D
+	# bekommt in Godot keine automatische Viewport-Groesse und bleibt 0x0
+	# (die SubViewports rendern dann nur 2x2 Pixel). Stattdessen setzen wir
+	# size in _fit_to_viewport() selbst.
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	position = Vector2.ZERO
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	if not get_viewport().size_changed.is_connected(_fit_to_viewport):
+		get_viewport().size_changed.connect(_fit_to_viewport)
+	_fit_to_viewport()
+
+
+## Haelt das Overlay (und das Grid) exakt auf Viewport-Groesse.
+func _fit_to_viewport() -> void:
+	var target: Vector2 = get_viewport_rect().size
+	if size != target:
+		size = target
+	if _grid != null and _grid.size != target:
+		_grid.size = target
 
 
 func setup(skis: Array[JetSki], ball: Node3D, player_count: int) -> void:
@@ -41,11 +58,25 @@ func set_simulation_time(clock: float) -> void:
 			camera.set_simulation_time(clock)
 
 
+## Kamera-Optionen (FOV, Stiffness, Deadzone, Ball-Cam-Default) auf alle
+## View-Kameras anwenden — nicht nur auf die Hauptkamera.
+func apply_settings(settings: MatchSettings) -> void:
+	for camera: MatchCamera in _cameras:
+		if not is_instance_valid(camera):
+			continue
+		camera.base_fov = settings.camera_fov
+		camera.camera_stiffness = settings.camera_stiffness
+		camera.max_look_yaw = 1.75 * settings.look_sensitivity
+		camera.look_deadzone = settings.look_deadzone
+		camera.set_ball_cam_enabled(settings.ball_cam_default)
+
+
 func activate() -> void:
 	visible = true
 	_set_update_mode(SubViewport.UPDATE_ALWAYS)
 	for camera: MatchCamera in _cameras:
 		if is_instance_valid(camera):
+			camera.make_current()
 			camera.snap_to_target()
 
 
@@ -96,6 +127,7 @@ func _build_layout() -> void:
 		if index >= player_count:
 			continue
 		container.add_child(_build_view(index))
+	_fit_to_viewport()
 
 
 func _build_view(index: int) -> SubViewport:
@@ -108,6 +140,9 @@ func _build_view(index: int) -> SubViewport:
 	var camera: MatchCamera = MATCH_CAMERA_SCRIPT.new() as MatchCamera
 	camera.name = "ViewCamera"
 	viewport.add_child(camera)
+	# Jeder View hoert nur auf "seinen" Gamepad-Kanal.
+	camera.input_device = index
+	camera.use_input = true
 	camera.set_targets(_skis[index], _ball)
 	_cameras.append(camera)
 
@@ -151,6 +186,7 @@ func _player_color(index: int) -> Color:
 func _process(_delta: float) -> void:
 	if not visible:
 		return
+	_fit_to_viewport()
 	for index: int in range(_boost_bars.size()):
 		if index >= _skis.size() or _skis[index] == null:
 			continue

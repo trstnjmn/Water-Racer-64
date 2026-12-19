@@ -39,6 +39,7 @@ func _init() -> void:
 	await _test_goal_celebration()
 	await _test_camera_flip()
 	await _test_countdown_ui()
+	await _test_multiplayer_menu()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -694,6 +695,34 @@ func _test_countdown_ui() -> void:
 	overlay.call("set_remaining", 0)
 	_check(not bool(overlay.visible), "countdown: hides at zero")
 	overlay.queue_free()
+	await process_frame
+
+
+## Mehrspieler-Untermenü: Spielerzahl, Split und Mensch/Bot pro Slot.
+func _test_multiplayer_menu() -> void:
+	var selector_script: GDScript = load("res://src/ui/mode_select.gd") as GDScript
+	var selector: Control = selector_script.new() as Control
+	root.add_child(selector)
+	await process_frame
+	var cards: Array = selector.get("_buttons") as Array
+	_check(cards.size() == 3, "multiplayer: three top-level modes")
+	var settings: MatchSettings = MatchSettings.new()
+	var setup: CanvasLayer = (load("res://src/ui/multiplayer_setup.gd") as GDScript).new() as CanvasLayer
+	root.add_child(setup)
+	await process_frame
+	setup.call("setup", settings)
+	setup.call("show_setup")
+	_check(bool(setup.visible), "multiplayer: setup opens")
+	setup.call("_on_count_selected", 2)
+	_check(settings.multiplayer_players == 4, "multiplayer: player count")
+	setup.call("_on_split_toggled", false)
+	_check(not settings.multiplayer_split, "multiplayer: split toggle")
+	setup.call("_on_slot_toggled", true, 2)
+	_check(settings.is_slot_human(2), "multiplayer: slot human/bot")
+	setup.call("hide_setup")
+	_check(not bool(setup.visible), "multiplayer: setup closes")
+	setup.queue_free()
+	selector.queue_free()
 	await process_frame
 
 

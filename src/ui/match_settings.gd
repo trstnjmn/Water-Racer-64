@@ -42,6 +42,10 @@ const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 ## Local split-screen setup: 2-4 human slots, remaining slots filled by bots.
 @export_range(2, 4, 1) var local_players: int = 2
 @export var fill_bots: bool = true
+## Neues Mehrspieler-Setup: Spielerzahl, Split ja/nein und Mensch/Bot pro Slot.
+@export_range(2, 4, 1) var multiplayer_players: int = 2
+@export var multiplayer_split: bool = true
+var multiplayer_human_slots: Array[bool] = [true, true, false, false]
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -119,6 +123,34 @@ func set_fill_bots(value: bool) -> void:
 		return
 	fill_bots = value
 	settings_changed.emit()
+
+
+func set_multiplayer_players(value: int) -> void:
+	var clamped: int = clampi(value, 2, 4)
+	if multiplayer_players == clamped:
+		return
+	multiplayer_players = clamped
+	settings_changed.emit()
+
+
+func set_multiplayer_split(value: bool) -> void:
+	if multiplayer_split == value:
+		return
+	multiplayer_split = value
+	settings_changed.emit()
+
+
+func set_slot_human(index: int, value: bool) -> void:
+	if index < 0 or index >= multiplayer_human_slots.size():
+		return
+	if multiplayer_human_slots[index] == value:
+		return
+	multiplayer_human_slots[index] = value
+	settings_changed.emit()
+
+
+func is_slot_human(index: int) -> bool:
+	return index >= 0 and index < multiplayer_human_slots.size() and multiplayer_human_slots[index]
 
 
 func is_gimmick_enabled(index: int) -> bool:
@@ -336,6 +368,12 @@ func to_store_values() -> Dictionary:
 		"match/duration": duration_sec,
 		"match/local_players": local_players,
 		"match/fill_bots": fill_bots,
+		"match/mp_players": multiplayer_players,
+		"match/mp_split": multiplayer_split,
+		"match/mp_human_0": multiplayer_human_slots[0],
+		"match/mp_human_1": multiplayer_human_slots[1],
+		"match/mp_human_2": multiplayer_human_slots[2],
+		"match/mp_human_3": multiplayer_human_slots[3],
 		"ui/language": language,
 		"input/steer_left": get_binding("steer_left"),
 		"input/steer_right": get_binding("steer_right"),
@@ -378,6 +416,15 @@ func load_from_user() -> void:
 	duration_sec = _clamped_float(values.get("match/duration", duration_sec), duration_sec, 0.0, 600.0)
 	local_players = _clamped_int(values.get("match/local_players", local_players), local_players, 2, 4)
 	fill_bots = _flag(values.get("match/fill_bots", fill_bots), fill_bots)
+	multiplayer_players = _clamped_int(
+		values.get("match/mp_players", multiplayer_players), multiplayer_players, 2, 4
+	)
+	multiplayer_split = _flag(values.get("match/mp_split", multiplayer_split), multiplayer_split)
+	for index: int in range(multiplayer_human_slots.size()):
+		multiplayer_human_slots[index] = _flag(
+			values.get("match/mp_human_%d" % index, multiplayer_human_slots[index]),
+			multiplayer_human_slots[index]
+		)
 	language = _clamped_int(values.get("ui/language", language), language, 0, 1)
 	WlI18n.set_language(language)
 	for action: String in ["steer_left", "steer_right", "throttle", "brake_reverse", "jump", "boost", "ball_cam_toggle"]:
