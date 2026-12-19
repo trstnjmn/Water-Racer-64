@@ -40,13 +40,17 @@ enum Event {
 	VOICE_LOSE,
 	VOICE_WRONG_WAY,
 	VOICE_STARTUP,
+	VOICE_WATERCRAFT_SELECT,
+	VOICE_ARE_YOU_READY,
+	VOICE_START_ENGINE,
+	VOICE_GET_READY,
 }
 
 ## Zustandsbasierte Music-Tracks aus dem Wave-Race-64-Platzhalter-Set.
 enum MusicTrack {
 	TITLE,
 	OPTIONS,
-	MODE_SELECT,
+	WATERCRAFT_SELECT,
 	TRAINING,
 	MATCH_SUNNY,
 	MATCH_SUNSET,
@@ -72,6 +76,11 @@ const MUSIC_DIRECTORY: String = "res://assets/audio/music/"
 ## ergaenzt werden koennen (siehe MATCH_TRACK_FILES).
 const MATCH_MUSIC_DIRECTORY: String = "res://assets/audio/music/match/"
 const MATCH_TRACK_FILES: Array[String] = ["dolphin_park", "sunny_beach", "sunset_bay"]
+const PRERACE_VOICE_EVENTS: Array[int] = [
+	int(Event.VOICE_ARE_YOU_READY),
+	int(Event.VOICE_START_ENGINE),
+	int(Event.VOICE_GET_READY),
+]
 const MIX_RATE: int = 22050
 const POOL_SIZE: int = 12
 const MUFFLED_BUS_NAME: StringName = &"WaterMuffled"
@@ -86,6 +95,7 @@ var _pool: Array[AudioStreamPlayer3D] = []
 var _pool_index: int = 0
 var _music_player: AudioStreamPlayer
 var _ui_player: AudioStreamPlayer
+var _prerace_player: AudioStreamPlayer
 var _horn_player: AudioStreamPlayer
 var _ambience_player: AudioStreamPlayer
 var _crowd_player: AudioStreamPlayer
@@ -97,6 +107,9 @@ var _music_fade_tween: Tween
 var _music_duck_tween: Tween
 var _music_duck_base_db: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _prerace_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _last_ui_event: int = -1
+var _last_prerace_event: int = -1
 
 
 func _ready() -> void:
@@ -106,6 +119,7 @@ func _ready() -> void:
 	instance = self
 	add_to_group(&"audio_manager")
 	_rng.seed = 7717
+	_prerace_rng.randomize()
 	_setup_buses()
 	_build_streams()
 	_build_pool()
@@ -121,6 +135,9 @@ func _exit_tree() -> void:
 	if _ui_player != null:
 		_ui_player.stop()
 		_ui_player.stream = null
+	if _prerace_player != null:
+		_prerace_player.stop()
+		_prerace_player.stream = null
 	if _horn_player != null:
 		_horn_player.stop()
 		_horn_player.stream = null
@@ -215,6 +232,7 @@ func play_ui(
 		gain_db += linear_to_db(VOICE_VOLUME_LINEAR)
 	_ui_player.volume_db = gain_db
 	_ui_player.pitch_scale = clampf(pitch_scale, 0.3, 3.0)
+	_last_ui_event = int(event)
 	_ui_player.play()
 
 
@@ -226,6 +244,38 @@ func _is_voice_event(event: Event) -> bool:
 ## Einmaliger Ansager beim Spielstart ("Wave Race").
 func play_startup_voice() -> void:
 	play_ui(Event.VOICE_STARTUP, -4.0, 1.0)
+
+
+## Ansager beim Oeffnen der Fahrzeugauswahl ("Select your watercraft please").
+func play_watercraft_select_voice() -> void:
+	play_ui(Event.VOICE_WATERCRAFT_SELECT, -4.0, 1.0)
+
+
+## Zufaellige Pre-Race-Zeile beim Matchstart ("Are you ready?", "Start your
+## engine", "Get ready for the first race"). Eigener Player, damit der
+## Countdown-Beat die Zeile nicht sofort abschneidet.
+func play_random_prerace_voice() -> int:
+	var pick_index: int = _prerace_rng.randi_range(0, PRERACE_VOICE_EVENTS.size() - 1)
+	var event_id: int = PRERACE_VOICE_EVENTS[pick_index]
+	_last_prerace_event = event_id
+	if _prerace_player == null:
+		_prerace_player = AudioStreamPlayer.new()
+		_prerace_player.name = "PreraceAnnouncer"
+		_prerace_player.bus = SFX_BUS_NAME
+		add_child(_prerace_player)
+	_prerace_player.stream = _streams.get(event_id) as AudioStream
+	_prerace_player.volume_db = -4.0 + linear_to_db(VOICE_VOLUME_LINEAR)
+	_prerace_player.pitch_scale = 1.0
+	_prerace_player.play()
+	return event_id
+
+
+func get_last_ui_event() -> int:
+	return _last_ui_event
+
+
+func get_last_prerace_event() -> int:
+	return _last_prerace_event
 
 
 ## Non-positional ship horn. A distant warning must stay audible regardless of
@@ -293,8 +343,10 @@ func _playlist_for(track: int) -> Array[int]:
 	match track:
 		MusicTrack.OPTIONS:
 			return [MusicTrack.OPTIONS]
-		MusicTrack.TITLE, MusicTrack.MODE_SELECT:
+		MusicTrack.TITLE:
 			return [MusicTrack.TITLE]
+		MusicTrack.WATERCRAFT_SELECT:
+			return [MusicTrack.WATERCRAFT_SELECT]
 		MusicTrack.TRAINING:
 			return [MusicTrack.TRAINING]
 		MusicTrack.MATCH_SUNNY:
@@ -527,6 +579,26 @@ func _build_streams() -> void:
 	_streams[Event.VOICE_WRONG_WAY] = _load_or_build("voice_wrong_way", VOICE_DIRECTORY, _synth_beep(330.0, 0.24))
 	_streams[Event.VOICE_STARTUP] = _load_or_build(
 		"wave-race-64-announcer-16000hz-01-wave-race", VOICE_DIRECTORY, _synth_beep(880.0, 0.24)
+	)
+	_streams[Event.VOICE_WATERCRAFT_SELECT] = _load_or_build(
+		"wave-race-64-instructor-05-select-your-watercraft-please",
+		VOICE_DIRECTORY,
+		_synth_beep(660.0, 0.24)
+	)
+	_streams[Event.VOICE_ARE_YOU_READY] = _load_or_build(
+		"wave-race-64-announcer-16000hz-04-are-you-ready",
+		VOICE_DIRECTORY,
+		_synth_beep(720.0, 0.30)
+	)
+	_streams[Event.VOICE_START_ENGINE] = _load_or_build(
+		"wave-race-64-announcer-16000hz-03-start-your-engine",
+		VOICE_DIRECTORY,
+		_synth_beep(640.0, 0.34)
+	)
+	_streams[Event.VOICE_GET_READY] = _load_or_build(
+		"wave-race-64-announcer-16000hz-02-get-ready-for-the-first-race",
+		VOICE_DIRECTORY,
+		_synth_beep(560.0, 0.40)
 	)
 
 

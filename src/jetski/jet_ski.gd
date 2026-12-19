@@ -36,6 +36,20 @@ const HULL_SECTIONS: Array[Vector4] = [
 	Vector4(1.34, 0.36, 0.19, -0.15),
 ]
 const HULL_HALF_HEIGHT: float = 0.25
+## Authored watercraft variants replace the procedural hull + rider visuals.
+## The files live under assets/models/Riders/ and face +Z in their source.
+enum Watercraft {
+	DOLPHIN,
+	JETSKI,
+	SHARK,
+}
+const WATERCRAFT_MODEL_FILES: Array[String] = [
+	"Riders/DolphinRider.glb",
+	"Riders/JetSkiRider.glb",
+	"Riders/SharkRider.glb",
+]
+const WATERCRAFT_MODEL_YAW: float = PI
+const WATERCRAFT_MODEL_TARGET_SIZE: float = HULL_SIZE.z
 const AIR_ROLL_LEFT_ACTION: StringName = &"air_roll_left"
 const AIR_ROLL_RIGHT_ACTION: StringName = &"air_roll_right"
 const AIR_PITCH_DOWN_ACTION: StringName = &"air_pitch_down"
@@ -47,6 +61,9 @@ const GAMEPAD_AXIS_DEADZONE: float = 0.15
 
 @export var hull_mass: float = 180.0
 @export var hull_color: Color = Color(0.92, 0.32, 0.08)
+@export_range(0, 2, 1) var watercraft_variant: int = Watercraft.JETSKI
+## Keeps the procedural fallback reachable for tests and missing assets.
+@export var use_authored_models: bool = true
 @export var is_player_controlled: bool = true
 ## Local multiplayer identity: -1 = keyboard / any device, otherwise the
 ##joypad device index used for all action and stick queries of this hull.
@@ -271,6 +288,9 @@ var _boost_player: AudioStreamPlayer3D
 var _carve_player: AudioStreamPlayer3D
 var _muffle_timer: float = 0.0
 var _audio_muffled: bool = false
+## Alle Rumpf-/Fahrer-Visuals haengen hierunter, damit ein Fahrzeugwechsel
+## sie sauber ersetzen kann, ohne Kollision, Proben oder Effekte anzufassen.
+var _visual_root: Node3D
 ## Fahrer wird als eigener Pivot aufgebaut, damit Lean/Lenken/Landung
 ## animiert werden koennen, ohne die Physik des Rumpfes zu beeinflussen.
 var _rider_pivot: Node3D
@@ -1285,11 +1305,60 @@ func _build_collision_shape() -> void:
 
 
 func _build_visuals() -> void:
-	if MODEL_LOADER.attach(self, "jetski.glb", HULL_SIZE.z + 0.4, -HULL_HALF_HEIGHT) != null:
+	_visual_root = Node3D.new()
+	_visual_root.name = "Visuals"
+	add_child(_visual_root)
+	_populate_visuals()
+
+
+func _populate_visuals() -> void:
+	_rider_pivot = null
+	_rider_head_pivot = null
+	if _visual_root == null:
 		return
+	if use_authored_models:
+		var variant: int = clampi(watercraft_variant, 0, WATERCRAFT_MODEL_FILES.size() - 1)
+		var model: Node3D = MODEL_LOADER.attach(
+			_visual_root,
+			WATERCRAFT_MODEL_FILES[variant],
+			WATERCRAFT_MODEL_TARGET_SIZE,
+			-HULL_HALF_HEIGHT
+		)
+		if model != null:
+			model.name = "WatercraftModel"
+			model.rotation.y = WATERCRAFT_MODEL_YAW
+			return
 	_build_hull()
 	_build_deck_details()
 	_build_rider()
+
+
+## Switches the visual watercraft at runtime (selection screen / rematch).
+## Collision, buoyancy probes and VFX stay untouched.
+func set_watercraft_variant(variant: int) -> void:
+	var clamped: int = clampi(variant, 0, WATERCRAFT_MODEL_FILES.size() - 1)
+	if watercraft_variant == clamped and _visual_root != null:
+		return
+	watercraft_variant = clamped
+	if _visual_root == null:
+		return
+	remove_child(_visual_root)
+	_visual_root.free()
+	_visual_root = null
+	_build_visuals()
+
+
+func get_watercraft_variant() -> int:
+	return clampi(watercraft_variant, 0, WATERCRAFT_MODEL_FILES.size() - 1)
+
+
+static func watercraft_model_path(variant: int) -> String:
+	var clamped: int = clampi(variant, 0, WATERCRAFT_MODEL_FILES.size() - 1)
+	return "res://assets/models/" + WATERCRAFT_MODEL_FILES[clamped]
+
+
+func _visual_parent() -> Node3D:
+	return _visual_root if _visual_root != null else self
 
 
 ## Chunky toy-like PWC body: a smooth lofter over rounded superellipse sections.
@@ -1366,7 +1435,7 @@ func _build_hull() -> void:
 	material.roughness = 0.28
 	material.metallic = 0.20
 	hull.material_override = material
-	add_child(hull)
+	_visual_parent().add_child(hull)
 
 
 ## One rounded cross-section: a superellipse (exponent < 1) gives the toy-like
@@ -1492,7 +1561,7 @@ func _build_deck_details() -> void:
 	nozzle.material_override = metal
 	nozzle.position = Vector3(0.0, 0.04, 1.36)
 	nozzle.rotation.x = PI * 0.5
-	add_child(nozzle)
+	_visual_parent().add_child(nozzle)
 
 
 ## Big-headed cartoon rider: red helmet with a brown visor and googly eyes,
@@ -1502,7 +1571,7 @@ func _build_rider() -> void:
 	# unveraendert, nur die Pose wird animiert.
 	_rider_pivot = Node3D.new()
 	_rider_pivot.name = "RiderPivot"
-	add_child(_rider_pivot)
+	_visual_parent().add_child(_rider_pivot)
 	var jersey: StandardMaterial3D = _make_material(Color(0.95, 0.96, 0.99), 0.55)
 	var shorts: StandardMaterial3D = _make_material(Color(0.09, 0.10, 0.13), 0.60)
 	var team: StandardMaterial3D = _make_material(hull_color, 0.40)
@@ -1636,7 +1705,7 @@ func _add_limb(
 	visual.material_override = material
 	visual.position = (from + to) * 0.5
 	visual.basis = Basis(right, dir, forward)
-	var target: Node3D = parent if parent != null else self
+	var target: Node3D = parent if parent != null else _visual_parent()
 	target.add_child(visual)
 	return visual
 
@@ -1662,7 +1731,7 @@ func _add_sphere(
 	visual.material_override = material
 	visual.position = position
 	visual.scale = scale
-	var target: Node3D = parent if parent != null else self
+	var target: Node3D = parent if parent != null else _visual_parent()
 	target.add_child(visual)
 	return visual
 

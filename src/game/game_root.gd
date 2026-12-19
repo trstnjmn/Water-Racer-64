@@ -41,6 +41,7 @@ const UPDATE_CHECKER_SCRIPT: GDScript = preload("res://src/net/update_checker.gd
 const UPDATE_DIALOG_SCRIPT: GDScript = preload("res://src/ui/update_dialog.gd")
 const COVER_SPLASH_SCRIPT: GDScript = preload("res://src/ui/cover_splash.gd")
 const MULTIPLAYER_SETUP_SCRIPT: GDScript = preload("res://src/ui/multiplayer_setup.gd")
+const WATERCRAFT_SELECT_SCRIPT: GDScript = preload("res://src/ui/watercraft_select.gd")
 
 ## Open ocean beyond the pitch so the camera sees water to the horizon.
 const WATER_SIZE: Vector2 = Vector2(320.0, 260.0)
@@ -93,6 +94,8 @@ var _update_checker: UpdateChecker
 var _update_dialog: CanvasLayer
 var _cover: CoverSplash
 var _multiplayer_setup: MultiplayerSetup
+var _watercraft_select: WatercraftSelect
+var _watercraft_selection_open: bool = false
 var _startup_voice_timer: Timer
 ## Cover/Intro behält seine Startmusik; danach spielt das Hauptmenü options.ogg.
 var _startup_cover_pending: bool = true
@@ -134,6 +137,7 @@ func _ready() -> void:
 	_create_extra_bots()
 	_create_hud()
 	_create_settings()
+	_apply_watercraft_selection()
 	_create_split_screen()
 	_create_menus()
 	_scope_joypad_actions()
@@ -537,6 +541,12 @@ func _create_menus() -> void:
 	_multiplayer_setup.back_requested.connect(_on_multiplayer_back)
 	_pause_menu.options_requested.connect(_show_options)
 	_options_screen.connect("back_requested", _hide_options)
+	_watercraft_select = WATERCRAFT_SELECT_SCRIPT.new() as WatercraftSelect
+	_watercraft_select.name = "WatercraftSelect"
+	add_child(_watercraft_select)
+	_watercraft_select.setup(_settings)
+	_watercraft_select.confirmed.connect(_on_watercraft_confirmed)
+	_watercraft_select.cancelled.connect(_on_watercraft_cancelled)
 
 
 ## Alle Joypad-Events der InputMap auf Pad 0 festlegen. Sonst steuern die
@@ -649,6 +659,7 @@ func _refresh_localization() -> void:
 		_training_overlay as CanvasLayer,
 		_update_dialog as CanvasLayer,
 		_multiplayer_setup as CanvasLayer,
+		_watercraft_select as CanvasLayer,
 		_hud as CanvasLayer,
 	]:
 		if is_instance_valid(screen) and screen.has_method("refresh_localization"):
@@ -984,7 +995,96 @@ func start_local_split() -> void:
 	_start_match()
 
 
+## Jeder Matchstart (Menue, Mehrspieler, Pause/Restart, Rematch, Dev) fuehrt
+## zuerst ueber die Fahrzeugauswahl.
 func _start_match() -> void:
+	_open_watercraft_selection()
+
+
+func _open_watercraft_selection() -> void:
+	if _watercraft_select == null:
+		_begin_match_now()
+		return
+	Engine.time_scale = 1.0
+	_simulation_running = false
+	_match_active = false
+	_match_started = false
+	_watercraft_selection_open = true
+	if _startup_voice_timer != null:
+		_startup_voice_timer.stop()
+	_goal_slowmo_timer = 0.0
+	_goal_cam_timer = 0.0
+	_match_manager.call("set_match_running", false)
+	if _transition != null:
+		_transition.call("wipe")
+	_main_menu.hide_menu()
+	if _multiplayer_setup != null:
+		_multiplayer_setup.call("hide_setup")
+	_pause_menu.close()
+	get_tree().paused = true
+	_hide_results()
+	if _countdown != null:
+		_countdown.call("hide_overlay")
+	if _goal_celebration != null:
+		_goal_celebration.call("hide_goal")
+	if _training_overlay != null:
+		_training_overlay.call("set_training_visible", false)
+	if _split_screen != null:
+		_split_screen.call("deactivate")
+	if _camera != null:
+		_camera.call("set_countdown_hold", false)
+	_watercraft_select.call("show_select", _watercraft_slots_for_selection())
+	if _audio != null:
+		_audio.call("play_music_track", AudioManager.MusicTrack.WATERCRAFT_SELECT, 0.35)
+		_audio.call("play_watercraft_select_voice")
+
+
+func _watercraft_slots_for_selection() -> Array[int]:
+	var slots: Array[int] = []
+	if _settings == null:
+		slots.append(0)
+		return slots
+	match _settings.mode:
+		MatchManager.Mode.LOCAL:
+			var players: int = clampi(_settings.multiplayer_players, 2, 4)
+			for index: int in range(players):
+				if index == 0 or _settings.is_slot_human(index):
+					slots.append(index)
+		MatchManager.Mode.LOCAL_SPLIT:
+			var local_players: int = clampi(_settings.local_players, 2, 4)
+			for index: int in range(local_players):
+				slots.append(index)
+		_:
+			slots.append(0)
+	if slots.is_empty():
+		slots.append(0)
+	return slots
+
+
+func _apply_watercraft_selection() -> void:
+	if _settings == null:
+		return
+	for index: int in range(_all_skis.size()):
+		var ski: JetSki = _all_skis[index]
+		if is_instance_valid(ski):
+			ski.set_watercraft_variant(_settings.get_watercraft_slot(index))
+
+
+func _on_watercraft_confirmed() -> void:
+	_begin_match_now()
+
+
+func _on_watercraft_cancelled() -> void:
+	_watercraft_selection_open = false
+	if _watercraft_select != null:
+		_watercraft_select.call("hide_select")
+	_show_main_menu()
+
+
+func _begin_match_now() -> void:
+	_watercraft_selection_open = false
+	if _watercraft_select != null:
+		_watercraft_select.call("hide_select")
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_simulation_running = true
@@ -995,6 +1095,7 @@ func _start_match() -> void:
 	_goal_cam_timer = 0.0
 	if _transition != null:
 		_transition.call("wipe")
+	_apply_watercraft_selection()
 	_apply_mode(_settings.mode)
 	# Nach dem Menue zurueckgesetzte Systeme wieder aktivieren. apply_state()
 	# wirkt auch dann, wenn sich die Gimmick-Flags seitdem nicht geaendert haben.
@@ -1007,6 +1108,8 @@ func _start_match() -> void:
 	_audio.call("play_random_match_track", 0.8)
 	_match_manager.call("set_match_duration", _settings.duration_sec)
 	_match_manager.call("restart")
+	if _audio != null:
+		_audio.call("play_random_prerace_voice")
 	_settings.apply_all(_camera as MatchCamera)
 	if _split_screen != null:
 		_split_screen.call("apply_settings", _settings)
@@ -1092,6 +1195,9 @@ func _show_main_menu() -> void:
 	Engine.time_scale = 1.0
 	_goal_slowmo_timer = 0.0
 	_goal_cam_timer = 0.0
+	_watercraft_selection_open = false
+	if _watercraft_select != null:
+		_watercraft_select.call("hide_select")
 	_hide_options()
 	if _transition != null:
 		_transition.call("wipe")

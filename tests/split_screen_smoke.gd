@@ -144,6 +144,38 @@ func _test_roster_and_wiring() -> void:
 
 	game.call("_start_match")
 	await process_frame
+	var select_screen: WatercraftSelect = game.get("_watercraft_select") as WatercraftSelect
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: screen opens before split match"
+	)
+	_check(paused, "selection: world pauses while choosing")
+	_check(
+		int(audio.call("current_music_track")) == AudioManager.MusicTrack.WATERCRAFT_SELECT,
+		"selection: watercraft_select.ogg plays"
+	)
+	_check(
+		int(audio.call("get_last_ui_event")) == int(AudioManager.Event.VOICE_WATERCRAFT_SELECT),
+		"selection: instructor voice plays on open"
+	)
+	if select_screen != null:
+		var select_cards: Array = select_screen.get("_cards") as Array
+		_check(select_cards.size() == 6, "selection: split shows a row per human slot")
+		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.DOLPHIN)
+		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.SHARK)
+		select_screen.call("_on_confirm_pressed")
+	await process_frame
+	_check(not paused, "selection: confirm unpauses match")
+	_check(
+		int(audio.call("get_last_prerace_event")) >= 0
+		and AudioManager.PRERACE_VOICE_EVENTS.has(int(audio.call("get_last_prerace_event"))),
+		"selection: random pre-race announcer line on match start"
+	)
+	_check(
+		(skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.DOLPHIN
+		and (skis[1] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK,
+		"selection: split choices reach each hull"
+	)
 	_check((game.get("_startup_voice_timer") as Timer).is_stopped(), "startup: voice cancelled on start")
 	var stats: Array = manager.call("get_stats") as Array
 	_check(stats.size() == 4, "match: stats for all four participants")
@@ -196,6 +228,15 @@ func _test_roster_and_wiring() -> void:
 	# Neustart muss alles wieder herstellen.
 	game.call("_start_match")
 	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: restart opens watercraft screen again"
+	)
+	if select_screen != null:
+		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.SHARK)
+		select_screen.call("_on_confirm_pressed")
+	await process_frame
+	_check((skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK, "selection: restart applies new choice")
 	_check(bool(game.get("_simulation_running")), "menu: restart resumes clock")
 	_check(bool(manager.call("is_running")), "menu: restart resumes match")
 	var match_tracks: Array[int] = [
@@ -256,6 +297,20 @@ func _test_roster_and_wiring() -> void:
 		int(audio.call("current_music_track")) == AudioManager.MusicTrack.SPLIT_RESULTS,
 		"music: vs_finish on results"
 	)
+	game.call("_on_pause_restart_requested")
+	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: rematch opens watercraft screen"
+	)
+	if select_screen != null:
+		select_screen.call("_on_back_pressed")
+	await process_frame
+	_check(
+		select_screen != null and not bool(select_screen.visible)
+		and not bool(game.get("_simulation_running")) and not paused,
+		"selection: back returns to main menu"
+	)
 
 	# Neuer LOCAL-Modus: 3 Slots, P3 Bot, kein Split.
 	settings.set_mode(MatchManager.Mode.LOCAL)
@@ -285,6 +340,22 @@ func _test_roster_and_wiring() -> void:
 	settings.set_multiplayer_players(2)
 	game.call("_on_multiplayer_start")
 	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: opens before multiplayer split match"
+	)
+	if select_screen != null:
+		var multi_cards: Array = select_screen.get("_cards") as Array
+		_check(multi_cards.size() == 6, "selection: two human split rows")
+		select_screen.call("_on_card_pressed", 0, JetSki.Watercraft.SHARK)
+		select_screen.call("_on_card_pressed", 1, JetSki.Watercraft.DOLPHIN)
+		select_screen.call("_on_confirm_pressed")
+	await process_frame
+	_check(
+		(skis[0] as JetSki).get_watercraft_variant() == JetSki.Watercraft.SHARK
+		and (skis[1] as JetSki).get_watercraft_variant() == JetSki.Watercraft.DOLPHIN,
+		"selection: multiplayer split choices per slot"
+	)
 	_check(bool(split.call("is_active")), "split: menu start activates views")
 	_check((split.get("_cameras") as Array).size() >= 2, "split: menu start builds cameras")
 	_check(not bool(game.get("_camera").get("current")), "split: main camera released")
@@ -301,6 +372,13 @@ func _test_roster_and_wiring() -> void:
 	settings.set_multiplayer_players(3)
 	settings.set_multiplayer_split(true)
 	game.call("_on_multiplayer_start")
+	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible),
+		"selection: opens before three-slot split match"
+	)
+	if select_screen != null:
+		select_screen.call("_on_confirm_pressed")
 	await process_frame
 	await process_frame
 	_check(

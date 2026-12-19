@@ -46,6 +46,10 @@ const MERCY_VALUES: Array[int] = [0, 3, 5, 7]
 @export_range(2, 4, 1) var multiplayer_players: int = 2
 @export var multiplayer_split: bool = true
 var multiplayer_human_slots: Array[bool] = [true, true, false, false]
+## Gewaehltes Wasserfahrzeug pro Start-Slot (0=Delfin, 1=Jetski, 2=Hai).
+const WATERCRAFT_SLOT_COUNT: int = 4
+const WATERCRAFT_VARIANT_COUNT: int = 3
+var watercraft_slots: Array[int] = [1, 2, 0, 1]
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 1.0
@@ -151,6 +155,22 @@ func set_slot_human(index: int, value: bool) -> void:
 
 func is_slot_human(index: int) -> bool:
 	return index >= 0 and index < multiplayer_human_slots.size() and multiplayer_human_slots[index]
+
+
+func get_watercraft_slot(index: int) -> int:
+	if index < 0 or index >= watercraft_slots.size():
+		return 1
+	return clampi(watercraft_slots[index], 0, WATERCRAFT_VARIANT_COUNT - 1)
+
+
+func set_watercraft_slot(index: int, variant: int) -> void:
+	if index < 0 or index >= watercraft_slots.size():
+		return
+	var clamped: int = clampi(variant, 0, WATERCRAFT_VARIANT_COUNT - 1)
+	if watercraft_slots[index] == clamped:
+		return
+	watercraft_slots[index] = clamped
+	settings_changed.emit()
 
 
 func is_gimmick_enabled(index: int) -> bool:
@@ -374,6 +394,10 @@ func to_store_values() -> Dictionary:
 		"match/mp_human_1": multiplayer_human_slots[1],
 		"match/mp_human_2": multiplayer_human_slots[2],
 		"match/mp_human_3": multiplayer_human_slots[3],
+		"match/watercraft_0": watercraft_slots[0],
+		"match/watercraft_1": watercraft_slots[1],
+		"match/watercraft_2": watercraft_slots[2],
+		"match/watercraft_3": watercraft_slots[3],
 		"ui/language": language,
 		"input/steer_left": get_binding("steer_left"),
 		"input/steer_right": get_binding("steer_right"),
@@ -424,6 +448,13 @@ func load_from_user() -> void:
 		multiplayer_human_slots[index] = _flag(
 			values.get("match/mp_human_%d" % index, multiplayer_human_slots[index]),
 			multiplayer_human_slots[index]
+		)
+	for index: int in range(watercraft_slots.size()):
+		watercraft_slots[index] = _clamped_int(
+			values.get("match/watercraft_%d" % index, watercraft_slots[index]),
+			watercraft_slots[index],
+			0,
+			WATERCRAFT_VARIANT_COUNT - 1
 		)
 	language = _clamped_int(values.get("ui/language", language), language, 0, 1)
 	WlI18n.set_language(language)

@@ -35,11 +35,13 @@ func _init() -> void:
 	await _test_transition()
 	await _test_coast_decor()
 	await _test_animations()
+	await _test_watercraft_models()
 	await _test_training_ui()
 	await _test_goal_celebration()
 	await _test_camera_flip()
 	await _test_countdown_ui()
 	await _test_multiplayer_menu()
+	await _test_watercraft_select()
 	_test_files()
 	if _failures > 0:
 		printerr("SMOKE FAILED: %d checks" % _failures)
@@ -56,6 +58,7 @@ func _test_settings() -> void:
 	a.font_scale = 1.25
 	a.language = 1
 	a.set_binding("jump", 32)
+	a.set_watercraft_slot(2, 2)
 	a.save_to_user()
 	var b: MatchSettings = MatchSettings.new()
 	b.load_from_user()
@@ -64,6 +67,7 @@ func _test_settings() -> void:
 	_check(is_equal_approx(b.font_scale, 1.25), "settings: font scale roundtrip")
 	_check(b.language == 1, "settings: language roundtrip")
 	_check(b.get_binding("jump") == 32, "settings: input binding roundtrip")
+	_check(b.get_watercraft_slot(2) == 2, "settings: watercraft slot roundtrip")
 
 
 func _test_match_rules_and_stats() -> void:
@@ -137,9 +141,9 @@ func _test_live_localization() -> void:
 	var selector: ModeSelect = menu.get("_mode_select") as ModeSelect
 	var cards: Array = selector.get("_buttons") as Array
 	_check((cards[1] as WlButton).selected, "ui: selected mode is highlighted")
-	selector.select(4)
+	selector.select(2)
 	_check(
-		(cards[4] as WlButton).selected and not (cards[1] as WlButton).selected,
+		(cards[2] as WlButton).selected and not (cards[1] as WlButton).selected,
 		"ui: highlight follows mode selection"
 	)
 	selector.select(1)
@@ -320,6 +324,45 @@ func _test_audio() -> void:
 	_check(whale is AudioStreamMP3 and whale.get_length() > 3.0, "audio: authored whale sound loaded")
 	var quack: AudioStream = streams.get(AudioManager.Event.DUCK_QUACK) as AudioStream
 	_check(quack is AudioStreamMP3 and quack.get_length() > 0.1, "audio: authored duck quack loaded")
+	var select_voice: AudioStream = streams.get(AudioManager.Event.VOICE_WATERCRAFT_SELECT) as AudioStream
+	_check(
+		select_voice is AudioStreamMP3 and select_voice.get_length() > 1.0,
+		"audio: watercraft select voice loaded"
+	)
+	var prerace_ok: bool = true
+	for event_id: int in [
+		int(AudioManager.Event.VOICE_ARE_YOU_READY),
+		int(AudioManager.Event.VOICE_START_ENGINE),
+		int(AudioManager.Event.VOICE_GET_READY),
+	]:
+		var start_voice: AudioStream = streams.get(event_id) as AudioStream
+		if not (start_voice is AudioStreamMP3) or start_voice.get_length() < 0.5:
+			prerace_ok = false
+	_check(prerace_ok, "audio: three pre-race announcer lines loaded")
+	audio.call("play_watercraft_select_voice")
+	_check(
+		int(audio.call("get_last_ui_event")) == int(AudioManager.Event.VOICE_WATERCRAFT_SELECT),
+		"audio: select voice cue fires"
+	)
+	var prerace_picks_ok: bool = true
+	for pick: int in range(8):
+		var picked: int = int(audio.call("play_random_prerace_voice"))
+		if not AudioManager.PRERACE_VOICE_EVENTS.has(picked):
+			prerace_picks_ok = false
+	_check(prerace_picks_ok, "audio: random pre-race announcer picks one of three")
+	var prerace_player: AudioStreamPlayer = audio.get("_prerace_player") as AudioStreamPlayer
+	_check(
+		prerace_player != null and prerace_player.stream == streams.get(
+			audio.call("get_last_prerace_event")
+		),
+		"audio: pre-race line uses dedicated announcer player"
+	)
+	audio.call("play_music_track", AudioManager.MusicTrack.WATERCRAFT_SELECT, 0.0)
+	_check(
+		(audio.get("_music_playlist") as Array) == [AudioManager.MusicTrack.WATERCRAFT_SELECT]
+		and ResourceLoader.exists("res://assets/audio/music/watercraft_select.ogg"),
+		"audio: watercraft select music track"
+	)
 	audio.call("play_random_match_track", 0.0)
 	var match_playlist: Array = audio.get("_music_playlist") as Array
 	_check(
@@ -565,6 +608,7 @@ func _test_animations() -> void:
 	var viewer_scene: PackedScene = load("res://src/debug/model_viewer.tscn") as PackedScene
 	_check(viewer_scene != null, "viewer: debug scene loadable")
 	var ski: JetSki = JetSki.new()
+	ski.use_authored_models = false
 	root.add_child(ski)
 	await process_frame
 	var pivot: Node3D = ski.get("_rider_pivot") as Node3D
@@ -598,6 +642,68 @@ func _test_animations() -> void:
 		rig.call("swim", 0.2, 1.0)
 		_check(absf(skeleton.get_bone_pose_rotation(1).x) > 0.01, "anim: dolphin fluke beats")
 	dolphin.queue_free()
+	await process_frame
+
+
+## Drei authornen Rider-Modelle ersetzen die prozedurale Jetski-Optik.
+func _test_watercraft_models() -> void:
+	_check(JetSki.WATERCRAFT_MODEL_FILES.size() == 3, "watercraft: three rider models registered")
+	for variant: int in range(JetSki.WATERCRAFT_MODEL_FILES.size()):
+		var path: String = JetSki.watercraft_model_path(variant)
+		_check(ResourceLoader.exists(path), "watercraft: model %d exists" % variant)
+		var packed: PackedScene = load(path) as PackedScene
+		_check(packed != null, "watercraft: model %d loads" % variant)
+
+	var ski: JetSki = JetSki.new()
+	root.add_child(ski)
+	await process_frame
+	var visual_root: Node3D = ski.get("_visual_root") as Node3D
+	_check(
+		ski.get_watercraft_variant() == JetSki.Watercraft.JETSKI and visual_root != null,
+		"watercraft: default variant is JetskiRider"
+	)
+	var model: Node3D = (
+		visual_root.get_node_or_null("WatercraftModel") as Node3D
+		if visual_root != null else null
+	)
+	_check(model != null, "watercraft: authored model attached by default")
+	if model != null:
+		_check(
+			absf(model.rotation.y - PI) < 0.01,
+			"watercraft: model yaw aligned to Godot forward"
+		)
+		var meshes: Array[Node] = model.find_children("*", "MeshInstance3D", true, false)
+		if meshes.is_empty() and model is MeshInstance3D:
+			meshes.append(model)
+		_check(meshes.size() >= 1, "watercraft: model contains mesh geometry")
+		if meshes.size() >= 1:
+			var mesh_instance: MeshInstance3D = meshes[0] as MeshInstance3D
+			_check(
+				mesh_instance.mesh != null
+				and mesh_instance.mesh.get_surface_count() > 0
+				and mesh_instance.get_active_material(0) != null,
+				"watercraft: model mesh and material present"
+			)
+	for variant: int in [JetSki.Watercraft.DOLPHIN, JetSki.Watercraft.SHARK]:
+		ski.set_watercraft_variant(variant)
+		await process_frame
+		var current_root: Node3D = ski.get("_visual_root") as Node3D
+		var current_model: Node3D = (
+			current_root.get_node_or_null("WatercraftModel") as Node3D
+			if current_root != null else null
+		)
+		_check(
+			ski.get_watercraft_variant() == variant
+			and current_root != visual_root
+			and current_model != null,
+			"watercraft: variant %d swaps visual" % variant
+		)
+		visual_root = current_root
+	_check(
+		ski.get("_rider_pivot") == null,
+		"watercraft: authored model replaces procedural rider pivot"
+	)
+	ski.queue_free()
 	await process_frame
 
 
@@ -726,6 +832,53 @@ func _test_multiplayer_menu() -> void:
 	await process_frame
 
 
+## Fahrzeugauswahl: drei Modelle, eine Reihe pro menschlichem Slot.
+func _test_watercraft_select() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	var screen: WatercraftSelect = WatercraftSelect.new()
+	root.add_child(screen)
+	await process_frame
+	screen.setup(settings)
+	var confirmed: Array[bool] = [false]
+	var cancelled: Array[bool] = [false]
+	screen.confirmed.connect(func() -> void: confirmed[0] = true)
+	screen.cancelled.connect(func() -> void: cancelled[0] = true)
+	var slots: Array[int] = [0, 1]
+	screen.show_select(slots)
+	await process_frame
+	_check(screen.visible and screen.is_open(), "watercraft: selection screen opens")
+	var cards: Array = screen.get("_cards") as Array
+	_check(cards.size() == 6, "watercraft: one three-card row per human slot")
+	_check(
+		(cards[0] as WlButton).text == WlI18n.t("watercraft.dolphin"),
+		"watercraft: German card labels"
+	)
+	screen.call("_on_card_pressed", 0, 0)
+	screen.call("_on_card_pressed", 1, 1)
+	_check(
+		settings.get_watercraft_slot(0) == 0 and settings.get_watercraft_slot(1) == 1,
+		"watercraft: per-slot choices stored"
+	)
+	var selected_count: int = 0
+	for card: Variant in cards:
+		if (card as WlButton).selected:
+			selected_count += 1
+	_check(selected_count == 2, "watercraft: highlight follows stored choice")
+	WlI18n.set_language(WlI18n.Language.EN)
+	screen.call("refresh_localization")
+	_check((cards[0] as WlButton).text == "DOLPHIN", "watercraft: localization refresh")
+	WlI18n.set_language(WlI18n.Language.DE)
+	screen.call("refresh_localization")
+	screen.call("_on_confirm_pressed")
+	_check(confirmed[0] and not bool(screen.visible), "watercraft: confirm emits and closes")
+	screen.show_select(slots)
+	screen.call("_on_back_pressed")
+	_check(cancelled[0] and not bool(screen.visible), "watercraft: back emits and closes")
+	screen.queue_free()
+	await process_frame
+
+
 func _test_ui() -> void:
 	for path: String in [
 		"res://src/ui/main_menu.gd",
@@ -735,6 +888,7 @@ func _test_ui() -> void:
 		"res://src/ui/options_screen.gd",
 		"res://src/ui/training_overlay.gd",
 		"res://src/ui/goal_celebration.gd",
+		"res://src/ui/watercraft_select.gd",
 	]:
 		var script: GDScript = load(path) as GDScript
 		var node: Node = script.new()
@@ -753,3 +907,14 @@ func _test_files() -> void:
 		),
 		"build: startup voice asset present"
 	)
+	_check(
+		FileAccess.file_exists(
+			"res://assets/audio/voices/wave-race-64-instructor-05-select-your-watercraft-please.mp3"
+		),
+		"build: watercraft select voice asset present"
+	)
+	for rider: String in ["DolphinRider", "JetSkiRider", "SharkRider"]:
+		_check(
+			FileAccess.file_exists("res://assets/models/Riders/%s.glb" % rider),
+			"build: %s model asset present" % rider
+		)
