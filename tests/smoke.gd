@@ -511,6 +511,36 @@ func _test_ducks() -> void:
 			"anim: duck wings flap"
 		)
 	_check(bool(first.visible), "ducks: visible on the water")
+	# Autonomes Schwimmen: ohne aeusseren Schubs, mit Richtungswechsel.
+	var swim_directions: Array = ducks.get("_swim_directions") as Array
+	var direction_before: Vector2 = swim_directions[0] as Vector2
+	var swim_start: Vector2 = Vector2(first.global_position.x, first.global_position.z)
+	for frame: int in range(240):
+		ducks.call("tick", 1.0 / 60.0)
+		await physics_frame
+	var swim_end: Vector2 = Vector2(first.global_position.x, first.global_position.z)
+	_check(swim_start.distance_to(swim_end) > 0.2, "ducks: swim autonomously without a push")
+	_check(
+		not direction_before.is_equal_approx(swim_directions[0] as Vector2),
+		"ducks: swim direction changes over time"
+	)
+	_check(
+		swim_end.length() <= float(ducks.get("swim_radius")) + 3.0,
+		"ducks: stay inside arena bounds"
+	)
+	var flap_before: float = float(ducks.get("_flap_time"))
+	await physics_frame
+	_check(
+		is_equal_approx(float(ducks.get("_flap_time")), flap_before),
+		"ducks: animation frozen without simulation tick"
+	)
+	# Schubsen bleibt wirksam, danach schwimmt die Ente weiter.
+	var pushed_from: Vector3 = first.global_position
+	first.apply_central_impulse(Vector3(4.0, 0.0, 0.0))
+	for frame: int in range(30):
+		ducks.call("tick", 1.0 / 60.0)
+		await physics_frame
+	_check(first.global_position.distance_to(pushed_from) > 0.1, "ducks: push displaces and swim resumes")
 	var dummy_ski: JetSki = JetSki.new()
 	ducks.call("_on_duck_hit", dummy_ski, 0)
 	_check(float(ducks.get("_quack_cooldown")) > 0.0, "ducks: authored quack fires on contact")

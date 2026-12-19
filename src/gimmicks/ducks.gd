@@ -34,12 +34,20 @@ enum DuckState {
 @export var upright_damping: float = 8.0
 ## Ab dieser Entfernung vom Mittelpunkt wird eine Ente zurueckgesetzt.
 @export var max_drift_radius: float = 42.0
+## Sanftes autonomes Schwimmen auf dem geteilten Simulations-Takt.
+@export var swim_speed: float = 0.85
+@export var swim_accel: float = 1.5
+@export var swim_turn_min_sec: float = 1.8
+@export var swim_turn_max_sec: float = 3.6
+@export var swim_radius: float = 30.0
 @export var quack_cooldown_sec: float = 0.6
 
 var _ducks: Array[RigidBody3D] = []
 var _states: Array[int] = []
 ## Zwei Fluegel-Pivots pro Ente (prozeduraler Fallback), flach abgelegt.
 var _wing_pivots: Array[Node3D] = []
+var _swim_directions: Array[Vector2] = []
+var _swim_timers: Array[float] = []
 var _flap_time: float = 0.0
 var _quack_cooldown: float = 0.0
 
@@ -61,6 +69,8 @@ func _ready() -> void:
 		_set_duck_active(duck, false)
 		_ducks.append(duck)
 		_states.append(DuckState.GONE)
+		_swim_directions.append(Vector2.RIGHT)
+		_swim_timers.append(0.0)
 
 
 func _make_duck(index: int) -> RigidBody3D:
@@ -128,6 +138,13 @@ func _land_duck(index: int) -> void:
 	duck.angular_velocity = Vector3.ZERO
 	_set_duck_active(duck, true)
 	_states[index] = DuckState.LANDED
+	_choose_swim(index)
+
+
+func _choose_swim(index: int) -> void:
+	var angle: float = _rng.randf() * TAU
+	_swim_directions[index] = Vector2(cos(angle), sin(angle))
+	_swim_timers[index] = _rng.randf_range(swim_turn_min_sec, swim_turn_max_sec)
 
 
 func _spawn_position() -> Vector3:
@@ -168,7 +185,24 @@ func tick(delta: float) -> void:
 		var error: float = target_y - position.y
 		var accel: float = error * water_follow_stiffness - duck.linear_velocity.y * water_follow_damping
 		duck.apply_central_force(Vector3.UP * accel * duck_mass)
+		_apply_swim(index, duck, position, delta)
 		_apply_upright(duck)
+
+
+## Kleine horizontale Lenkkraft statt starrer Pfade; Schubsen bleibt wirksam,
+## weil die Kraft nur auf die Schwimm-Geschwindigkeit hin korrigiert.
+func _apply_swim(index: int, duck: RigidBody3D, position: Vector3, delta: float) -> void:
+	_swim_timers[index] -= delta
+	if _swim_timers[index] <= 0.0:
+		_choose_swim(index)
+	var flat: Vector2 = Vector2(position.x, position.z)
+	if flat.length() > swim_radius:
+		_swim_directions[index] = -flat.normalized()
+		_swim_timers[index] = _rng.randf_range(swim_turn_min_sec, swim_turn_max_sec)
+	var desired: Vector2 = _swim_directions[index] * swim_speed
+	var current: Vector2 = Vector2(duck.linear_velocity.x, duck.linear_velocity.z)
+	var steering: Vector2 = (desired - current) * swim_accel
+	duck.apply_central_force(Vector3(steering.x, 0.0, steering.y) * duck_mass)
 
 
 ## Richtet eine gekenterte Ente selbstaendig wieder auf: Drehmoment entlang der
@@ -211,7 +245,12 @@ func _animate_wings() -> void:
 		var left_index: int = index * 2
 		if left_index + 1 >= _wing_pivots.size():
 			continue
-		var swing: float = sin(_flap_time * 9.0 + float(index) * 1.7) * 0.35
+		var velocity: Vector3 = _ducks[index].linear_velocity
+		var speed: float = Vector2(velocity.x, velocity.z).length()
+		var ratio: float = clampf(speed / maxf(swim_speed, 0.01), 0.0, 1.5)
+		var swing: float = sin(
+			_flap_time * (5.0 + 6.0 * ratio) + float(index) * 1.7
+		) * (0.12 + 0.28 * ratio)
 		_wing_pivots[left_index].rotation.z = swing
 		_wing_pivots[left_index + 1].rotation.z = -swing
 
