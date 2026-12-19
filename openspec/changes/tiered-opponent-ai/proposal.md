@@ -8,7 +8,7 @@ Bot opponents currently have one behaviour level. The player wants three difficu
 
 - Introduce easy, medium and hard bot tiers; easy MUST preserve today's behaviour unchanged.
 - Make medium and hard differ through reaction time, prediction, boost usage, positioning and recovery, not through cheats like extra speed or infinite boost.
-- Expose the tier in the game/multiplayer setup and persist it like other settings.
+- Expose the tier per game mode in the match setup and persist one value per mode, defaulting to easy.
 - Keep team rosters, modes, signals and the existing bot-stop behavior.
 - Add headless checks that differentiate the tiers and verify easy stays equivalent to today's behaviour.
 

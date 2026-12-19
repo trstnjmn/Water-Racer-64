@@ -27,6 +27,11 @@ In split-selection and shared multiplayer modes each player MUST get an own 3D s
 - **WHEN** players 1 through 3 confirm
 - **THEN** the match does not start until player 4 confirms
 
+#### Scenario: Confirmed player changes choice
+- **GIVEN** player 1 has confirmed and the match has not started
+- **WHEN** player 1 moves the highlight to another model
+- **THEN** the stored slot choice updates and the match still waits for the remaining players
+
 ## ADDED Requirements
 
 ### Requirement: Direct model selection
@@ -65,3 +70,16 @@ In multiplayer the match MUST start only after every human player confirmed, whi
 #### Scenario: Last player starts the match
 - **WHEN** the last human player confirms
 - **THEN** the match starts for all players with their stored choices
+
+### Requirement: Readiness back navigation
+The back action MUST first cancel the acting player's readiness, and only return to the main menu when that player is not ready.
+
+#### Scenario: B cancels readiness
+- **GIVEN** a player has confirmed readiness in a multiplayer selection
+- **WHEN** that player presses B/back
+- **THEN** their readiness is cancelled, the selection screen stays open and the match does not start
+
+#### Scenario: B leaves selection when not ready
+- **GIVEN** no readiness is set for the acting player
+- **WHEN** that player presses B/back
+- **THEN** the selection screen closes and the main menu is shown

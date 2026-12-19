@@ -12,16 +12,16 @@ See `proposal.md` for motivation. `BotController` currently implements attack/de
 
 ## Decisions
 
-1. **Tier as an integer in `MatchSettings` (0/1/2)**, mirroring the existing mode-as-int convention to avoid cyclic class dependencies.
+1. **One tier value per mode (easy/medium/hard) in `MatchSettings`**, keyed by the existing mode index and mirroring the mode-as-int convention to avoid cyclic class dependencies. Alternative: one global profile value; rejected by the user's decision for per-mode difficulty.
 2. **Parameterize existing bot constants** (reaction delay, prediction horizon, boost threshold, recovery delay) by tier instead of writing a second controller. Alternative: separate controller scripts per tier; rejected because it duplicates the recovery and role logic.
 3. **No physics cheats**: same hull, boost tank, arena and wave rules for every tier.
-4. **One tier for the whole match**; per-bot overrides are out of scope for the first pass.
+4. **One tier for all bots in a match, taken from the active mode's stored value**; per-bot overrides are out of scope for the first pass.
 
 ## Risks / Trade-offs
 
 - [Easy could change accidentally through parameterization] → Keep easy values byte-equivalent to current constants and add a regression check.
 - [Hard bots could feel unfair in 2v2/4-player modes] → Tune prediction horizon first; verify with headless match checks rather than feel alone.
-- [New setting key in old configs] → Fallback to easy with clamping, consistent with existing validation.
+- [New setting keys in old configs] → Missing or invalid per-mode values fall back to easy individually, consistent with existing validation.
 
 ## Migration Plan
 
@@ -32,5 +32,4 @@ See `proposal.md` for motivation. `BotController` currently implements attack/de
 
 ## Open Questions
 
-- Should difficulty be selectable per mode or globally for the whole profile?
 - Should hard-tier bots get team-role coordination (one attacks, one defends) in 2v2?

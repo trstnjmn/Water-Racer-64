@@ -7,7 +7,7 @@ Menu flows grew feature by feature: main menu, mode select, multiplayer setup, w
 ## What Changes
 
 - Define one navigation model for all menus: same accept/back actions, focus highlighting, breadcrumbs/back target and transition timing.
-- Improve visual hierarchy, spacing and motion using the existing Blueprint theme without replacing the design system.
+- Improve visual hierarchy, spacing and motion with more Wave Race 64 arcade color (saturated cyan/orange/sunset accents) while keeping the Blueprint line work and theme components.
 - Keep every existing screen reachable and every existing signal contract intact.
 - Add smoke checks for navigation parity across menus.
 
@@ -23,5 +23,5 @@ None.
 
 ## Impact
 
-- Files: `src/ui/*.gd`, `src/ui/theme/*`, `src/game/game_root.gd`, `tests/smoke.gd`, `docs/DESIGN_SYSTEM.md`.
+- Files: `src/ui/*.gd`, `src/ui/theme/*`, `src/game/game_root.gd`, `tests/smoke.gd`, `docs/DESIGN_SYSTEM.md` (arcade palette extension).
 - No gameplay, physics, audio or settings-storage changes.

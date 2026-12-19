@@ -2,8 +2,8 @@
 
 ## 1. Setting and setup
 
-- [ ] 1.1 Add the difficulty value to `MatchSettings` with easy default, validation and persistence; verify a headless roundtrip and invalid-value fallback.
-- [ ] 1.2 Add a localized difficulty control to match setup; verify the chosen tier reaches the next match's bots.
+- [ ] 1.1 Add one difficulty value per mode to `MatchSettings` with easy default per mode, validation and persistence; verify a headless roundtrip, per-mode fallback and mode switch.
+- [ ] 1.2 Add a localized difficulty control to match setup bound to the selected mode; verify switching modes loads that mode's tier and the chosen tier reaches the next match's bots.
 
 ## 2. Bot tiers
 
@@ -13,5 +13,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Extend both smoke suites for tier selection, persistence and behaviour differences; verify both suites report OK.
+- [ ] 3.1 Extend both smoke suites for per-mode tier selection, persistence, mode switching and behaviour differences; verify both suites report OK.
 - [ ] 3.2 Run `openspec validate tiered-opponent-ai --strict`; verify it passes.

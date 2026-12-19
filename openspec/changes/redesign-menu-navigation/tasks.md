@@ -13,5 +13,5 @@
 
 ## 3. Visual refresh and verification
 
-- [ ] 3.1 Apply theme-component spacing, hierarchy and motion; verify `docs/DESIGN_SYSTEM.md` documents the conventions.
+- [ ] 3.1 Apply theme-component spacing, hierarchy, motion and the arcade accent palette; verify `docs/DESIGN_SYSTEM.md` documents the palette extension and conventions.
 - [ ] 3.2 Run both smoke suites and `openspec validate redesign-menu-navigation --strict`; verify all commands exit zero.

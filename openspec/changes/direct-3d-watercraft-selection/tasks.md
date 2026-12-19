@@ -10,7 +10,8 @@
 
 - [ ] 2.1 Route gamepad A and mouse click to the readiness path; verify a single-player A or click closes the screen and starts the match.
 - [ ] 2.2 Keep all-human-players-ready gating for split and shared multiplayer modes; verify the match does not start until the last player confirms.
-- [ ] 2.3 Keep confirmed players' highlighted choice visible while waiting; verify the first player's ready state survives the second player's selection.
+- [ ] 2.3 Keep confirmed players' highlighted choice visible while waiting and editable until the start; verify a confirmed player can change the choice without starting the match.
+- [ ] 2.4 Make B/back cancel the acting player's readiness first and only return to the main menu when not ready; verify both scenarios in a headless check.
 
 ## 3. Presentation and verification
 

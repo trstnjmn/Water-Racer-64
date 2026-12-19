@@ -19,6 +19,17 @@ All menus MUST use the same accept and back actions, the same focus highlighting
 - **WHEN** focus moves between controls in any menu
 - **THEN** the same highlight treatment is used and the focused control is visible
 
+### Requirement: Arcade color direction
+Menu highlights, selection states and headers MUST use the documented Wave Race 64 arcade accent palette while blueprint grid and line work remain visible.
+
+#### Scenario: Focus highlight uses accent color
+- **WHEN** a control receives focus in any menu
+- **THEN** its highlight uses a saturated cyan, orange or sunset accent from the documented palette
+
+#### Scenario: Blueprint foundation preserved
+- **WHEN** a menu is rendered with the arcade accents
+- **THEN** blueprint grid, frame and line-work styles are still present
+
 ### Requirement: Predictable menu transitions
 Transitions between menus MUST be visually consistent and MUST NOT leave two menus visible or input-active at once.
 

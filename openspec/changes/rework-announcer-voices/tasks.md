@@ -3,7 +3,7 @@
 ## 1. Inventory and curation
 
 - [ ] 1.1 Inventory every voice asset and its current cue; verify `VOICES.md` lists a state-to-cue table with no duplicate or possibly-wrong-speed entries.
-- [ ] 1.2 Curate the set and replace or remove inconsistent lines; verify every replaced asset is credited in `SOURCES.md` and `CREDITS.md`.
+- [ ] 1.2 Record or source new licensed lines and replace inconsistent ones; verify every asset has a documented source/license in `VOICES.md`, `SOURCES.md` and `CREDITS.md`.
 
 ## 2. Cue mapping
 
@@ -13,5 +13,5 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Add smoke checks for curated pre-race lines, excluded asset and cue coverage; verify `tests/smoke.gd` reports OK.
+- [ ] 3.1 Add smoke checks for the new pre-race lines, documented provenance, excluded asset and cue coverage; verify `tests/smoke.gd` reports OK.
 - [ ] 3.2 Run both smoke suites and `openspec validate rework-announcer-voices --strict`; verify all commands exit zero.

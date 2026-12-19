@@ -24,6 +24,11 @@ Bots MUST support easy, medium and hard tiers, with easy preserving the current 
 - **WHEN** a match with several bots starts
 - **THEN** every bot uses that tier
 
+#### Scenario: Active mode selects the tier
+- **GIVEN** the active mode's stored difficulty is hard
+- **WHEN** a match in that mode starts
+- **THEN** its bots use the hard tier regardless of other modes' values
+
 ## MODIFIED Requirements
 
 ### Requirement: Roles and decisions

@@ -17,6 +17,8 @@ See `proposal.md` for motivation. `WatercraftSelect` builds a shell, per-slot ca
 3. **Per-player panels stay as 3D areas**, dropping their text card rows. Their own input device and pad channel remain the readiness mechanism.
 4. **Stick latch threshold (`STICK_SELECT_THRESHOLD = 0.55`) is reused** for left/right movement; mouse hover/click maps onto the same highlight index.
 5. **A/click both select and confirm.** Alternative: two-step (A selects, Start confirms); rejected because the user explicitly wants the race to start on A or click.
+6. **A confirmed player stays editable until the match starts.** They can change their highlighted choice; readiness is re-evaluated from the latest choice. Alternative: freeze the choice on confirmation; rejected by the user's decision.
+7. **B/back cancels readiness first.** If the player is not ready, B returns to the main menu. Alternative: always return to main menu; rejected by the user's decision.
 
 ## Risks / Trade-offs
 
@@ -35,5 +37,4 @@ See `proposal.md` for motivation. `WatercraftSelect` builds a shell, per-slot ca
 
 ## Open Questions
 
-- Should a confirmed player be able to change the choice again before the last player confirms?
-- Should B/back cancel readiness first, or immediately return to the main menu?
+None that affect these specs; readiness editing and back behavior are decided above.
