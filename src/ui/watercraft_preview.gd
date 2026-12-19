@@ -82,6 +82,13 @@ func configure_compact(compact: bool) -> void:
 	_compact = compact
 
 
+## Render-Aufloesung fuer die grosse geteilte Ansicht vorgeben.
+func configure_viewport_size(size: Vector2i) -> void:
+	if _built or size.x <= 0 or size.y <= 0:
+		return
+	_viewport_initial_size = size
+
+
 ## [param compact] verkleinert Abstand, Wasseraufloesung und Kamera fuer die
 ## geteilten Spielerbereiche, ohne die Vorschau in der Einzelansicht zu aendern.
 func setup(compact: bool = false) -> void:

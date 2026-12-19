@@ -169,25 +169,11 @@ func _build_shared_ui() -> void:
 	panel.crosshairs = true
 	center.add_child(panel)
 
-	var layout: HBoxContainer = HBoxContainer.new()
-	layout.name = "SelectionLayout"
-	layout.add_theme_constant_override("separation", 18)
-	panel.add_child(layout)
-
-	var areas: VBoxContainer = VBoxContainer.new()
-	areas.name = "SelectionAreas"
-	areas.add_theme_constant_override("separation", 8)
-	layout.add_child(areas)
-
-	var shared_multi: bool = _slots.size() > 1
-	for slot: int in _slots:
-		_build_shared_area(areas, slot, shared_multi)
-
 	var column: VBoxContainer = VBoxContainer.new()
-	column.name = "SelectionControls"
+	column.name = "SelectionColumn"
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 12)
-	layout.add_child(column)
+	panel.add_child(column)
 
 	_title_label = Label.new()
 	_title_label.text = WlI18n.t("watercraft.title")
@@ -197,25 +183,33 @@ func _build_shared_ui() -> void:
 	_title_label.add_theme_color_override("font_color", WlPalette.TEXT)
 	column.add_child(_title_label)
 
-	_subtitle_label = Label.new()
-	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_label.add_theme_font_override("font", WlType.font_mono())
-	_subtitle_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-	_subtitle_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	column.add_child(_subtitle_label)
+	var areas: VBoxContainer = VBoxContainer.new()
+	areas.name = "SelectionAreas"
+	areas.add_theme_constant_override("separation", 8)
+	areas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	areas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(areas)
 
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(spacer)
+	var shared_multi: bool = _slots.size() > 1
+	for slot: int in _slots:
+		_build_shared_area(areas, slot, shared_multi)
 
-	_add_back_button(column)
+	var button_row: HBoxContainer = HBoxContainer.new()
+	button_row.name = "SelectionButtons"
+	button_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(button_row)
+	_add_back_button(button_row)
 
 
 func _build_shared_area(parent: VBoxContainer, slot: int, shared_multi: bool) -> void:
 	var frame: WlPanel = WlPanel.new()
 	frame.name = "Player%dPanel" % (slot + 1)
-	frame.custom_minimum_size = Vector2(470.0, 200.0 if shared_multi else 430.0)
+	frame.custom_minimum_size = Vector2(
+		470.0 if shared_multi else 900.0,
+		240.0 if shared_multi else 430.0
+	)
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	frame.accent = WlPalette.CYAN_DIM
 	frame.fill_color = WlPalette.NAVY_DEEP
 	frame.padding = 2.0
@@ -239,7 +233,7 @@ func _build_shared_area(parent: VBoxContainer, slot: int, shared_multi: bool) ->
 
 	var preview_frame: WlPanel = WlPanel.new()
 	preview_frame.name = "PreviewFrame"
-	preview_frame.custom_minimum_size = Vector2(0.0, 140.0 if shared_multi else 400.0)
+	preview_frame.custom_minimum_size = Vector2(0.0, 180.0 if shared_multi else 400.0)
 	preview_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview_frame.accent = WlPalette.CYAN_DIM
 	preview_frame.fill_color = WlPalette.NAVY_DEEP
@@ -249,7 +243,8 @@ func _build_shared_area(parent: VBoxContainer, slot: int, shared_multi: bool) ->
 	preview_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(preview_frame)
 
-	var preview: WatercraftPreview = _make_preview(preview_frame, shared_multi, slot)
+	var preview_size: Vector2i = Vector2i.ZERO if shared_multi else Vector2i(900, 430)
+	var preview: WatercraftPreview = _make_preview(preview_frame, shared_multi, slot, preview_size)
 	_previews[slot] = preview
 	if _preview == null:
 		_preview = preview
@@ -382,10 +377,14 @@ func _make_status_label(slot: int) -> Label:
 	return status
 
 
-func _make_preview(parent: Control, compact: bool, slot: int) -> WatercraftPreview:
+func _make_preview(
+	parent: Control, compact: bool, slot: int, viewport_size: Vector2i = Vector2i.ZERO
+) -> WatercraftPreview:
 	var preview: WatercraftPreview = WATERCRAFT_PREVIEW_SCRIPT.new() as WatercraftPreview
 	preview.name = "WatercraftPreview"
 	preview.configure_compact(compact)
+	if viewport_size.x > 0 and viewport_size.y > 0:
+		preview.configure_viewport_size(viewport_size)
 	preview.variant_hovered.connect(_on_preview_hovered.bind(slot))
 	preview.variant_clicked.connect(_on_preview_clicked.bind(slot))
 	parent.add_child(preview)
@@ -652,8 +651,4 @@ func refresh_localization() -> void:
 
 
 func _subtitle_key() -> String:
-	if _split_mode:
-		return "watercraft.split_hint"
-	if _slots.size() > 1:
-		return "watercraft.direct_hint"
-	return "watercraft.subtitle"
+	return "watercraft.split_hint"

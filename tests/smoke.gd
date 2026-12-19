@@ -1264,6 +1264,31 @@ func _test_watercraft_select() -> void:
 	# Ein Spieler: ein Klick oder A startet das Rennen sofort.
 	var single: Array[int] = [0]
 	screen.show_select(single)
+	_check(screen.get("_subtitle_label") == null, "watercraft: no subtitle")
+	var big_preview: WatercraftPreview = screen.get("_preview") as WatercraftPreview
+	var big_viewport: SubViewport = big_preview.get("_viewport") as SubViewport
+	var configured_size: Vector2i = big_preview.get("_viewport_initial_size") as Vector2i
+	_check(
+		big_viewport != null and configured_size.x >= 900 and configured_size.y >= 430,
+		"watercraft: enlarged preview viewport"
+	)
+	var big_frame: Control = screen.get_player_panel(0)
+	_check(
+		big_frame != null and big_frame.custom_minimum_size.x >= 900,
+		"watercraft: enlarged 3D frame"
+	)
+	var column: VBoxContainer = screen.find_child("SelectionColumn", true, false) as VBoxContainer
+	var areas_node: VBoxContainer = screen.find_child("SelectionAreas", true, false) as VBoxContainer
+	var buttons_node: HBoxContainer = screen.find_child("SelectionButtons", true, false) as HBoxContainer
+	var title_label: Label = screen.get("_title_label") as Label
+	if column != null:
+		var children: Array[Node] = column.get_children()
+		_check(
+			children.find(title_label) >= 0
+			and children.find(title_label) < children.find(areas_node)
+			and children.find(areas_node) < children.find(buttons_node),
+			"watercraft: title, selection and buttons stacked vertically"
+		)
 	confirmed[0] = false
 	screen.call("_on_preview_clicked", 0, 0)
 	_check(

@@ -112,6 +112,12 @@ Tooltips und Accessibility.
   führen direkt in die Wasserfahrzeugauswahl (Mehrspieler mit vorgeschaltetem
   Setup). Der Fokus liegt beim Öffnen auf der ersten Modus-Karte.
 
+### Wasserfahrzeug-Auswahl
+- Vertikale Liste: Titel, große 3D-Auswahlfläche, darunter die Buttons
+  (z. B. „ZURÜCK"). Kein Untertitel, keine leere Seitenspalte.
+- Die 3D-Fläche ist das primäre Bedienelement; Split-Auswahl behält ihr
+  kompaktes 2×2-Raster pro Spieler.
+
 ### HUD
 - Oben: TV-Scoreboard mit Team-Flügeln (Cyan/Orange), Timer-Platte mittig.
 - Unten rechts: zirkulärer Boost-Gauge; unten links: Radar/Minimap.
