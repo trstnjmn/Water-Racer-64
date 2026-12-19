@@ -15,7 +15,7 @@ und Kickoff-Hotkey erhalten und ist nur im Debug-Build vollständig verfügbar.
 
 ## Build / Export
 
-Version: `0.1.0` (`application/config/version` in `project.godot`).
+Version: `0.1.13-beta` (`application/config/version` in `project.godot`).
 
 Voraussetzung: **Godot 4.8 Export-Templates** installiert.
 
@@ -76,7 +76,23 @@ bereit — du entpackst es über das bestehende Spiel.
 
 ## Dokumentation
 
-- `docs/ROADMAP.md` — Task Board und Progress-Log
+- `openspec/specs/` — verbindliche Verhaltens-Specs (14 Capabilities, OpenSpec)
+- `openspec/spec.md` — Verweis auf Specs, Config und Architektur
+- `docs/ARCHITECTURE.md` — Systeme, Signale, Datenfluss, Guardrails
+- `docs/ROADMAP.md` — Task Board, Ideen-Backlog und Progress-Log
 - `docs/DESIGN_SYSTEM.md` — Design-System (Blueprint-Stil)
-- `openspec/spec.md` — technische Spezifikation
+- `docs/PHYSICS_TUNING.md` — Physik-Tuning
 - `assets/audio/SOURCES.md` — Audio-Quellen und Lizenzhinweise
+
+## Specs (OpenSpec)
+
+```sh
+openspec view                     # Überblick über Specs und Changes
+openspec list --specs             # Capabilities
+openspec validate --all --strict  # Specs und Delta-Specs prüfen
+openspec list --all               # aktive und archivierte Changes
+```
+
+Neue Features werden als Change in `openspec/changes/` geplant (Proposal,
+Delta-Specs, Design, Tasks) und nach Umsetzung mit `openspec archive` in die
+Haupt-Specs überführt.

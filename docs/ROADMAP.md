@@ -10,7 +10,7 @@
 > - **Engine:** Godot `4.8.stable` (Projekt-Feature `4.8`, Spec nennt 4.4+)
 > - **Physik:** Jolt, **Renderer:** Forward+
 > - **Sprache:** GDScript, statisch typisiert
-> - **Stand:** 2026-12-14
+> - **Stand:** 2026-12-19
 
 ---
 
@@ -70,35 +70,42 @@ eigenmächtig treffen.
   als `const` am Dateikopf. Kein Mix innerhalb einer Ansicht.
 - **Kein Debug-Kram im Release:** Debug-Overlay, Free-Cam, Trigger-Hotkeys und
   `print()`-Spam werden über `OS.is_debug_build()` bzw. Settings gegated.
+- **OpenSpec als Source of Truth:** Verbindliche Verhaltens-Specs liegen in
+  `openspec/specs/` (14 Capabilities, erzeugt aus der archivierten Baseline
+  `wave-league-baseline`). Laufende Änderungen gehören in `openspec/changes/`,
+  erledigte in `openspec/changes/archive/`. Prüfung mit
+  `openspec validate --all --strict`; Architektur in `docs/ARCHITECTURE.md`.
 
 ---
 
 ## 2. Ist-Stand (Architektur-Landkarte)
 
-Alles wird zur Laufzeit verdrahtet; `run/main_scene` ist aktuell
-`res://src/debug/jet_ski_sandbox.tscn` – **die Debug-Sandbox ist das Spiel**.
+Alles wird zur Laufzeit verdrahtet; `run/main_scene` ist
+`res://src/game/main.tscn` (Produktions-Entry). Die Debug-Sandbox bleibt als
+Dev-Szene erhalten und ist nicht mehr Startpunkt.
 
 | Bereich | Einstieg | Zustand |
 |---|---|---|
-| Spiel-Wiring | `src/debug/jet_ski_sandbox.gd` | baut Wasser, Arena, Ball, 2 Skier, Kamera, Match, Bots, HUD, Menüs, Gimmicks, Dev-Panel |
+| Spiel-Wiring | `src/game/game_root.gd` | baut Wasser, Arena, Ball, Team-Listen, Kameras, Match, Bots, HUD, Menüs, Gimmicks, Audio, Dev-Panel |
 | Wasser | `src/water/wave_manager.gd` (Autoload), `water_mesh.gd`, `gerstner_water.gdshader`, `buoyancy_probe.gd` | Gerstner + dynamische Quellen, Bootswellen |
 | Jet-Ski | `src/jetski/jet_ski.gd` (~1900 Zeilen), `jet_ski_controls.gd` | Throttle, Boost, Air-Jump, Air-Roll, Flip, Self-Righting, Spray |
 | Ball | `src/ball/game_ball.gd`, `ball_marker.gd` | RigidBody + Buoyancy + Marker/Pointer |
 | Arena | `src/arena/arena.gd`, `boost_pad.gd`, `wave_ship*.gd` | 100×65 m, Glas, Tore, Boost-Pads, Kickoff |
 | Match | `src/match/match_manager.gd` | COUNTDOWN/PLAYING/GOAL_SCORED/OVERTIME/ENDED, Score, Uhr |
-| Modi | `MatchManager.Mode` | Training, 1v1, Bot-vs-Bot |
+| Modi | `MatchManager.Mode` | Training, 1v1, Bot-vs-Bot, Local-Split, 2v2, Local (Shared Screen) |
 | AI | `src/ai/bot_controller.gd` | 1 Bot pro Team, Angriff/Verteidigung/Boost/Recovery |
 | Kamera | `src/camera/match_camera.gd`, `dev_free_camera.gd` | Chase-Cam, Ball-Cam, FOV, Free-Cam (F8) |
 | UI | `src/ui/match_hud.gd`, `main_menu.gd`, `pause_menu.gd`, `match_settings.gd`, `options_panel.gd` | HUD, Menüs, Optionen (Audio/Wetter/Gimmicks), Persistenz via `SettingsStore` |
-| Audio | `src/audio/audio_manager.gd` | Synthetisierte Engine/Boost/Musik + 2 echte SFX |
+| Audio | `src/audio/audio_manager.gd` | Engine/Boost/Carve-Loops, Musik-Playlists, Announcer-Voices, authored SFX |
 | Environment | `src/environment/environment_manager.gd`, `coastal_environment.gd`, `model_loader.gd` | Tageszeit, Wetter (Regen/Sturm), Küste |
 | Gimmicks | `src/gimmicks/gimmick_manager.gd` + Einzel-Scripts | Delfinwellen, Delfin-Gegner, Enten, Wal |
-| Dev | `src/debug/dev_event_panel.gd`, `jet_ski_sandbox.tscn` | F3-Overlay (Standard AN), F4–F8 |
-| Doku | `openspec/spec.md`, `README.md` | Spec mit Artefakt in Zeile 1, README nur Titel |
+| Dev | `src/dev/dev_tools.gd`, `src/debug/dev_event_panel.gd` | F3–F8 nur im Debug-Build bzw. per `--dev`/`--enable-dev` |
+| Doku | `openspec/specs/`, `openspec/spec.md`, `README.md`, `docs/ARCHITECTURE.md` | 14 Capability-Specs (OpenSpec), Spec-Datei als Verweis, README mit Start/Build/Test |
 
-**Wichtig:** Die Arena und der Match-Flow gehen implizit von **genau zwei**
-Teilnehmern aus (`set_participants(ball, jet_ski, opponent_ski)`). Das ist der
-Hauptblocker für 2v2/3v3/4v4/Splitscreen.
+**Hinweis:** Die Zwei-Teilnehmer-Annahme ist mit WL-005 aufgelöst
+(`set_participants(ball, team_a, team_b)`); Rosters werden aus Slot-Parität
+gebaut. Der verbleibende Blocker für weitere Modi ist Produktentscheidung,
+nicht Architektur.
 
 ---
 
@@ -676,6 +683,9 @@ Format: `Datum · Agent · Task · Commit · Notiz`
 | 2026-12-14 | OpenCode | WL-003 | `e8fe698` | Neuer Produkt-Entry `src/game/main.gd` + `main.tscn`, erbt per Pfad von der Sandbox (kein Copy-Paste). `run/main_scene` umgestellt. Dev-Panel, Free-Cam, R-Kickoff und prints an `OS.is_debug_build()` gebunden. **Abweichung:** Der Dev-Overlay-Schalter bleibt auf ausdrücklichen Wunsch auch im Debug-Build nicht mehr in den Optionen; `dev_overlay_enabled` ist Default `false` und nur noch per Code/F3 erreichbar. Debug-Start landet weiter im Hauptmenü, Dev-Tools bleiben im Debug-Build verfügbar. Parse + Smoke PASS. |
 | 2026-12-14 | OpenCode | WL-010 | `18202c3` | `HudRadar` (Arena, Pads aktiv/Cooldown, Ball, alle Teilnehmer), `HudTeamMarkers` (projektierte P1–P8-Plates), Wetter-Icon. Abhängigkeit WL-005 pragmatisch über optionalen `participants`-Parameter in `MatchHUD.setup()` erfüllt; funktioniert mit 2 und 4 Teilnehmern. Geometrie/Pad-Label gecacht → keine Per-Frame-Allokationen. Parse + Smoke + HUD-Instanziierung PASS. |
 | 2026-12-14 | OpenCode | WL-002 | `ce7578a` | `SettingsStore` (ConfigFile in `user://wave_league.cfg`), `MatchSettings.load_from_user()/save_to_user()`, Validierung/Clamping aller Werte. Variante **Debounce 0,5 s** gewählt: Slider erzeugen viele Events, aber nur eine Schreiboperation; zusätzlich Save bei Quit und `_exit_tree`. Defekte Datei → Defaults ohne Fehler. Headless-Roundtrip + Bad-File-Test PASS. |
+| 2026-12-14/19 | OpenCode | WL-008…WL-019 | diverse | Goal-Cam/Zeitlupe, Training/Onboarding, Grafik-/Kamera-/Controller-Optionen, Input-Remapping, DE/EN, Accessibility, Splitscreen 2–4 Spieler, 2v2 mit Bot-Teamkollege, Audio-Content/dynamischer Mix, VFX-Politur, Test-Harness + CI. Status laut Tabelle `DONE`; Verifikation über die 349 Headless-Checks in `tests/smoke.gd` und `tests/split_screen_smoke.gd`. |
+| 2026-12-19 | Build-Agent | Wasserfahrzeug-Auswahl | `39756bc`, `4c9f8f0`, `52294d3` | Auswahlbildschirm mit drei Rider-Modellen und Pre-Race-Announcer, 3D-Vorschau mit animiertem Wasser, danach pro Spieler eigene Panels mit Einzelbestätigung und kompakter Vorschau; Auswahl startet erst, wenn alle bestätigt haben. |
+| 2026-12-19 | OpenCode | WL-022 (Teil) | `25f1c5e`, Branch `docs/openspec-baseline` | OpenSpec 2.4.1 installiert und initialisiert, 14 Capability-Specs als Baseline-Change geschrieben und archiviert, `openspec/spec.md` zum Verweis umgebaut, `docs/ARCHITECTURE.md` ergänzt, Ist-Stand und Doku-Verweise hier korrigiert. |
 
 ---
 
