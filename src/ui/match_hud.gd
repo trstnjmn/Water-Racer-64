@@ -72,6 +72,15 @@ func set_environment(environment: Node) -> void:
 	_environment = environment
 
 
+## Schaltet nur die Felduebersicht, alle anderen HUD-Elemente bleiben sichtbar.
+func set_radar_visible(enabled: bool) -> void:
+	if _radar == null:
+		return
+	_radar.visible = enabled
+	if enabled:
+		_radar.update_positions()
+
+
 func _process(_delta: float) -> void:
 	# Im Splitscreen ist das HUD ausgeblendet: Radar, Marker und Ball-Pointer
 	# brauchen dann keine Unprojection pro Frame.

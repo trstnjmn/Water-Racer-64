@@ -67,6 +67,7 @@ var watercraft_slots: Array[int] = [1, 2, 0, 1]
 @export var ui_sound_enabled: bool = true
 @export var infinite_boost: bool = false
 @export var auto_updates: bool = true
+@export var radar_visible: bool = true
 @export_range(0.8, 1.6, 0.05) var font_scale: float = 1.0
 
 
@@ -316,6 +317,14 @@ func set_auto_updates(enabled: bool) -> void:
 	apply_all()
 
 
+func set_radar_visible(enabled: bool) -> void:
+	if radar_visible == enabled:
+		return
+	radar_visible = enabled
+	settings_changed.emit()
+	apply_all()
+
+
 func set_font_scale(value: float) -> void:
 	font_scale = clampf(value, 0.8, 1.6)
 	WlType.set_font_scale(font_scale)
@@ -425,6 +434,7 @@ func to_store_values() -> Dictionary:
 		"accessibility/font_scale": font_scale,
 		"gameplay/infinite_boost": infinite_boost,
 		"updates/auto": auto_updates,
+		"ui/radar_visible": radar_visible,
 	}
 
 
@@ -488,6 +498,7 @@ func load_from_user() -> void:
 	font_scale = _clamped_float(values.get("accessibility/font_scale", font_scale), font_scale, 0.8, 1.6)
 	infinite_boost = _flag(values.get("gameplay/infinite_boost", infinite_boost), infinite_boost)
 	auto_updates = _flag(values.get("updates/auto", auto_updates), auto_updates)
+	radar_visible = _flag(values.get("ui/radar_visible", radar_visible), radar_visible)
 	WlType.set_font_scale(font_scale)
 
 

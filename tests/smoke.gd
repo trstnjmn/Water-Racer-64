@@ -23,6 +23,7 @@ func _wait_phase(mgr: Node, target: int, max_frames: int = 400) -> bool:
 
 func _init() -> void:
 	await _test_settings()
+	await _test_radar_settings()
 	await _test_match_rules_and_stats()
 	await _test_countdown()
 	_test_ui()
@@ -69,6 +70,87 @@ func _test_settings() -> void:
 	_check(b.language == 1, "settings: language roundtrip")
 	_check(b.get_binding("jump") == 32, "settings: input binding roundtrip")
 	_check(b.get_watercraft_slot(2) == 2, "settings: watercraft slot roundtrip")
+
+
+## Felduebersicht: kein PADS-Text, abschaltbar, Persistenz.
+func _test_radar_settings() -> void:
+	var radar: HudRadar = HudRadar.new()
+	root.add_child(radar)
+	await process_frame
+	_check(radar.get("_pad_label") == null, "hud radar: no pad-count caption state")
+	var text_labels: Array[Node] = radar.find_children("*", "Label", true, false)
+	_check(text_labels.is_empty(), "hud radar: no text labels")
+
+	# Pad-Marker unterscheiden aktive und abklingende Pads weiterhin.
+	var pad_a: BoostPad = BoostPad.new()
+	var pad_b: BoostPad = BoostPad.new()
+	root.add_child(pad_a)
+	root.add_child(pad_b)
+	await process_frame
+	pad_b.set("_cooldown_remaining", 2.0)
+	var radar_pads: Array[Node3D] = radar.get("_pads") as Array[Node3D]
+	radar_pads.append(pad_a)
+	radar_pads.append(pad_b)
+	radar.update_positions()
+	var pad_active: PackedByteArray = radar.get("_pad_active") as PackedByteArray
+	_check(
+		pad_active.size() == 2 and pad_active[0] == 1 and pad_active[1] == 0,
+		"hud radar: active and cooling pads stay distinguishable"
+	)
+
+	var settings: MatchSettings = MatchSettings.new()
+	var hud: MatchHUD = MatchHUD.new()
+	root.add_child(hud)
+	await process_frame
+	hud.call("set_radar_visible", false)
+	var hud_radar: HudRadar = hud.get("_radar") as HudRadar
+	_check(hud_radar != null and not hud_radar.visible, "hud radar: toggle hides only the radar")
+	var gauge: Control = hud.get("_gauge") as Control
+	var scoreboard: Control = hud.get("_scoreboard") as Control
+	var weather_icon: Control = hud.get("_weather_icon") as Control
+	_check(
+		gauge != null and gauge.visible and scoreboard != null and scoreboard.visible
+		and weather_icon != null and weather_icon.visible,
+		"hud radar: other HUD elements stay visible"
+	)
+	var before: int = hud_radar.get_update_count()
+	hud.call("_process", 0.016)
+	_check(
+		hud_radar.get_update_count() == before,
+		"hud radar: no position updates while hidden"
+	)
+	hud.call("set_radar_visible", true)
+	_check(
+		hud_radar.visible and hud_radar.get_update_count() > before,
+		"hud radar: updates resume on re-enable"
+	)
+
+	var panel: OptionsPanel = OptionsPanel.new()
+	root.add_child(panel)
+	await process_frame
+	panel.setup(settings)
+	var check: CheckButton = panel.get("_radar_visible") as CheckButton
+	_check(
+		check != null and check.text == WlI18n.t("options.radar_visible"),
+		"options: radar toggle localized"
+	)
+	if check != null:
+		check.set_pressed(false)
+	_check(not settings.radar_visible, "options: radar toggle updates settings")
+
+	settings.save_to_user()
+	var loaded: MatchSettings = MatchSettings.new()
+	loaded.load_from_user()
+	_check(not loaded.radar_visible, "settings: radar visibility roundtrip")
+	var sparse: ConfigFile = ConfigFile.new()
+	sparse.set_value("audio", "master", 0.8)
+	sparse.save(SettingsStore.CONFIG_PATH)
+	var missing: MatchSettings = MatchSettings.new()
+	missing.load_from_user()
+	_check(missing.radar_visible, "settings: radar visibility defaults to visible")
+	for node: Node in [radar, pad_a, pad_b, hud, panel]:
+		node.queue_free()
+	await process_frame
 
 
 func _test_match_rules_and_stats() -> void:

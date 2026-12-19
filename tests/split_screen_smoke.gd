@@ -324,6 +324,13 @@ func _test_roster_and_wiring() -> void:
 	game.call("_apply_mode", MatchManager.Mode.ONE_V_ONE)
 	_check((game.get("_coast") as Node3D).get("_decor").visible, "roster: coastal decor back outside split")
 	_check(bool(game.get("_camera").get("use_input")), "input: main camera listens outside split")
+	# Felduebersicht laesst sich auch im Splitscreen-Modus live abschalten.
+	var hud: CanvasLayer = game.get("_hud") as CanvasLayer
+	var radar: HudRadar = hud.get("_radar") as HudRadar
+	settings.set_radar_visible(false)
+	_check(radar != null and not radar.visible, "hud radar: hidden in split mode")
+	settings.set_radar_visible(true)
+	_check(radar != null and radar.visible, "hud radar: restored in split mode")
 	manager.call("trigger_end_match", MatchManager.TEAM_A)
 	await process_frame
 	_check(

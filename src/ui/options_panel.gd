@@ -25,6 +25,7 @@ var _remap_panel: InputRemapPanel
 var _font_scale_slider: HSlider
 var _infinite_boost: CheckButton
 var _auto_updates: CheckButton
+var _radar_visible: CheckButton
 var _check_updates_button: Button
 var _ball_cam: CheckButton
 var _local_players: OptionButton
@@ -251,6 +252,12 @@ func _ready() -> void:
 	_auto_updates.toggled.connect(_on_auto_updates_toggled)
 	root.add_child(_auto_updates)
 
+	_radar_visible = CheckButton.new()
+	_radar_visible.name = "RadarVisible"
+	_track_button(_radar_visible, "options.radar_visible")
+	_radar_visible.toggled.connect(_on_radar_visible_toggled)
+	root.add_child(_radar_visible)
+
 	_check_updates_button = WlButton.new()
 	_check_updates_button.name = "CheckUpdatesButton"
 	_track_button(_check_updates_button, "options.check_updates")
@@ -323,6 +330,7 @@ func _refresh() -> void:
 	_font_scale_slider.set_value_no_signal(_settings.font_scale)
 	_infinite_boost.set_pressed_no_signal(_settings.infinite_boost)
 	_auto_updates.set_pressed_no_signal(_settings.auto_updates)
+	_radar_visible.set_pressed_no_signal(_settings.radar_visible)
 	for index: int in range(_gimmick_checks.size()):
 		_gimmick_checks[index].set_pressed_no_signal(_settings.is_gimmick_enabled(index))
 	for bus: StringName in _sliders:
@@ -348,6 +356,11 @@ func _on_infinite_boost_toggled(enabled: bool) -> void:
 func _on_auto_updates_toggled(enabled: bool) -> void:
 	if _settings != null:
 		_settings.set_auto_updates(enabled)
+
+
+func _on_radar_visible_toggled(enabled: bool) -> void:
+	if _settings != null:
+		_settings.set_radar_visible(enabled)
 
 
 func _on_check_updates_pressed() -> void:

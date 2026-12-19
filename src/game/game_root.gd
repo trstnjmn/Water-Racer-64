@@ -289,6 +289,14 @@ func _create_settings() -> void:
 	add_child(_settings_save_timer)
 	_settings_save_timer.timeout.connect(_save_settings)
 	WlI18n.set_language(_settings.language)
+	_apply_radar_visibility()
+
+
+## Felduebersicht gemaess den geladenen Optionen schalten.
+func _apply_radar_visibility() -> void:
+	if _settings == null or _hud == null:
+		return
+	_hud.call("set_radar_visible", _settings.radar_visible)
 
 
 ## Makes the options-panel dev switch effective immediately, also from the
@@ -313,6 +321,7 @@ func _on_settings_changed() -> void:
 	if _split_screen != null:
 		_split_screen.call("apply_settings", _settings)
 	_apply_gameplay_options()
+	_apply_radar_visibility()
 	_refresh_localization()
 	if _dev_panel != null:
 		_dev_panel.call("set_overlay_enabled", _settings.dev_overlay_enabled)

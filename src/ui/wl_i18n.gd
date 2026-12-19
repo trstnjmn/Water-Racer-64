@@ -114,6 +114,7 @@ const TEXTS: Dictionary = {
 	"options.infinite_boost": ["Unendlich Boost (Pads ausgeblendet)", "Infinite boost (pads hidden)"],
 	"options.auto_updates": ["Automatisch nach Updates suchen", "Check for updates automatically"],
 	"options.check_updates": ["JETZT NACH UPDATE SUCHEN", "CHECK FOR UPDATE NOW"],
+	"options.radar_visible": ["Feldübersicht anzeigen", "Show field overview"],
 	"options.language": ["Sprache / Language", "Language / Sprache"],
 	"options.volume_suffix": ["-Lautstärke", " volume"],
 	"options.duration.2": ["2 Min.", "2 min"],

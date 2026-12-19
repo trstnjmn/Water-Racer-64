@@ -22,9 +22,7 @@ var _pad_points: PackedVector2Array = PackedVector2Array()
 var _pad_active: PackedByteArray = PackedByteArray()
 var _player_points: PackedVector2Array = PackedVector2Array()
 var _ball_point: Vector2 = Vector2.ZERO
-var _pad_label: String = "PADS 0/0"
-var _cached_pad_total: int = -1
-var _cached_pad_active: int = -1
+var _update_count: int = 0
 
 
 func _init() -> void:
@@ -39,6 +37,9 @@ func _ready() -> void:
 
 ## Wird pro Frame aus dem HUD gerufen — schreibt nur in vorhandene Arrays.
 func update_positions() -> void:
+	if not visible:
+		return
+	_update_count += 1
 	_pad_points.resize(_pads.size())
 	_pad_active.resize(_pads.size())
 	for index: int in range(_pads.size()):
@@ -135,20 +136,6 @@ func _draw() -> void:
 		draw_circle(_ball_point, BALL_RADIUS + 4.0, WlPalette.alpha(WlPalette.CYAN, 0.18), true)
 		draw_circle(_ball_point, BALL_RADIUS, WlPalette.TEXT, true)
 
-	_update_pad_label()
-	draw_string(
-		WlType.font_mono(), Vector2(8.0, size.y - 6.0), _pad_label,
-		HORIZONTAL_ALIGNMENT_LEFT, -1.0, WlType.SIZE_CAPTION, WlPalette.TEXT_MUTED
-	)
 
-
-func _update_pad_label() -> void:
-	var active: int = 0
-	for value: int in _pad_active:
-		if value == 1:
-			active += 1
-	if active == _cached_pad_active and _pads.size() == _cached_pad_total:
-		return
-	_cached_pad_active = active
-	_cached_pad_total = _pads.size()
-	_pad_label = "PADS %d/%d" % [active, _pads.size()]
+func get_update_count() -> int:
+	return _update_count
