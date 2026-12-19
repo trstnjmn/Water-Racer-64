@@ -42,3 +42,15 @@ Live systems MUST receive settings through the shared settings object rather tha
 #### Scenario: Shared instance
 - **WHEN** the main menu changes an option
 - **THEN** the pause menu and match startup see the same updated value
+
+### Requirement: Persisted HUD visibility
+The field-overview visibility setting MUST be stored in the user configuration and restored at startup, with a safe default of visible.
+
+#### Scenario: Survives restart
+- **GIVEN** the player disabled the field overview
+- **WHEN** the game is restarted
+- **THEN** the radar is still hidden
+
+#### Scenario: Default when missing
+- **WHEN** the configuration has no value for the field overview
+- **THEN** the radar is visible
