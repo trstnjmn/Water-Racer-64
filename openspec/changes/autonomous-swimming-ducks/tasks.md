@@ -5,6 +5,7 @@
 - [x] 1.1 Add clock-driven swim steering with direction changes; verify ducks move on their own with no external push in a headless check.
 - [x] 1.2 Add boundary steering; verify ducks stay inside the arena water area and do not trigger goals.
 - [x] 1.3 Cap swim speed and impulses; verify the existing "stay on the water" and self-righting checks still pass.
+- [x] 1.5 Compensate linear damping so swimming is actually visible and ducks use distinct random directions; verify headless speed and direction checks.
 
 ## 2. Animation and interaction
 

@@ -35,8 +35,8 @@ enum DuckState {
 ## Ab dieser Entfernung vom Mittelpunkt wird eine Ente zurueckgesetzt.
 @export var max_drift_radius: float = 42.0
 ## Sanftes autonomes Schwimmen auf dem geteilten Simulations-Takt.
-@export var swim_speed: float = 0.85
-@export var swim_accel: float = 1.5
+@export var swim_speed: float = 1.8
+@export var swim_accel: float = 3.0
 @export var swim_turn_min_sec: float = 1.8
 @export var swim_turn_max_sec: float = 3.6
 @export var swim_radius: float = 30.0
@@ -201,7 +201,10 @@ func _apply_swim(index: int, duck: RigidBody3D, position: Vector3, delta: float)
 		_swim_timers[index] = _rng.randf_range(swim_turn_min_sec, swim_turn_max_sec)
 	var desired: Vector2 = _swim_directions[index] * swim_speed
 	var current: Vector2 = Vector2(duck.linear_velocity.x, duck.linear_velocity.z)
-	var steering: Vector2 = (desired - current) * swim_accel
+	# Die lineare Daempfung (linear_damping) wuerde sonst fast die ganze
+	# Lenkkraft auffressen; kompensieren, damit die Ente wirklich sichtbar
+	# mit swim_speed unterwegs ist und Richtungswechsel auffallen.
+	var steering: Vector2 = (desired - current) * swim_accel + current * linear_damping
 	duck.apply_central_force(Vector3(steering.x, 0.0, steering.y) * duck_mass)
 
 

@@ -515,11 +515,22 @@ func _test_ducks() -> void:
 	var swim_directions: Array = ducks.get("_swim_directions") as Array
 	var direction_before: Vector2 = swim_directions[0] as Vector2
 	var swim_start: Vector2 = Vector2(first.global_position.x, first.global_position.z)
+	var max_swim_speed: float = 0.0
 	for frame: int in range(240):
 		ducks.call("tick", 1.0 / 60.0)
 		await physics_frame
+		var velocity: Vector3 = first.linear_velocity
+		max_swim_speed = maxf(max_swim_speed, Vector2(velocity.x, velocity.z).length())
 	var swim_end: Vector2 = Vector2(first.global_position.x, first.global_position.z)
 	_check(swim_start.distance_to(swim_end) > 0.2, "ducks: swim autonomously without a push")
+	_check(
+		max_swim_speed >= 1.2,
+		"ducks: swim speed is visible despite linear damping"
+	)
+	var distinct: Dictionary = {}
+	for direction_variant: Variant in swim_directions:
+		distinct["%s" % direction_variant] = true
+	_check(distinct.size() >= 3, "ducks: swim in different random directions")
 	_check(
 		not direction_before.is_equal_approx(swim_directions[0] as Vector2),
 		"ducks: swim direction changes over time"

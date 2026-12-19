@@ -43,3 +43,7 @@ Autonomous duck movement MUST stay within the arena water area, follow the wave 
 #### Scenario: Still pushable
 - **WHEN** a hull or the ball pushes a swimming duck
 - **THEN** the push displaces it and it resumes autonomous swimming afterwards
+
+#### Scenario: Visible wandering in different directions
+- **WHEN** ducks swim autonomously
+- **THEN** they move at roughly 1.5–2 m/s despite linear damping and each duck follows its own changing random direction

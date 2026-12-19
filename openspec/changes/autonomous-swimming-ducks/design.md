@@ -16,6 +16,7 @@ See `proposal.md` for motivation. `ducks.gd` builds four `RigidBody3D` ducks wit
 2. **Random direction changes with boundary steering** using arena bounds; no new colliders.
 3. **Keep the `RigidBody3D` + freeze model** so pushes, buoyancy and self-righting continue to work.
 4. **Wing/paddle animation amplitude follows swim speed**, reusing the existing wing pivots.
+5. **Damping compensation**: the steering force adds `current * linear_damping` so `linear_damp = 5` does not eat the motion. Without it the first pass reached only ~0.25 m/s and was invisible on a 100×65 m pitch; `swim_speed = 1.8`, `swim_accel = 3.0` make direction changes visible.
 
 ## Risks / Trade-offs
 
