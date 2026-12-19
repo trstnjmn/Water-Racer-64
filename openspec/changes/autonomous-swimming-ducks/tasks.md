@@ -1,0 +1,17 @@
+# Tasks
+
+## 1. Swim behaviour
+
+- [ ] 1.1 Add clock-driven swim steering with direction changes; verify ducks move on their own with no external push in a headless check.
+- [ ] 1.2 Add boundary steering; verify ducks stay inside the arena water area and do not trigger goals.
+- [ ] 1.3 Cap swim speed and impulses; verify the existing "stay on the water" and self-righting checks still pass.
+
+## 2. Animation and interaction
+
+- [ ] 2.1 Couple wing/paddle animation to swim speed; verify wing pivots animate while swimming and freeze with the simulation clock.
+- [ ] 2.2 Keep push and quack behaviour; verify a pushed duck resumes swimming and the quack cooldown still suppresses repeats.
+
+## 3. Verification
+
+- [ ] 3.1 Extend smoke checks for autonomous movement, bounds, wave following and pushes; verify `tests/smoke.gd` reports OK.
+- [ ] 3.2 Run both smoke suites and `openspec validate autonomous-swimming-ducks --strict`; verify all commands exit zero.

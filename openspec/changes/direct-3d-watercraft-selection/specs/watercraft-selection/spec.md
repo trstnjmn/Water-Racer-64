@@ -1,0 +1,67 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Three watercraft choices per human slot
+The screen MUST let each human player select one of three authored rider models (dolphin, jet-ski rider, shark) directly in the 3D preview by moving left/right with stick, keyboard or mouse, without text-based card rows, and store the choice per start slot.
+
+#### Scenario: Shared screen shows a row per human
+- **GIVEN** two human slots and no split-selection mode
+- **WHEN** the selection screen opens
+- **THEN** each human player has a 3D selection area with the three models visible and no text card row
+
+#### Scenario: Choices reach the hulls
+- **WHEN** all players confirm their choices
+- **THEN** each hull uses the variant selected for its slot and the choice persists in settings
+
+### Requirement: Per-player confirmation in split modes
+In split-selection and shared multiplayer modes each player MUST get an own 3D selection area with an own input device, and the match MUST start only after every human player signals ready.
+
+#### Scenario: Four-player panels
+- **GIVEN** four human players in a split match
+- **WHEN** the selection screen opens
+- **THEN** four 3D selection areas in a 2x2 grid are shown, each with its own models
+
+#### Scenario: Waiting for all players
+- **GIVEN** four players are selecting
+- **WHEN** players 1 through 3 confirm
+- **THEN** the match does not start until player 4 confirms
+
+## ADDED Requirements
+
+### Requirement: Direct model selection
+The player MUST move the selection between the three models using left/right stick, arrow keys or mouse, and the highlighted model MUST be the current choice.
+
+#### Scenario: Stick moves the highlight
+- **GIVEN** the middle rider model is highlighted
+- **WHEN** the player pushes the stick right
+- **THEN** the next model is highlighted and the stored slot choice updates
+
+#### Scenario: Mouse picks a model
+- **WHEN** the player moves the pointer over another rider model
+- **THEN** that model becomes the highlighted choice
+
+### Requirement: Confirmation starts the match
+Pressing gamepad A or clicking the highlighted model MUST confirm the choice and start the match without a separate confirm button.
+
+#### Scenario: Gamepad confirmation
+- **GIVEN** a single human player has highlighted a model
+- **WHEN** the player presses A
+- **THEN** the choice is confirmed, the selection screen closes and the match starts
+
+#### Scenario: Click confirmation
+- **GIVEN** a single human player has highlighted a model
+- **WHEN** the player clicks that model
+- **THEN** the choice is confirmed and the match starts
+
+### Requirement: Readiness gating in multiplayer
+In multiplayer the match MUST start only after every human player confirmed, while already-confirmed players keep their choice visible until the start.
+
+#### Scenario: Confirmed player waits
+- **GIVEN** two human players are selecting
+- **WHEN** the first player confirms
+- **THEN** the match does not start and the first player's chosen model stays highlighted as ready
+
+#### Scenario: Last player starts the match
+- **WHEN** the last human player confirms
+- **THEN** the match starts for all players with their stored choices
