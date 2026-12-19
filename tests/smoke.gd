@@ -25,6 +25,7 @@ func _init() -> void:
 	await _test_settings()
 	await _test_radar_settings()
 	await _test_options_tabs()
+	await _test_main_menu_start_flow()
 	await _test_match_rules_and_stats()
 	await _test_countdown()
 	_test_ui()
@@ -253,6 +254,73 @@ func _test_options_tabs() -> void:
 	await process_frame
 
 
+## Hauptmenue: kein Start-Button, Modus-Karten starten direkt.
+func _test_main_menu_start_flow() -> void:
+	WlI18n.set_language(WlI18n.Language.DE)
+	var settings: MatchSettings = MatchSettings.new()
+	var menu: MainMenu = MainMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.setup(settings)
+	var starts: Array[int] = [0]
+	var multiplayer: Array[int] = [0]
+	menu.start_requested.connect(func() -> void: starts[0] += 1)
+	menu.multiplayer_requested.connect(func() -> void: multiplayer[0] += 1)
+	_check(menu.get("_start_button") == null, "main menu: no separate start button")
+	var selector: ModeSelect = menu.get("_mode_select") as ModeSelect
+	var cards: Array = selector.get("_buttons") as Array
+	(cards[0] as WlButton).pressed.emit()
+	_check(
+		settings.mode == MatchManager.Mode.TRAINING and starts[0] == 1,
+		"main menu: training sets mode and emits one start"
+	)
+	(cards[1] as WlButton).pressed.emit()
+	_check(
+		settings.mode == MatchManager.Mode.ONE_V_ONE and starts[0] == 2,
+		"main menu: 1v1 sets mode and emits one start"
+	)
+	(cards[2] as WlButton).pressed.emit()
+	_check(
+		multiplayer[0] == 1 and starts[0] == 2,
+		"main menu: multiplayer opens setup without starting"
+	)
+	_check(menu.get("_subtitle_label") == null, "main menu: no subtitle")
+	_check(selector.get("_caption_label") == null, "main menu: no mode caption")
+	var caption_icons: Array[Node] = selector.find_children("*", "WlIcon", true, false)
+	_check(caption_icons.is_empty(), "main menu: no caption icon")
+	var list: VBoxContainer = selector.get("_list") as VBoxContainer
+	_check(list != null and list.get_child_count() == 3, "main menu: vertical mode list")
+	var resume: Button = menu.get("_resume_button") as Button
+	var uniform: bool = true
+	for card_variant: Variant in cards:
+		var card_button: WlButton = card_variant as WlButton
+		if not is_equal_approx(card_button.custom_minimum_size.y, resume.custom_minimum_size.y):
+			uniform = false
+	_check(uniform, "main menu: mode buttons same size as menu buttons")
+	menu.call("show_menu", false)
+	await process_frame
+	var y_positions: Array[float] = []
+	for card_variant: Variant in cards:
+		y_positions.append((card_variant as Control).position.y)
+	_check(
+		y_positions[0] < y_positions[1] and y_positions[1] < y_positions[2],
+		"main menu: mode buttons stacked vertically"
+	)
+	var owner: Control = root.gui_get_focus_owner()
+	_check(owner == cards[0], "main menu: first mode card holds focus")
+	_check(
+		menu.get("_resume_button") != null and menu.get("_options_button") != null
+		and menu.get("_quit_button") != null,
+		"main menu: resume, options and quit remain"
+	)
+	menu.call("hide_menu")
+	await process_frame
+	var ghost: Control = root.gui_get_focus_owner()
+	_check(ghost == null or not menu.is_ancestor_of(ghost), "main menu: no ghost focus")
+	menu.queue_free()
+	await process_frame
+
+
 func _test_match_rules_and_stats() -> void:
 	var arena: Node3D = Node3D.new()
 	arena.set_script(load("res://src/arena/arena.gd") as GDScript)
@@ -330,11 +398,11 @@ func _test_live_localization() -> void:
 		"ui: highlight follows mode selection"
 	)
 	selector.select(1)
-	var start_button: Button = menu.get("_start_button") as Button
-	var german: String = start_button.text
+	var multiplayer_card: WlButton = cards[2] as WlButton
+	var german: String = multiplayer_card.text
 	WlI18n.set_language(WlI18n.Language.EN)
 	menu.call("refresh_localization")
-	_check(start_button.text == "Start match", "i18n: live refresh (main menu)")
+	_check(multiplayer_card.text == "MULTIPLAYER", "i18n: live refresh (main menu)")
 	var panel: OptionsPanel = OptionsPanel.new()
 	root.add_child(panel)
 	await process_frame
@@ -349,7 +417,7 @@ func _test_live_localization() -> void:
 	WlI18n.set_language(WlI18n.Language.DE)
 	menu.call("refresh_localization")
 	panel.call("refresh_localization")
-	_check(start_button.text == german, "i18n: switch back to german")
+	_check(multiplayer_card.text == german, "i18n: switch back to german")
 	panel.queue_free()
 	menu.queue_free()
 

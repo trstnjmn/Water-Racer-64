@@ -18,11 +18,9 @@ var _settings: MatchSettings
 var _panel: WlPanel
 var _content: VBoxContainer
 var _mode_select: ModeSelect
-var _start_button: Button
 var _resume_button: Button
 var _options_button: Button
 var _quit_button: Button
-var _subtitle_label: Label
 
 
 func _ready() -> void:
@@ -45,13 +43,13 @@ func _process(_delta: float) -> void:
 		return
 	var owner: Control = get_viewport().gui_get_focus_owner()
 	if owner == null or not is_ancestor_of(owner):
-		_start_button.grab_focus()
+		_mode_select.grab_focus_first()
 
 
 func show_menu(can_resume: bool) -> void:
 	visible = true
 	_resume_button.disabled = not can_resume
-	_start_button.grab_focus()
+	_mode_select.grab_focus_first()
 
 
 func hide_menu() -> void:
@@ -63,8 +61,8 @@ func hide_menu() -> void:
 ## ui_accept / jump input during the match.
 ## Fokus nach dem Schließen der Options-Seite zurückgeben.
 func refocus() -> void:
-	if _start_button != null:
-		_start_button.grab_focus()
+	if _mode_select != null:
+		_mode_select.grab_focus_first()
 
 
 func _release_focus() -> void:
@@ -114,19 +112,11 @@ func _build_ui() -> void:
 	var title: Label = _make_label(TITLE_TEXT, 32)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_content.add_child(title)
-	_subtitle_label = _make_label(WlI18n.t("menu.subtitle"), 14)
-	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_subtitle_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	_content.add_child(_subtitle_label)
 
 	_mode_select = ModeSelect.new()
 	_mode_select.name = "ModeSelect"
 	_mode_select.mode_selected.connect(_on_mode_selected)
 	_content.add_child(_mode_select)
-
-	_start_button = _make_button(WlI18n.t("menu.start"), &"StartButton")
-	_start_button.pressed.connect(_on_start_pressed)
-	_content.add_child(_start_button)
 
 	_resume_button = _make_button(WlI18n.t("menu.resume"), &"ResumeButton")
 	_resume_button.pressed.connect(_on_resume_pressed)
@@ -145,8 +135,6 @@ func _build_ui() -> void:
 func refresh_localization() -> void:
 	if not is_node_ready():
 		return
-	_subtitle_label.text = WlI18n.t("menu.subtitle")
-	_start_button.text = WlI18n.t("menu.start")
 	_resume_button.text = WlI18n.t("menu.resume")
 	_options_button.text = WlI18n.t("menu.options")
 	_quit_button.text = WlI18n.t("menu.quit")
@@ -175,16 +163,14 @@ func _make_label(text: String, font_size: int) -> Label:
 
 func _on_mode_selected(index: int) -> void:
 	if index == 2:
+		# Mehrspieler braucht das Setup, weil es die Auswahl-Slots bestimmt.
 		multiplayer_requested.emit()
-	else:
-		if _settings != null:
-			_settings.set_mode(index)
-		var audio: AudioManager = AudioManager.instance
-		if audio != null:
-			audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
-
-
-func _on_start_pressed() -> void:
+		return
+	if _settings != null:
+		_settings.set_mode(index)
+	var audio: AudioManager = AudioManager.instance
+	if audio != null:
+		audio.play_ui(AudioManager.Event.COUNTDOWN, -14.0)
 	start_requested.emit()
 
 

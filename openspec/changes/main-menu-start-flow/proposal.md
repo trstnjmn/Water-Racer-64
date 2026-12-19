@@ -9,6 +9,8 @@ The main menu currently has a mode selector plus a separate "Match starten" butt
 - Remove the "Match starten" button from the main menu.
 - Make the mode entries direct actions: Training and 1v1 vs. Bot set the mode and open the watercraft selection immediately.
 - Multiplayer keeps its setup step (player count, split, human/bot slots) because it determines the selection slots, then opens the selection.
+- Remove the "Rocket League trifft Wave Race" subtitle, the "Modus wählen" caption and its icon.
+- List the three mode entries vertically as buttons with the same size as resume, options and quit.
 - Keep resume, options, quit, focus handling, localization and pre-match audio cues.
 - Extend smoke checks for the removed button, direct mode-to-selection flow and multiplayer setup ordering.
 

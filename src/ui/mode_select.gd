@@ -13,11 +13,11 @@ const HINT_KEYS: Array[String] = [
 
 var _selected: int = 1
 var _buttons: Array[WlButton] = []
-var _caption_label: Label
+var _list: VBoxContainer
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(0.0, 96.0)
+	custom_minimum_size = Vector2(0.0, 138.0)
 
 
 func _ready() -> void:
@@ -28,48 +28,36 @@ func get_selected() -> int:
 	return _selected
 
 
+## Erste Modus-Karte als Fokusziel, wenn kein Start-Button mehr existiert.
+func grab_focus_first() -> void:
+	for button: WlButton in _buttons:
+		if is_instance_valid(button) and button.focus_mode != Control.FOCUS_NONE:
+			button.grab_focus()
+			return
+
+
 func select(index: int) -> void:
 	_selected = clampi(index, 0, LABEL_KEYS.size() - 1)
 	_refresh()
 
 
 func _build() -> void:
-	var root: VBoxContainer = VBoxContainer.new()
-	root.name = "ModeRoot"
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 6)
-	add_child(root)
-
-	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	var glyph: WlIcon = WlIcon.new()
-	glyph.icon = WlIcons.Icon.RADAR
-	glyph.tint = WlPalette.CYAN
-	glyph.side = 20.0
-	header.add_child(glyph)
-	_caption_label = Label.new()
-	_caption_label.text = WlI18n.t("menu.modus")
-	_caption_label.add_theme_font_override("font", WlType.font_mono())
-	_caption_label.add_theme_font_size_override("font_size", WlType.SIZE_CAPTION)
-	_caption_label.add_theme_color_override("font_color", WlPalette.TEXT_MUTED)
-	header.add_child(_caption_label)
-	root.add_child(header)
-
-	var grid: GridContainer = GridContainer.new()
-	grid.name = "ModeGrid"
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
-	root.add_child(grid)
+	_list = VBoxContainer.new()
+	_list.name = "ModeList"
+	_list.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_list.add_theme_constant_override("separation", 6)
+	add_child(_list)
 
 	for index: int in LABEL_KEYS.size():
 		var button: WlButton = WlButton.new()
 		button.name = "Mode%d" % index
 		button.text = WlI18n.t(LABEL_KEYS[index])
 		button.tooltip_text = WlI18n.t(HINT_KEYS[index])
-		button.custom_minimum_size = Vector2(0.0, 38.0)
+		button.custom_minimum_size = Vector2(0.0, 40.0)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(_on_mode_pressed.bind(index))
-		grid.add_child(button)
+		_list.add_child(button)
 		_buttons.append(button)
 	_refresh()
 
@@ -77,7 +65,6 @@ func _build() -> void:
 func refresh_localization() -> void:
 	if not is_node_ready():
 		return
-	_caption_label.text = WlI18n.t("menu.modus")
 	for index: int in range(_buttons.size()):
 		_buttons[index].text = WlI18n.t(LABEL_KEYS[index])
 		_buttons[index].tooltip_text = WlI18n.t(HINT_KEYS[index])

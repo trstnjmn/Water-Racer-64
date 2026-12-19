@@ -16,6 +16,7 @@ See `proposal.md` for motivation. `MainMenu` builds a `ModeSelect` with three en
 2. **Multiplayer keeps `_show_multiplayer_setup()`**, because player count, split and human/bot slots determine `_watercraft_slots_for_selection()`. It already ends in `_start_match()`.
 3. **Remove the start button and its i18n key usage** from the menu only; keep the `menu.start` key for other callers if any, otherwise remove it too.
 4. **Focus moves to the first mode entry**, preserving the existing `_release_focus()` and `refocus()` behavior.
+5. **Mode entries become a vertical `VBoxContainer`** with the same 40 px minimum height and focus mode as the other menu buttons; the "Modus wählen" caption, its icon and the main-menu subtitle are removed entirely rather than hidden.
 
 ## Risks / Trade-offs
 

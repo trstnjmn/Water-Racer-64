@@ -503,5 +503,31 @@ func _test_roster_and_wiring() -> void:
 		"selection: four-player choices reach all four hulls"
 	)
 
+	# Hauptmenue: Modus-Karten fuehren direkt in die Auswahl, Mehrspieler
+	# behaelt sein Setup vor der Auswahl.
+	game.call("_show_main_menu")
+	await process_frame
+	var main_menu: MainMenu = game.get("_main_menu") as MainMenu
+	var mode_select: ModeSelect = main_menu.get("_mode_select") as ModeSelect
+	var mode_cards: Array = mode_select.get("_buttons") as Array
+	(mode_cards[0] as WlButton).pressed.emit()
+	await process_frame
+	_check(
+		select_screen != null and bool(select_screen.visible)
+		and settings.mode == MatchManager.Mode.TRAINING,
+		"main menu: training card opens watercraft selection directly"
+	)
+	game.call("_on_watercraft_cancelled")
+	await process_frame
+	(mode_cards[2] as WlButton).pressed.emit()
+	await process_frame
+	var multi_setup: MultiplayerSetup = game.get("_multiplayer_setup") as MultiplayerSetup
+	_check(
+		multi_setup != null and bool(multi_setup.visible)
+		and select_screen != null and not bool(select_screen.visible),
+		"main menu: multiplayer setup precedes selection"
+	)
+	game.call("_on_multiplayer_back")
+
 	game.queue_free()
 	await process_frame
