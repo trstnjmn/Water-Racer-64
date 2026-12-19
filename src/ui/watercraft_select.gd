@@ -16,12 +16,14 @@ const WATERCRAFT_KEYS: Array[String] = [
 const WATERCRAFT_HINT_KEYS: Array[String] = [
 	"watercraft.hint.dolphin", "watercraft.hint.jetski", "watercraft.hint.shark"
 ]
+const WATERCRAFT_PREVIEW_SCRIPT: GDScript = preload("res://src/ui/watercraft_preview.gd")
 
 var _settings: MatchSettings
 var _slots: Array[int] = []
 var _title_label: Label
 var _subtitle_label: Label
 var _rows_box: VBoxContainer
+var _preview: WatercraftPreview
 var _confirm_button: WlButton
 var _back_button: WlButton
 var _row_labels: Array[Label] = []
@@ -53,7 +55,10 @@ func show_select(slots: Array[int]) -> void:
 		_slots.append(0)
 	_rebuild_rows()
 	refresh_localization()
+	_apply_preview_selection()
 	visible = true
+	if _preview != null:
+		_preview.set_active(true)
 	_focus_first_card()
 
 
@@ -61,6 +66,8 @@ func hide_select() -> void:
 	if not visible:
 		return
 	visible = false
+	if _preview != null:
+		_preview.set_active(false)
 	var owner: Control = get_viewport().gui_get_focus_owner()
 	if owner != null and is_ancestor_of(owner):
 		owner.release_focus()
@@ -91,16 +98,39 @@ func _build_ui() -> void:
 
 	var panel: WlPanel = WlPanel.new()
 	panel.name = "WatercraftPanel"
-	panel.custom_minimum_size = Vector2(760.0, 0.0)
+	panel.custom_minimum_size = Vector2(1140.0, 0.0)
 	panel.accent = WlPalette.CYAN
-	panel.padding = 24.0
+	panel.padding = 22.0
 	panel.bevel = 10.0
 	panel.crosshairs = true
 	center.add_child(panel)
 
+	var layout: HBoxContainer = HBoxContainer.new()
+	layout.name = "SelectionLayout"
+	layout.add_theme_constant_override("separation", 18)
+	panel.add_child(layout)
+
+	var preview_frame: WlPanel = WlPanel.new()
+	preview_frame.name = "PreviewFrame"
+	preview_frame.custom_minimum_size = Vector2(470.0, 430.0)
+	preview_frame.accent = WlPalette.CYAN_DIM
+	preview_frame.fill_color = WlPalette.NAVY_DEEP
+	preview_frame.padding = 2.0
+	preview_frame.bevel = 6.0
+	preview_frame.inner_line = false
+	preview_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout.add_child(preview_frame)
+
+	_preview = WATERCRAFT_PREVIEW_SCRIPT.new() as WatercraftPreview
+	_preview.name = "WatercraftPreview"
+	preview_frame.add_child(_preview)
+	_preview.setup()
+
 	var column: VBoxContainer = VBoxContainer.new()
+	column.name = "SelectionControls"
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 12)
-	panel.add_child(column)
+	layout.add_child(column)
 
 	_title_label = Label.new()
 	_title_label.text = WlI18n.t("watercraft.title")
@@ -120,8 +150,13 @@ func _build_ui() -> void:
 
 	_rows_box = VBoxContainer.new()
 	_rows_box.name = "SlotRows"
-	_rows_box.add_theme_constant_override("separation", 10)
+	_rows_box.add_theme_constant_override("separation", 8)
 	column.add_child(_rows_box)
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(spacer)
 
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -160,7 +195,7 @@ func _rebuild_rows() -> void:
 
 		var label: Label = Label.new()
 		label.text = WlI18n.t("watercraft.slot") % (slot + 1)
-		label.custom_minimum_size = Vector2(120.0, 0.0)
+		label.custom_minimum_size = Vector2(105.0, 0.0)
 		label.add_theme_font_override("font", WlType.font_mono())
 		label.add_theme_font_size_override("font_size", WlType.SIZE_LABEL)
 		label.add_theme_color_override("font_color", WlPalette.TEXT)
@@ -172,7 +207,7 @@ func _rebuild_rows() -> void:
 			card.name = "Slot%dWatercraft%d" % [slot + 1, variant]
 			card.text = WlI18n.t(WATERCRAFT_KEYS[variant])
 			card.tooltip_text = WlI18n.t(WATERCRAFT_HINT_KEYS[variant])
-			card.custom_minimum_size = Vector2(180.0, 46.0)
+			card.custom_minimum_size = Vector2(150.0, 44.0)
 			card.pressed.connect(_on_card_pressed.bind(slot, variant))
 			row.add_child(card)
 			_cards.append(card)
@@ -190,6 +225,20 @@ func _refresh_cards() -> void:
 		var selected: bool = _settings.get_watercraft_slot(slot) == variant
 		_cards[index].accent = WlPalette.CYAN if selected else WlPalette.TEXT_MUTED
 		_cards[index].selected = selected
+	_apply_preview_selection()
+
+
+func _apply_preview_selection() -> void:
+	if _preview == null or _settings == null:
+		return
+	var selected: Array[bool] = []
+	selected.resize(WATERCRAFT_COUNT)
+	selected.fill(false)
+	for slot: int in _slots:
+		var variant: int = _settings.get_watercraft_slot(slot)
+		if variant >= 0 and variant < WATERCRAFT_COUNT:
+			selected[variant] = true
+	_preview.set_selected_variants(selected)
 
 
 func _focus_first_card() -> void:
@@ -240,4 +289,6 @@ func refresh_localization() -> void:
 		var variant: int = _card_variants[index]
 		_cards[index].text = WlI18n.t(WATERCRAFT_KEYS[variant])
 		_cards[index].tooltip_text = WlI18n.t(WATERCRAFT_HINT_KEYS[variant])
+	if _preview != null:
+		_preview.refresh_localization()
 	_refresh_cards()

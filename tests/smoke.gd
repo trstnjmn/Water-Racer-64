@@ -881,12 +881,71 @@ func _test_watercraft_select() -> void:
 		(cards[0] as WlButton).text == WlI18n.t("watercraft.dolphin"),
 		"watercraft: German card labels"
 	)
+	var preview: WatercraftPreview = screen.get("_preview") as WatercraftPreview
+	_check(preview != null, "watercraft: 3D preview embedded")
+	if preview != null:
+		var holders: Array = preview.get("_holders") as Array
+		_check(holders.size() == 3, "watercraft: preview shows three rider models")
+		var models_ok: bool = true
+		for holder_variant: Variant in holders:
+			var holder: Node3D = holder_variant as Node3D
+			var rider_model: Node3D = holder.get_node_or_null("RiderModel") as Node3D
+			if rider_model == null:
+				models_ok = false
+				continue
+			var meshes: Array[Node] = rider_model.find_children("*", "MeshInstance3D", true, false)
+			if meshes.is_empty() and rider_model is MeshInstance3D:
+				meshes.append(rider_model)
+			if meshes.is_empty():
+				models_ok = false
+		_check(models_ok, "watercraft: preview slots hold authored 3D meshes")
+		var water: MeshInstance3D = preview.find_child(
+			"WaterSurface", true, false
+		) as MeshInstance3D
+		_check(
+			water != null and water.material_override is ShaderMaterial,
+			"watercraft: preview has animated water surface"
+		)
+		var viewport: SubViewport = preview.get("_viewport") as SubViewport
+		_check(
+			viewport != null and viewport.own_world_3d
+			and viewport.world_3d != root.world_3d,
+			"watercraft: preview renders in its own 3D world"
+		)
+		_check(
+			viewport != null
+			and viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+			"watercraft: preview renders while selection is open"
+		)
+		_check(
+			preview.is_variant_selected(1) and preview.is_variant_selected(2)
+			and not preview.is_variant_selected(0),
+			"watercraft: preview highlights stored slot selections"
+		)
+		if water != null and holders.size() == 3:
+			var water_material: ShaderMaterial = water.material_override as ShaderMaterial
+			var time_before: float = float(water_material.get_shader_parameter("simulation_time"))
+			var holder0: Node3D = holders[0] as Node3D
+			var y_before: float = holder0.position.y
+			preview.call("_process", 0.5)
+			var time_after: float = float(water_material.get_shader_parameter("simulation_time"))
+			_check(time_after > time_before, "watercraft: preview water animates")
+			_check(
+				absf(holder0.position.y) < 0.35 and holder0.position.y != y_before,
+				"watercraft: preview riders bob on the water surface"
+			)
 	screen.call("_on_card_pressed", 0, 0)
 	screen.call("_on_card_pressed", 1, 1)
 	_check(
 		settings.get_watercraft_slot(0) == 0 and settings.get_watercraft_slot(1) == 1,
 		"watercraft: per-slot choices stored"
 	)
+	if preview != null:
+		_check(
+			preview.is_variant_selected(0) and preview.is_variant_selected(1)
+			and not preview.is_variant_selected(2),
+			"watercraft: preview highlight follows current choice"
+		)
 	var selected_count: int = 0
 	for card: Variant in cards:
 		if (card as WlButton).selected:
@@ -895,10 +954,23 @@ func _test_watercraft_select() -> void:
 	WlI18n.set_language(WlI18n.Language.EN)
 	screen.call("refresh_localization")
 	_check((cards[0] as WlButton).text == "DOLPHIN", "watercraft: localization refresh")
+	if preview != null:
+		var labels: Array = preview.get("_labels") as Array
+		_check(
+			labels.size() == 3 and (labels[0] as Label3D).text == "DOLPHIN",
+			"watercraft: preview labels localize"
+		)
 	WlI18n.set_language(WlI18n.Language.DE)
 	screen.call("refresh_localization")
 	screen.call("_on_confirm_pressed")
 	_check(confirmed[0] and not bool(screen.visible), "watercraft: confirm emits and closes")
+	if preview != null:
+		var closed_viewport: SubViewport = preview.get("_viewport") as SubViewport
+		_check(
+			closed_viewport != null
+			and closed_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"watercraft: preview stops rendering when closed"
+		)
 	screen.show_select(slots)
 	screen.call("_on_back_pressed")
 	_check(cancelled[0] and not bool(screen.visible), "watercraft: back emits and closes")
